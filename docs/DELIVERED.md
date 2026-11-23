@@ -2968,6 +2968,77 @@ not `list_erase`- or `list_clear`-shaped; 11 checks).
   green (incl. `HoareGallery`); galleries compile unchanged
   (`hoare-gallery`, `loopoob-gallery` in the gate).
 
+### P1-rotate. In-place left rotation (`list_rotate_left`) — DONE (2026-11-20)
+
+Pillar-1 proposed goal #1 (recommended): the first composing
+slice — `Node *list_rotate_left(Node *head, unsigned long k)`
+rotates the caller-owned chain left by `k` with three
+`list_reverse` passes over the two split segments plus the
+joined chain, no allocation or free. The split walk is
+deliberately unguarded (`k > length` faults loud on the
+link read); `k == 0` and empty inputs return early;
+`k == length` flows through as identity. Corpus
+`tests/cpp/list_rotate_left.cpp` + real CIRGen
+`tests/cir/list_rotate_left.cir` (entry
+`_Z16list_rotate_leftP4Nodem`, `Node*` + `u64` in,
+`Node*` out; 4 `cir.while`, 2 `cir.if`, 6 `cir.cmp`
+(2 `eq` + 1 `lt` + 3 `ne`), 9 `[1]` `get_member`
+projections and no `[0]`, 1 plain `cir.add`, no
+`nsw`/`sub`/`mul`/`for`/`unreachable`/`switch`/`try`/
+`ptr_stride`/`operator[]`/`cast`/calls;
+`cir-opt --verify-each` clean). `isListRotateLeftShape`
+pins exactly that; Gate arm admitted via the existing
+single-pointer exemption with an honest `unknown` oracle
+verdict — no blessed-listing change.
+
+New mechanism (spine-carried multi-pass framing):
+`rotPayloads` oracle (`drop k ++ take k`) with
+`rotPayloads_rev_append` distributing reversal inward;
+`listRotateWalkFwd` split mirror with
+`listRotateWalk_invariant` (erase-chase mirror: prefix
+chain + suffix segment + predecessor `nodeAt`, fuel
+induction); `listRotateSplit_agree` loop agreement;
+generic `listRotatePassStep_ok` + `listRotatePass_agree`
+(one fuel parameter, general-`ρ` loop agreements with
+preservation clauses); `linkRevOuterFwd_frame_spine`
+(reversal preserves an outside spine: stores hit only
+chased nodes, outsideness is pure list disjointness,
+exports the done-spine address set both ways plus heap
+exactness for the next pass); `PrefixChain_cut_spine`
+(prefix take-segment with syntactic chain addresses),
+`PrefixChain_mem`, `prefix_suffix_addrfact`,
+`PrefixChain_snoc_node` (cut kit);
+`linkRevOuterFwd_pres_none` + `linkRevOuterFwd_head_none`
+(the reversal head stays none-linked — first step swings
+it, later stores hit only tail-spine addresses);
+`ListSeg_swing_append` (tail-link swing onto a whole
+post-store segment); `listRotateFwd_correct`
+(walk/cut/pass-A/pass-B/link/pass-C assembly closing by
+`rotPayloads_rev_append`); entry triple
+`listRotateLeftFunc_correct`. The shared address-spine
+kit (`ListSegAddrs`, `PrefixChain.store_other`,
+`ListSeg.toAddrs`) moved to `Circe.Mem.LinkedList` (its
+natural home; `ListMerge` reuses it unchanged).
+
+Emitter + Gate wiring (`FragKind.listRotateLeft`,
+`matchFrag_listRotateLeft` by `rfl`, spec/render texts,
+`Emit.lean` arms, Gate shape arm, `GenOut` writable arms,
+driver job + roster + goldenPairs + lakefile root,
+spec-stub pin 180 → 181); goldens
+`tests/golden/ListRotateLeft.lean` (+`out/`
+`ListRotateLeft_Spec.lean`, 7-edge `spec_check` true:
+rotate-by-one/zero-identity/empty/full-length/overrun/
+missing-head/short-block); `GoldenListRotateLeft`
+pipeline (entry byte-identical, `unknown` oracle fact) +
+rejection gates (two-pointer variant still `alias-reject`;
+one-pointer void still out-of-subset; shape-exactness both
+directions vs `list_rev`/`linked_reverse`/`list_length`/
+`list_append`; 5 checks).
+- Acceptance: full gate 637/637 TEST-OK
+  (`GOLDENLISTROTATELEFT-OK passed=5`, prior goldens
+  unchanged); `lake build Test.Driver` green; galleries
+  compile unchanged.
+
 ### P3. Lockstep store-step harvest (`memStore_cellsAt_pin`) — DONE (2026-11-03)
 
 Roadmap pillar-3 proposed goal #1, closed as a lemma, not a tactic —

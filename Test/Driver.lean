@@ -139,6 +139,7 @@ import GoldenVecListRev
 import GoldenLinkedReverse
 import GoldenListLength
 import GoldenListAppend
+import GoldenListRotateLeft
 import GoldenPushFront
 import GoldenListErase
 import GoldenListFilter
@@ -590,6 +591,8 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/ListLength_Spec.lean", "out/ListLength_Spec.lean"),
    ("tests/golden/ListAppend.lean", "out/ListAppend.lean"),
    ("tests/golden/ListAppend_Spec.lean", "out/ListAppend_Spec.lean"),
+   ("tests/golden/ListRotateLeft.lean", "out/ListRotateLeft.lean"),
+   ("tests/golden/ListRotateLeft_Spec.lean", "out/ListRotateLeft_Spec.lean"),
    ("tests/golden/PushFront.lean", "out/PushFront.lean"),
    ("tests/golden/PushFront_Spec.lean", "out/PushFront_Spec.lean"),
    ("tests/golden/ListErase.lean", "out/ListErase.lean"),
@@ -813,6 +816,7 @@ def emittedTypechecks : List String :=
    "out/LinkedReverse.lean",
    "out/ListLength.lean",
    "out/ListAppend.lean",
+   "out/ListRotateLeft.lean",
    "out/PushFront.lean",
    "out/ListErase.lean",
    "out/ListFilter.lean",
@@ -2069,6 +2073,23 @@ def contentAsserts : List (String × List (String × String)) :=
      ("Circe/Mem/LinkedList.lean", "theorem nodeAt_store_other_fwd"),
      ("out/ListAppend.lean", "_Z11list_appendP4NodeS0__fwd"),
      ("tests/golden/ListAppend.lean", "_Z11list_appendP4NodeS0__fwd")]),
+   ("listrotateleft-links",
+    [("Circe/Emit/ListRotateLeft.lean", "theorem listRotateWalk_invariant"),
+     ("Circe/Emit/ListRotateLeft.lean", "theorem linkRevOuterFwd_frame_spine"),
+     ("Circe/Emit/ListRotateLeft.lean", "theorem ListSeg_swing_append"),
+     ("Circe/Emit/ListRotateLeft.lean", "theorem listRotateFwd_correct"),
+     ("Circe/Emit/ListRotateLeft.lean", "theorem listRotatePass_agree"),
+     ("Circe/Emit/ListRotateLeft.lean", "theorem listRotateLeftFunc_correct"),
+     ("Circe/Emit/ListRotateLeft.lean", "def listRotateWalkFwd"),
+     ("Circe/Emit/ListRotateLeft.lean", "def listRotateFwd"),
+     ("Circe/Emit/Match.lean", "theorem matchFrag_listRotateLeft"),
+     ("Circe/Emit/Render.lean", "def emitListRotateLeftText"),
+     ("Circe/Emit/SpecStubs.lean", "def emitListRotateLeftSpecText"),
+     ("Circe/Validator/Shapes.lean", "def isListRotateLeftShape"),
+     ("Circe/Validator/Gate.lean", "isListRotateLeftShape raw"),
+     ("Circe/Mem/LinkedList.lean", "inductive ListSegAddrs"),
+     ("out/ListRotateLeft.lean", "_Z16list_rotate_leftP4Nodem_fwd"),
+     ("tests/golden/ListRotateLeft.lean", "_Z16list_rotate_leftP4Nodem_fwd")]),
    ("pushfront-links",
     [("Circe/Emit/PushFront.lean", "theorem pushFrontFwd_correct"),
      ("Circe/Emit/PushFront.lean", "theorem pushFront_body_agree"),
@@ -2556,8 +2577,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 180 then
-    throw (IO.userError s!"expected 180 spec stubs, found {stubs.length}")
+  if stubs.length != 181 then
+    throw (IO.userError s!"expected 181 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -2711,6 +2732,7 @@ def checkSuites : List Job :=
    ("golden-linkedreverse", GoldenLinkedReverse.main),
    ("golden-listlength", GoldenListLength.main),
    ("golden-listappend", GoldenListAppend.main),
+   ("golden-listrotateleft", GoldenListRotateLeft.main),
    ("golden-pushfront", GoldenPushFront.main),
    ("golden-listerase", GoldenListErase.main),
    ("golden-listfilter", GoldenListFilter.main),
@@ -2754,7 +2776,7 @@ def suiteModules : List String :=
    "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
-   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
+   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
    "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",

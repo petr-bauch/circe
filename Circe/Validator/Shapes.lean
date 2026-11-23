@@ -2866,6 +2866,63 @@ def isListUniqueShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.unreachable"
   | _ => false
 
+/-- In-place left rotation (the `list_rotate_left` shape):
+    `Node*` head + `u64` k in, `Node*` out. Two `cir.if`
+    (null-head and `k == 0` early identities), four
+    `cir.while` (split chase + three reverse swings), six
+    `cir.cmp` (two `eq`, one `lt`, three `ne`), nine
+    `cir.get_member` (all `[1]` link projections — payloads
+    ride along untouched), one wrapping `cir.add` (the split
+    bump; no `nsw`), 15 allocas / 41 loads / 31 stores,
+    three `cir.return`, no calls/heap/switch/try. The four
+    loops + two early exits separate it from every
+    single-chase slice; the `[1]`-only member set from
+    payload-reading sweeps. -/
+def isListRotateLeftShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [head, k] =>
+    noBreakContinueSwitch raw.text &&
+    isPtrType head.ctype && ptrInner head.ctype == some "!rec_Node" &&
+    isU64 k.ctype && !isPtrType k.ctype &&
+    isPtrType raw.ret && ptrInner raw.ret == some "!rec_Node" &&
+    containsSubstr raw.text "#cir.ptr<null>" &&
+    opCount raw.text "cir.while" == 4 &&
+    opCount raw.text "cir.for" == 0 &&
+    opCount raw.text "cir.if" == 2 &&
+    opCount raw.text "cir.ternary" == 0 &&
+    opCount raw.text "cir.cmp" == 6 &&
+    opCount raw.text "cir.cmp eq" == 2 &&
+    opCount raw.text "cir.cmp lt" == 1 &&
+    opCount raw.text "cir.cmp ne" == 3 &&
+    opCount raw.text "cir.get_member" == 9 &&
+    opCount raw.text "[1]" == 9 &&
+    opCount raw.text "[0]" == 0 &&
+    opCount raw.text "cir.const" == 16 &&
+    opCount raw.text "cir.cast" == 0 &&
+    opCount raw.text "cir.mul" == 0 &&
+    opCount raw.text "cir.add" == 1 &&
+    opCount raw.text "cir.sub" == 0 &&
+    !containsSubstr raw.text "nsw" &&
+    !containsSubstr raw.text "cir.ptr_stride" &&
+    opCount raw.text "cir.alloca" == 15 &&
+    opCount raw.text "cir.load" == 41 &&
+    opCount raw.text "cir.store" == 31 &&
+    opCount raw.text "cir.return" == 3 &&
+    opCount raw.text "cir.yield" == 4 &&
+    opCount raw.text "cir.call @" == 0 &&
+    opCount raw.text "cir.get_global" == 0 &&
+    opCount raw.text "cir.break" == 0 &&
+    opCount raw.text "cir.continue" == 0 &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.call @_Znwm" &&
+    !containsSubstr raw.text "cir.call @_ZdlPvm" &&
+    !containsSubstr raw.text "realloc" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "cir.unreachable"
+  | _ => false
+
 /-- Remove-if sweep (P1 remove-if shape — the `list_filter`
     shape): `Node*` head + `i32` payload in, `Node*` out;
     the trailing-pointer chase unlinks *every* match and frees

@@ -46,6 +46,8 @@ import Circe.Emit.VecListRev
 import Circe.Emit.LinkedReverse
 import Circe.Emit.ListLength
 import Circe.Emit.ListAppend
+import Circe.Emit.ListRotateLeft
+import Circe.Emit.ListRotateLeft
 import Circe.Emit.PushFront
 import Circe.Emit.ListErase
 import Circe.Emit.ListFilter
@@ -218,6 +220,7 @@ def main : IO Unit := do
   let linkedReverse ← emitOrDie linkRevFunc
   let listLength ← emitOrDie listLengthFunc
   let listAppend ← emitOrDie listAppendFunc
+  let listRotateLeft ← emitOrDie listRotateLeftFunc
   let pushFront ← emitOrDie pushFrontFunc
   let listErase ← emitOrDie listEraseFunc
   let listFilter ← emitOrDie listFilterFunc
@@ -398,6 +401,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/LinkedReverse.lean" (emitFileText (.ok linkedReverse))
   IO.FS.writeFile "out/ListLength.lean" (emitFileText (.ok listLength))
   IO.FS.writeFile "out/ListAppend.lean" (emitFileText (.ok listAppend))
+  IO.FS.writeFile "out/ListRotateLeft.lean" (emitFileText (.ok listRotateLeft))
   IO.FS.writeFile "out/PushFront.lean" (emitFileText (.ok pushFront))
   IO.FS.writeFile "out/ListErase.lean" (emitFileText (.ok listErase))
   IO.FS.writeFile "out/ListFilter.lean" (emitFileText (.ok listFilter))
@@ -578,6 +582,7 @@ def main : IO Unit := do
   let linkedReverseSpec ← specOrDie linkRevFunc
   let listLengthSpec ← specOrDie listLengthFunc
   let listAppendSpec ← specOrDie listAppendFunc
+  let listRotateLeftSpec ← specOrDie listRotateLeftFunc
   let pushFrontSpec ← specOrDie pushFrontFunc
   let listEraseSpec ← specOrDie listEraseFunc
   let listFilterSpec ← specOrDie listFilterFunc
@@ -758,6 +763,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/LinkedReverse_Spec.lean" linkedReverseSpec
   IO.FS.writeFile "out/ListLength_Spec.lean" listLengthSpec
   IO.FS.writeFile "out/ListAppend_Spec.lean" listAppendSpec
+  IO.FS.writeFile "out/ListRotateLeft_Spec.lean" listRotateLeftSpec
   IO.FS.writeFile "out/PushFront_Spec.lean" pushFrontSpec
   IO.FS.writeFile "out/ListErase_Spec.lean" listEraseSpec
   IO.FS.writeFile "out/ListFilter_Spec.lean" listFilterSpec

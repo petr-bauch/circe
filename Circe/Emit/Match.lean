@@ -27,6 +27,7 @@ import Circe.Emit.VecListRev
 import Circe.Emit.LinkedReverse
 import Circe.Emit.ListLength
 import Circe.Emit.ListAppend
+import Circe.Emit.ListRotateLeft
 import Circe.Emit.PushFront
 import Circe.Emit.ListErase
 import Circe.Emit.ListFilter
@@ -1015,6 +1016,50 @@ def matchFrag : Func → Option FragKind
               (.seq (.psetNext (.var "cur") (.var "nd"))
                 (.return_ (.var "head")))))))⟩ =>
     some .listAppend
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+         ⟨"k", .u 64, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.if_ (.ueq (.var "head") (.lit .nullptr))
+               (.return_ (.lit .nullptr))
+               .skip)
+        (.seq (.if_ (.ueq (.var "k") (.lit (.u64 (BitVec.ofNat 64 0))))
+               (.return_ (.var "head"))
+               .skip)
+        (.seq (.seq (.let_ "split" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+                (.seq (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                  (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+                    (.while_ (.ult (.var "i") (.var "k"))
+                      (.seq (.assign "prev" (.var "split"))
+                        (.seq (.assign "split" (.pgetNext (.var "split")))
+                          (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))))))))
+          (.seq (.psetNext (.var "prev") (.lit .nullptr))
+            (.seq (.seq (.let_ "prevA" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                    (.seq (.let_ "curA" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+                      (.seq (.let_ "nxtA" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                        (.while_ (.une (.var "curA") (.lit .nullptr))
+                          (.seq (.assign "nxtA" (.pgetNext (.var "curA")))
+                            (.seq (.psetNext (.var "curA") (.var "prevA"))
+                              (.seq (.assign "prevA" (.var "curA"))
+                                (.assign "curA" (.var "nxtA")))))))))
+              (.seq (.seq (.let_ "prevB" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                      (.seq (.let_ "curB" (.struct "Node" [.i 32, .u 32]) (.var "split"))
+                        (.seq (.let_ "nxtB" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                          (.while_ (.une (.var "curB") (.lit .nullptr))
+                            (.seq (.assign "nxtB" (.pgetNext (.var "curB")))
+                              (.seq (.psetNext (.var "curB") (.var "prevB"))
+                                (.seq (.assign "prevB" (.var "curB"))
+                                  (.assign "curB" (.var "nxtB")))))))))
+                (.seq (.psetNext (.var "head") (.var "prevB"))
+                  (.seq (.seq (.let_ "prevAll" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                          (.seq (.let_ "curAll" (.struct "Node" [.i 32, .u 32]) (.var "prevA"))
+                            (.seq (.let_ "nxtAll" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                              (.while_ (.une (.var "curAll") (.lit .nullptr))
+                                (.seq (.assign "nxtAll" (.pgetNext (.var "curAll")))
+                                  (.seq (.psetNext (.var "curAll") (.var "prevAll"))
+                                    (.seq (.assign "prevAll" (.var "curAll"))
+                                      (.assign "curAll" (.var "nxtAll")))))))))
+                    (.return_ (.var "prevAll"))))))))))⟩ =>
+    some .listRotateLeft
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"val", .i 32, .owned⟩],
       .struct "Node" [.i 32, .u 32],
@@ -2654,6 +2699,8 @@ theorem matchFrag_listLength :
     matchFrag listLengthFunc = some .listLength := rfl
 theorem matchFrag_listAppend :
     matchFrag listAppendFunc = some .listAppend := rfl
+theorem matchFrag_listRotateLeft :
+    matchFrag listRotateLeftFunc = some .listRotateLeft := rfl
 theorem matchFrag_pushFront :
     matchFrag pushFrontFunc = some .pushFront := rfl
 theorem matchFrag_listErase :
