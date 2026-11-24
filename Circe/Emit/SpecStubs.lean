@@ -3645,6 +3645,57 @@ def emitVecMismatchSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for `vec_search`. The mirror is the nested
+    start/offset chase over two read-only inputs; edges cover
+    match at start, later match, no match (exhaustion returns
+    `a.size()`), empty needle (matches at once), empty haystack,
+    overlong needle, and singleton miss. -/
+def emitVecSearchSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(a, b)` returns the first index `i` such that `b` matches `a[i..]` (`std::search` idiom: outer start cursor, inner offset cursor, full window match returns at once, exhaustion returns `a.size()`). Base body reference: the same nested chase on the reified words (cf. emitted `{name}_fwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (la lb : List (BitVec 32)) : Result Nat :=\n"
+  ++ "  match outer la lb ((la.length + 1) * (lb.length + 1) + la.length + 1) 0 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok r => .ok r\n"
+  ++ "where\n"
+  ++ "  outer : List (BitVec 32) → List (BitVec 32) → Nat → Nat → Result Nat\n"
+  ++ "  | la, lb, 0, i =>\n"
+  ++ "    if lb.length + i ≤ la.length then .error .AssertFail else .ok la.length\n"
+  ++ "  | la, lb, fuel + 1, i =>\n"
+  ++ "    if lb.length + i ≤ la.length then\n"
+  ++ "      match inner la lb fuel 0 i with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok (j', _k') =>\n"
+  ++ "        if j' == lb.length then .ok i\n"
+  ++ "        else outer la lb fuel (i + 1)\n"
+  ++ "    else .ok la.length\n"
+  ++ "  inner : List (BitVec 32) → List (BitVec 32) → Nat → Nat → Nat → Result (Nat × Nat)\n"
+  ++ "  | _, _, 0, j, k =>\n"
+  ++ "    if j < lb.length then .error .AssertFail else .ok (j, k)\n"
+  ++ "  | la, lb, fuel + 1, j, k =>\n"
+  ++ "    if j < lb.length then\n"
+  ++ "      match la[k]?, lb[j]? with\n"
+  ++ "      | some x, some y =>\n"
+  ++ "        if x != y then .ok (j, k) else inner la lb fuel (j + 1) (k + 1)\n"
+  ++ "      | _, _ => .error .AssertFail\n"
+  ++ "    else .ok (j, k)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: match at start, later match, no match, empty needle, empty haystack, overlong needle, singleton miss. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × List (BitVec 32)) × Result Nat) :=\n"
+  ++ "  [(([1, 2, 3], [1, 2]), .ok 0),\n"
+  ++ "   (([1, 2, 3, 4], [2, 3]), .ok 1),\n"
+  ++ "   (([1, 2, 3], [4, 5]), .ok 3),\n"
+  ++ "   (([1, 2, 3], []), .ok 0),\n"
+  ++ "   (([], [1]), .ok 0),\n"
+  ++ "   (([1, 2], [1, 2, 3]), .ok 2),\n"
+  ++ "   (([7], [9]), .ok 1)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for `vec_unique_copy`. The mirror is the
     predecessor-kept squeeze over the reified input into the
     caller-sized record (the `std::unique_copy` idiom); edges

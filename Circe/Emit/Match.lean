@@ -54,6 +54,7 @@ import Circe.Emit.VecRemove
 import Circe.Emit.VecPartialSum
 import Circe.Emit.VecIntersect
 import Circe.Emit.VecMismatch
+import Circe.Emit.VecSearch
 import Circe.Emit.VecCopyIf
 import Circe.Emit.VecUnion
 import Circe.Emit.VecDifference
@@ -1540,6 +1541,33 @@ def matchFrag : Func → Option FragKind
           (.return_ (.var "i"))))⟩ =>
     some .vecMismatch
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩],
+      .u 64,
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+        (.seq (.while_ (.tif (.ult (.stdVecLen "a")
+                              (.uadd (.var "i") (.stdVecLen "b")))
+                          (.lit (.b false)) (.lit (.b true)))
+                (.seq (.let_ "j" (.u 64) (.lit (.u64 z1)))
+                  (.seq (.let_ "k" (.u 64) (.var "i"))
+                    (.seq (.while_ (.ult (.var "j") (.stdVecLen "b"))
+                            (.seq (.if_ (.une (.stdVecAt "a" (.var "k"))
+                                              (.stdVecAt "b" (.var "j")))
+                                      .break_ .skip)
+                              (.seq (.assign "j" (.uadd (.var "j")
+                                                  (.lit (.u64 v0))))
+                                    (.assign "k" (.uadd (.var "k")
+                                                  (.lit (.u64 v1)))))))
+                      (.seq (.if_ (.ueq (.var "j") (.stdVecLen "b"))
+                              (.return_ (.var "i"))
+                              .skip)
+                            (.assign "i" (.uadd (.var "i")
+                                            (.lit (.u64 v2)))))))))
+          (.return_ (.stdVecLen "a"))))⟩ =>
+    if z0.toNat == 0 && z1.toNat == 0 &&
+        v0.toNat == 1 && v1.toNat == 1 && v2.toNat == 1 then
+      some .vecSearch
+    else none
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"yes", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"no", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"pivot", .i 32, .owned⟩],
@@ -2747,6 +2775,8 @@ theorem matchFrag_vecCopyIf :
     matchFrag vecCopyIfFunc = some .vecCopyIf := rfl
 theorem matchFrag_vecMismatch :
     matchFrag vecMismatchFunc = some .vecMismatch := rfl
+theorem matchFrag_vecSearch :
+    matchFrag vecSearchFunc = some .vecSearch := rfl
 theorem matchFrag_vecPartitionCopy :
     matchFrag vecPartitionCopyFunc = some .vecPartitionCopy := rfl
 theorem matchFrag_vecUniqueCopy :

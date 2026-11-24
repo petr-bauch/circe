@@ -3170,6 +3170,7 @@ def isVecIntersectShape (raw : RawFunc) : Bool :=
     `switch`/`try`/`operator[]`/`cast`/self-call. The read-only
     pair with no writer separates it from the two-record writers
     (`vec_partition_copy`: six calls, thirteen stores). -/
+
 def isVecMismatchShape (raw : RawFunc) : Bool :=
   match raw.params with
   | [a, b] =>
@@ -3207,6 +3208,68 @@ def isVecMismatchShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.cast" &&
     !callsFunc raw.text raw.name
   | _ => false
+
+/-- `vec_search` entry shape (nested-loop subsequence search,
+    P2-M20): two single-ref read-only vectors in, `u64` start
+    position out, exactly seven calls (five const `size` + two
+    const `at()` — bound reads plus the paired window reads, no
+    mutating traffic), two `cir.while` (outer start loop + inner
+    offset loop), two `cir.if` (mismatch break + full-match
+    early return), no ternary, four compares (`le` outer guard
+    + `lt` inner guard + `ne` element test + `eq` full-match
+    test), four plain `u64` adds (outer bump, window plant,
+    offset bump, window bump), ten `cir.const`, two returns
+    (early match + tail), one `cir.break` (the mismatch leg —
+    pinned exactly, no `continue`), no `sub`/`nsw`/`mul`/
+    `for`/`unreachable`/`switch`/`try`/`operator[]`/`cast`/
+    self-call. The nested loops separate it from every
+    single-cursor scan (`vec_mismatch`: one `while`, one
+    ternary); the two read-only borrows with no writer
+    separate it from the record writers (`vec_copy_if`:
+    caller record, short leg). -/
+
+def isVecSearchShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [a, b] =>
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.case" &&
+    opCount raw.text "cir.break" == 1 &&
+    opCount raw.text "cir.continue" == 0 &&
+    isPtrType a.ctype && a.singleRef && isStdVectorType a.ctype &&
+    isPtrType b.ctype && b.singleRef && isStdVectorType b.ctype &&
+    isU64 raw.ret &&
+    callsFunc raw.text stdVecSizeName &&
+    callsFunc raw.text stdVecAtName &&
+    !callsFunc raw.text stdVecAtMutName &&
+    opCount raw.text "cir.while" == 2 &&
+    opCount raw.text "cir.if" == 2 &&
+    opCount raw.text "cir.ternary" == 0 &&
+    opCount raw.text "cir.cmp " == 4 &&
+    opCount raw.text "cir.cmp lt" == 1 &&
+    opCount raw.text "cir.cmp ne" == 1 &&
+    opCount raw.text "cir.cmp eq" == 1 &&
+    opCount raw.text "cir.cmp le" == 1 &&
+    opCount raw.text "cir.cmp ult" == 0 &&
+    opCount raw.text "cir.const" == 10 &&
+    opCount raw.text "cir.return" == 2 &&
+    opCount raw.text "cir.alloca " == 6 &&
+    opCount raw.text "cir.load " == 21 &&
+    opCount raw.text "cir.store " == 10 &&
+    opCount raw.text "cir.yield" == 2 &&
+    opCount raw.text "cir.call @" == 7 &&
+    containsSubstr raw.text "#cir.int<1>" &&
+    !containsSubstr raw.text "cir.add nsw" &&
+    !containsSubstr raw.text "cir.sub" &&
+    !containsSubstr raw.text "cir.mul" &&
+    !containsSubstr raw.text "cir.for" &&
+    !containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "operator[]" &&
+    !containsSubstr raw.text "cir.cast" &&
+    !callsFunc raw.text raw.name
+  | _ => false
+
 
 /-- `vec_union` entry shape (two-cursor sorted-range union, P2-M14):
     two single-ref vectors plus one single-ref output vector in,

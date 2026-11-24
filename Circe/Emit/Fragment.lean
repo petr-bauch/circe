@@ -176,6 +176,7 @@ inductive FragKind : Type
   | vecIntersect
   | vecCopyIf
   | vecMismatch
+  | vecSearch
   | vecUniqueCopy
   | vecReverseCopy
   | vecPartitionCopy

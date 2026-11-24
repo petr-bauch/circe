@@ -136,18 +136,20 @@ out-of-place filter (P2-M12), the adjacent-duplicate
 squeeze (P2-M13), the sorted-range union (P2-M14), the
 sorted-range difference (P2-M15), the caller-record squeeze
 (P2-M16), the caller-record reverse (P2-M17), the
-dual-record partition (P2-M18), and the
+dual-record partition (P2-M18), the dual-read mismatch
+query (P2-M19), the nested-loop subsequence search
+(P2-M20), and the
 G-track (G1/G1b/G2/G3/G5a/G4); see `DELIVERED.md` §§
-P2-M5–P2-M18, H, J, B, Kadane, G1, G1b, G2, G3, G5a, G4, G4
+P2-M5–P2-M20, H, J, B, Kadane, G1, G1b, G2, G3, G5a, G4, G4
 refactor (the G-track slice labels are distinct from the
 Gate rule G-labels cited under N12–N14)
 
 Proposed (toward the platform goal — for approval, in order):
-1. (Recommended) Dual-read mismatch query (`vec_mismatch`):
-   first-index-of-difference over two read-only vectors —
-   first dual-read query returning a position, no writes,
-   loud on neither (shorter input bounds the scan,
-   caller-debt).
+1. (Recommended) Single-cursor value search (`vec_find`):
+   first index with `a[i] == x`, or `a.size()` when absent —
+   the simplest query (one loop, one `ult` guard, one `ueq`
+   test, early return), reusing the M19/M20 `at()`
+   machinery with no nesting and no second vector.
 
 ## Pillar 3 — Human-readable/writable proofs
 

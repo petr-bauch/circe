@@ -2143,6 +2143,43 @@ def emitVecMismatchText (name : String) : String :=
   ++ "      else .ok i\n"
   ++ "    else .ok i\n"
 
+/-- Render the `vec_search` entry forward definition: the nested
+    start/offset chase over two read-only reified inputs (the
+    `std::search` idiom: an outer start cursor walks the haystack
+    while its window fits, an inner offset cursor walks the needle,
+    a full window match returns the start at once, exhaustion
+    returns `a.size()`, and the empty needle matches at once). -/
+def emitVecSearchText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (nested start/offset chase over the reified words; the `std::search` idiom: the outer start cursor walks while its window fits, the inner offset cursor walks the needle, a full window match returns the start, exhaustion returns `a.size()`). -/\n"
+  ++ s!"def {name}_fwd (la lb : List (BitVec 32)) : Result Nat :=\n"
+  ++ "  match outer la lb ((la.length + 1) * (lb.length + 1) + la.length + 1) 0 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok r => .ok r\n"
+  ++ "where\n"
+  ++ "  outer : List (BitVec 32) → List (BitVec 32) → Nat → Nat → Result Nat\n"
+  ++ "  | la, lb, 0, i =>\n"
+  ++ "    if lb.length + i ≤ la.length then .error .AssertFail else .ok la.length\n"
+  ++ "  | la, lb, fuel + 1, i =>\n"
+  ++ "    if lb.length + i ≤ la.length then\n"
+  ++ "      match inner la lb fuel 0 i with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok (j', _k') =>\n"
+  ++ "        if j' == lb.length then .ok i\n"
+  ++ "        else outer la lb fuel (i + 1)\n"
+  ++ "    else .ok la.length\n"
+  ++ "  inner : List (BitVec 32) → List (BitVec 32) → Nat → Nat → Nat → Result (Nat × Nat)\n"
+  ++ "  | _, _, 0, j, k =>\n"
+  ++ "    if j < lb.length then .error .AssertFail else .ok (j, k)\n"
+  ++ "  | la, lb, fuel + 1, j, k =>\n"
+  ++ "    if j < lb.length then\n"
+  ++ "      match la[k]?, lb[j]? with\n"
+  ++ "      | some x, some y =>\n"
+  ++ "        if x != y then .ok (j, k) else inner la lb fuel (j + 1) (k + 1)\n"
+  ++ "      | _, _ => .error .AssertFail\n"
+  ++ "    else .ok (j, k)\n"
+
 /-- Render the `vec_unique_copy` entry forward definition:
     the predecessor-kept squeeze scan over the reified input,
     writing survivors into the caller-sized record (the
