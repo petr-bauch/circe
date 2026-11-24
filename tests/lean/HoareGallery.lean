@@ -16,6 +16,8 @@ import Circe.Emit.CondPair
 import Circe.Transfer.VecReverse
 import Circe.Transfer.VecSegReverse
 import Circe.Transfer.VecRotate
+import Circe.Emit.VecSearch
+import Circe.Transfer.VecSearch
 import Circe.Emit.VecListRev
 import Circe.Emit.VecHeapSort
 import Circe.Emit.LinkedReverse
@@ -1360,6 +1362,53 @@ def main : IO Unit := do
   | .error e =>
     throw (IO.userError
       s!"hoare-gallery: seed+keep failed: {(repr e).pretty}")
+  -- Outer `vec_search` iteration over `a=[1,2,3,4]`, `b=[2,3]`
+  -- from `i=0`: the window `[1,2]` mismatches at once (`1 != 2`,
+  -- loud break), the hit test misses (`0 != 2`), and the start
+  -- bumps to `i=1` with `fellThrough`.
+  match bindMemArgs vecSearchFunc.args
+      [.stdVecVal ([1, 2, 3, 4] : List (BitVec 32)),
+       .stdVecVal ([2, 3] : List (BitVec 32))] emptyMem with
+  | none =>
+    throw (IO.userError "hoare-gallery: search bind failed")
+  | some (ρ₀, m, π) =>
+    let ρ : Env := ("i", .u64 (BitVec.ofNat 64 0)) :: ρ₀
+    match memEvalProgStmt vecSearchProg 30 vecSearchOuterBody ρ m π with
+    | .ok ((ρ', _, _), .fellThrough) =>
+      match envLookup ρ' "i" with
+      | some (.u64 iB) =>
+        if iB.toNat != 1 then
+          throw (IO.userError
+            s!"hoare-gallery: search miss got i={iB.toNat}, want 1")
+        else passed := passed + 1
+      | _ =>
+        throw (IO.userError "hoare-gallery: search miss lost i")
+    | .ok _ =>
+      throw (IO.userError "hoare-gallery: search miss want fellThrough")
+    | .error e =>
+      throw (IO.userError
+        s!"hoare-gallery: search miss failed: {(repr e).pretty}")
+  -- Outer `vec_search` iteration over `a=[1,2,3,4]`, `b=[1,2]`
+  -- from `i=0`: the window `[1,2]` fully matches (`j` reaches 2),
+  -- the hit test fires, and the start returns at once.
+  match bindMemArgs vecSearchFunc.args
+      [.stdVecVal ([1, 2, 3, 4] : List (BitVec 32)),
+       .stdVecVal ([1, 2] : List (BitVec 32))] emptyMem with
+  | none =>
+    throw (IO.userError "hoare-gallery: search bind failed")
+  | some (ρ₀, m, π) =>
+    let ρ : Env := ("i", .u64 (BitVec.ofNat 64 0)) :: ρ₀
+    match memEvalProgStmt vecSearchProg 30 vecSearchOuterBody ρ m π with
+    | .ok (_, .returned (.u64 r)) =>
+      if r.toNat != 0 then
+        throw (IO.userError
+          s!"hoare-gallery: search hit got={r.toNat}, want 0")
+      else passed := passed + 1
+    | .ok _ =>
+      throw (IO.userError "hoare-gallery: search hit want return")
+    | .error e =>
+      throw (IO.userError
+        s!"hoare-gallery: search hit failed: {(repr e).pretty}")
   IO.println s!"HOAREGALLERY-OK passed={passed}"
 
 /-- Fuel-indexed sum invariant: index `iv` with checked prefix
@@ -2049,6 +2098,496 @@ theorem hoare_reverseWhileProg (F : Nat) (orig : List (BitVec 32))
       envLookup ρ' "v" = some (.stdVecVal l'))
     (.ult (.var "i") (.var "j")) vecReverseBody
     hzero hexit hdec hstep F
+
+/-- Fuel-indexed inner-window invariant: the chase still owes at
+    most `kf` iterations (`lb.length - j ≤ kf`), both cursors are
+    in bounds with the window fitting the haystack, and the two
+    blocks stay pinned. No `firstDiff` equation: the triple only
+    promises the final offset, mirroring the forward model. -/
+abbrev searchInnerInv (la lb : List (BitVec 32)) (i : Nat) (iB : BitVec 64)
+    (j0 : Nat) (aa ab ta tb : Nat) (na nb : BitVec 32) :
+    Nat → Env × Mem × Layout → Prop :=
+  fun kf st => ∃ ρ m π j k jB kB, st = (ρ, m, π) ∧
+    iB.toNat = i ∧
+    j0 ≤ j ∧ j ≤ lb.length ∧
+    jB.toNat = j ∧ kB.toNat = k ∧
+    k + (lb.length - j) ≤ la.length ∧
+    lb.length - j ≤ kf ∧
+    envLookup ρ "a" = some (.stdVecVal la) ∧
+    envLookup ρ "b" = some (.stdVecVal lb) ∧
+    envLookup ρ "i" = some (.u64 iB) ∧
+    envLookup ρ "j" = some (.u64 jB) ∧
+    envLookup ρ "k" = some (.u64 kB) ∧
+    layoutLookup π "a" = some (aa, ta) ∧
+    layoutLookup π "b" = some (ab, tb) ∧
+    memFind m aa = some ⟨ta, true, na :: la⟩ ∧
+    memFind m ab = some ⟨tb, true, nb :: lb⟩ ∧
+    na = BitVec.ofNat 32 la.length ∧
+    nb = BitVec.ofNat 32 lb.length
+
+/-- Inner window chase as a rule application: the first nested-loop
+    triple via `htripleProg_while_at_break` (the mismatch leg breaks
+    out of the chase, the match leg bumps both cursors). The loop
+    always exits `fellThrough`, reporting the final offset. -/
+theorem hoare_searchInner (F : Nat)
+    (la lb : List (BitVec 32)) (i : Nat) (iB : BitVec 64)
+    (j0 : Nat) (aa ab ta tb : Nat) (na nb : BitVec 32)
+    (hla64 : la.length < 2 ^ 64) (hlb64 : lb.length < 2 ^ 64) :
+    HTripleProgAt vecSearchProg F
+      (searchInnerInv la lb i iB j0 aa ab ta tb na nb F)
+      vecSearchInner
+      (fun (st : Env × Mem × Layout) (o : Outcome) => o = .fellThrough ∧
+        ∃ ρ' m' π' j' jB' kB',
+        st = (ρ', m', π') ∧
+        envLookup ρ' "a" = some (.stdVecVal la) ∧
+        envLookup ρ' "b" = some (.stdVecVal lb) ∧
+        envLookup ρ' "i" = some (.u64 iB) ∧
+        iB.toNat = i ∧
+        envLookup ρ' "j" = some (.u64 jB') ∧ jB'.toNat = j' ∧
+        envLookup ρ' "k" = some (.u64 kB') ∧
+        j' ≤ lb.length ∧
+        layoutLookup π' "a" = some (aa, ta) ∧
+        layoutLookup π' "b" = some (ab, tb) ∧
+        memFind m' aa = some ⟨ta, true, na :: la⟩ ∧
+        memFind m' ab = some ⟨tb, true, nb :: lb⟩) := by
+  have hzero : ∀ ρ m π, searchInnerInv la lb i iB j0 aa ab ta tb na nb 0
+      (ρ, m, π) → memEvalExpr searchGuardInner ρ m π
+      = .ok (.b false) := by
+    intro ρ m π hP
+    obtain ⟨ρ0, m0, π0, j, k, jB, kB, hst, hiN, hle0, hleB, hjN, hkN,
+      hkk, hkf, ha, hb, hi, hj, hk, hlay_a, hlay_b, hmem_a, hmem_b,
+      hna, hnb⟩ := hP
+    simp only [Prod.mk.injEq] at hst
+    obtain ⟨rfl, rfl, rfl⟩ := hst
+    have hge : lb.length ≤ j := by omega
+    have hguardV : evalExpr searchGuardInner ρ
+        = .ok (.b false) :=
+      searchGuardInner_eval_false ρ lb j jB hjN hb hj hlb64 hge
+    exact (memSearchGuardInner_agree ρ m π lb ab tb nb
+      hlay_b hmem_b hnb hb).trans hguardV
+  have hexit : ∀ kf ρ m π, searchInnerInv la lb i iB j0 aa ab ta tb na nb
+      kf (ρ, m, π) → memEvalExpr searchGuardInner ρ m π
+      = .ok (.b false) →
+      (fun (st : Env × Mem × Layout) (o : Outcome) => o = .fellThrough ∧
+        ∃ ρ' m' π' j' jB' kB',
+        st = (ρ', m', π') ∧
+        envLookup ρ' "a" = some (.stdVecVal la) ∧
+        envLookup ρ' "b" = some (.stdVecVal lb) ∧
+        envLookup ρ' "i" = some (.u64 iB) ∧
+        iB.toNat = i ∧
+        envLookup ρ' "j" = some (.u64 jB') ∧ jB'.toNat = j' ∧
+        envLookup ρ' "k" = some (.u64 kB') ∧
+        j' ≤ lb.length ∧
+        layoutLookup π' "a" = some (aa, ta) ∧
+        layoutLookup π' "b" = some (ab, tb) ∧
+        memFind m' aa = some ⟨ta, true, na :: la⟩ ∧
+        memFind m' ab = some ⟨tb, true, nb :: lb⟩)
+        (ρ, m, π) .fellThrough := by
+    intro kf ρ m π hP _
+    obtain ⟨ρ0, m0, π0, j, k, jB, kB, hst, hiN, hle0, hleB, hjN, hkN,
+      hkk, hkf, ha, hb, hi, hj, hk, hlay_a, hlay_b, hmem_a, hmem_b,
+      hna, hnb⟩ := hP
+    simp only [Prod.mk.injEq] at hst
+    obtain ⟨rfl, rfl, rfl⟩ := hst
+    exact ⟨rfl, ρ, m, π, j, jB, kB, rfl, ha, hb, hi, hiN,
+      hj, hjN, hk, hleB, hlay_a, hlay_b, hmem_a, hmem_b⟩
+  have hdec : ∀ kf ρ m π, searchInnerInv la lb i iB j0 aa ab ta tb na nb
+      (kf + 1) (ρ, m, π) →
+      memEvalExpr searchGuardInner ρ m π = .ok (.b false) ∨
+      memEvalExpr searchGuardInner ρ m π = .ok (.b true) := by
+    intro kf ρ m π hP
+    obtain ⟨ρ0, m0, π0, j, k, jB, kB, hst, hiN, hle0, hleB, hjN, hkN,
+      hkk, hkf, ha, hb, hi, hj, hk, hlay_a, hlay_b, hmem_a, hmem_b,
+      hna, hnb⟩ := hP
+    simp only [Prod.mk.injEq] at hst
+    obtain ⟨rfl, rfl, rfl⟩ := hst
+    by_cases hltJ : j < lb.length
+    · right
+      have hguardV : evalExpr searchGuardInner ρ
+          = .ok (.b true) :=
+        searchGuardInner_eval_true ρ lb j jB hjN hb hj hlb64 hltJ
+      exact (memSearchGuardInner_agree ρ m π lb ab tb nb
+        hlay_b hmem_b hnb hb).trans hguardV
+    · left
+      have hge : lb.length ≤ j := by omega
+      have hguardV : evalExpr searchGuardInner ρ
+          = .ok (.b false) :=
+        searchGuardInner_eval_false ρ lb j jB hjN hb hj hlb64 hge
+      exact (memSearchGuardInner_agree ρ m π lb ab tb nb
+        hlay_b hmem_b hnb hb).trans hguardV
+  have hstep : ∀ kf ρ m π, searchInnerInv la lb i iB j0 aa ab ta tb na nb
+      (kf + 1) (ρ, m, π) →
+      memEvalExpr searchGuardInner ρ m π = .ok (.b true) →
+      ∃ Pmid Qmid, HTripleProg vecSearchProg Pmid vecSearchInnerBody Qmid ∧
+        Pmid (ρ, m, π) ∧
+        (∀ ρ' m' π' o, Qmid (ρ', m', π') o →
+          ((o = .fellThrough ∨ o = .continued) ∧
+            searchInnerInv la lb i iB j0 aa ab ta tb na nb kf
+              (ρ', m', π')) ∨
+          (o = .broke ∧
+            (fun (st : Env × Mem × Layout) (o : Outcome) => o = .fellThrough ∧
+              ∃ ρ' m' π' j' jB' kB',
+              st = (ρ', m', π') ∧
+              envLookup ρ' "a" = some (.stdVecVal la) ∧
+              envLookup ρ' "b" = some (.stdVecVal lb) ∧
+              envLookup ρ' "i" = some (.u64 iB) ∧
+              iB.toNat = i ∧
+              envLookup ρ' "j" = some (.u64 jB') ∧ jB'.toNat = j' ∧
+              envLookup ρ' "k" = some (.u64 kB') ∧
+              j' ≤ lb.length ∧
+              layoutLookup π' "a" = some (aa, ta) ∧
+              layoutLookup π' "b" = some (ab, tb) ∧
+              memFind m' aa = some ⟨ta, true, na :: la⟩ ∧
+              memFind m' ab = some ⟨tb, true, nb :: lb⟩)
+              (ρ', m', π') .fellThrough)) := by
+    intro kf ρ m π hP hgt
+    obtain ⟨ρ0, m0, π0, j, k, jB, kB, hst, hiN, hle0, hleB, hjN, hkN,
+      hkk, hkf, ha, hb, hi, hj, hk, hlay_a, hlay_b, hmem_a, hmem_b,
+      hna, hnb⟩ := hP
+    simp only [Prod.mk.injEq] at hst
+    obtain ⟨rfl, rfl, rfl⟩ := hst
+    by_cases hltJ : j < lb.length
+    · have hkj : k < la.length := by omega
+      obtain ⟨x, hgetA⟩ : ∃ x, la[k]? = some x :=
+        ⟨la[k]'hkj, List.getElem?_eq_getElem hkj⟩
+      obtain ⟨y, hgetB⟩ : ∃ y, lb[j]? = some y :=
+        ⟨lb[j]'hltJ, List.getElem?_eq_getElem hltJ⟩
+      refine ⟨fun (st : Env × Mem × Layout) => ∃ ρ1 m1 π1, st = (ρ1, m1, π1) ∧
+          envLookup ρ1 "a" = some (.stdVecVal la) ∧
+          envLookup ρ1 "b" = some (.stdVecVal lb) ∧
+          envLookup ρ1 "i" = some (.u64 iB) ∧
+          envLookup ρ1 "j" = some (.u64 jB) ∧
+          envLookup ρ1 "k" = some (.u64 kB) ∧
+          la[k]? = some x ∧ lb[j]? = some y ∧
+          k + (lb.length - j) ≤ la.length ∧ j < lb.length ∧
+          jB.toNat = j ∧ kB.toNat = k ∧
+          iB.toNat = i ∧
+          layoutLookup π1 "a" = some (aa, ta) ∧
+          layoutLookup π1 "b" = some (ab, tb) ∧
+          memFind m1 aa = some ⟨ta, true, na :: la⟩ ∧
+          memFind m1 ab = some ⟨tb, true, nb :: lb⟩ ∧
+          na = BitVec.ofNat 32 la.length ∧
+          nb = BitVec.ofNat 32 lb.length,
+        fun (st : Env × Mem × Layout) (o : Outcome) =>
+          (o = .broke ∧ ∃ ρ1 m1 π1, st = (ρ1, m1, π1) ∧
+            envLookup ρ1 "a" = some (.stdVecVal la) ∧
+            envLookup ρ1 "b" = some (.stdVecVal lb) ∧
+            envLookup ρ1 "i" = some (.u64 iB) ∧
+            envLookup ρ1 "j" = some (.u64 jB) ∧
+            envLookup ρ1 "k" = some (.u64 kB) ∧
+            layoutLookup π1 "a" = some (aa, ta) ∧
+            layoutLookup π1 "b" = some (ab, tb) ∧
+            memFind m1 aa = some ⟨ta, true, na :: la⟩ ∧
+            memFind m1 ab = some ⟨tb, true, nb :: lb⟩) ∨
+          (o = .fellThrough ∧ ∃ ρ1 m1 π1, st = (ρ1, m1, π1) ∧
+            envLookup ρ1 "j" = some (.u64 (jB + 1)) ∧
+            (jB + 1).toNat = j + 1 ∧
+            envLookup ρ1 "k" = some (.u64 (kB + 1)) ∧
+            (kB + 1).toNat = k + 1 ∧
+            envLookup ρ1 "i" = some (.u64 iB) ∧
+            envLookup ρ1 "a" = some (.stdVecVal la) ∧
+            envLookup ρ1 "b" = some (.stdVecVal lb) ∧
+            layoutLookup π1 "a" = some (aa, ta) ∧
+            layoutLookup π1 "b" = some (ab, tb) ∧
+            memFind m1 aa = some ⟨ta, true, na :: la⟩ ∧
+            memFind m1 ab = some ⟨tb, true, nb :: lb⟩), ?_, ?_, ?_⟩
+      · intro F1 ρ1 m1 π1 hP1
+        obtain ⟨ρ2, m2, π2, hst1, ha1, hb1, hi1, hj1, hk1,
+          hgetA1, hgetB1, hkk1, hlt1, hjN1, hkN1, hiN1,
+          hlay_a1, hlay_b1, hmem_a1, hmem_b1, hna1, hnb1⟩ := hP1
+        simp only [Prod.mk.injEq] at hst1
+        obtain ⟨rfl, rfl, rfl⟩ := hst1
+        by_cases hne : x != y
+        · have htru : (x != y) = true := hne
+          have hbrk := memSearchInnerBreak vecSearchProg F1 ρ1 m1 π1
+            la lb j k jB kB x y aa ab ta tb na nb
+            hlay_a1 hlay_b1 hmem_a1 hmem_b1 hna1 hnb1
+            hjN1 hkN1 ha1 hb1 hj1 hk1 hgetA1 hgetB1 htru
+          exact ⟨ρ1, m1, π1, .broke, hbrk,
+            Or.inl ⟨rfl, ρ1, m1, π1, rfl, ha1, hb1, hi1, hj1, hk1,
+              hlay_a1, hlay_b1, hmem_a1, hmem_b1⟩⟩
+        · have hfls : (x != y) = false := by simpa using hne
+          obtain ⟨ρ2', hbody, ha2, hb2, hj2, hk2, hii2, hjN2,
+            hkN2⟩ := memSearchInnerBump vecSearchProg F1 ρ1 m1 π1
+            la lb j k jB kB x y aa ab ta tb na nb
+            hlay_a1 hlay_b1 hmem_a1 hmem_b1 hna1 hnb1
+            hjN1 hkN1 hla64 hlb64 hkk1 hleB hlt1 ha1 hb1 hj1 hk1
+            hgetA1 hgetB1 hfls
+          have hi2 : envLookup ρ2' "i" = some (.u64 iB) :=
+            hii2.trans hi1
+          exact ⟨ρ2', m1, π1, .fellThrough, hbody,
+            Or.inr ⟨rfl, ρ2', m1, π1, rfl, hj2, hjN2, hk2, hkN2, hi2,
+              ha2, hb2, hlay_a1, hlay_b1, hmem_a1, hmem_b1⟩⟩
+      · exact ⟨ρ, m, π, rfl, ha, hb, hi, hj, hk, hgetA, hgetB,
+          hkk, hltJ, hjN, hkN, hiN, hlay_a, hlay_b, hmem_a, hmem_b,
+          hna, hnb⟩
+      · intro ρ' m' π' o hQ
+        cases hQ with
+        | inl h =>
+          obtain ⟨rfl, ρ1, m1, π1, hst1, ha1, hb1, hi1, hj1, hk1,
+            hlay_a1, hlay_b1, hmem_a1, hmem_b1⟩ := h
+          rw [hst1]
+          right
+          exact ⟨rfl, rfl, ρ1, m1, π1, j, jB, kB, rfl, ha1, hb1, hi1,
+            hiN, hj1, hjN, hk1, hleB, hlay_a1, hlay_b1, hmem_a1,
+            hmem_b1⟩
+        | inr h =>
+          obtain ⟨rfl, ρ1, m1, π1, hst1, hj1, hjN1, hk1, hkN1, hi1,
+            ha1, hb1, hlay_a1, hlay_b1, hmem_a1, hmem_b1⟩ := h
+          rw [hst1]
+          left
+          refine ⟨Or.inl rfl, ρ1, m1, π1, j + 1, k + 1, jB + 1, kB + 1,
+            rfl, hiN, by omega, by omega, hjN1, hkN1, ?_, ?_,
+            ha1, hb1, hi1, hj1, hk1, hlay_a1, hlay_b1, hmem_a1,
+            hmem_b1, hna, hnb⟩
+          · omega
+          · omega
+    · have hge : lb.length ≤ j := by omega
+      have hguardV : evalExpr searchGuardInner ρ
+          = .ok (.b false) :=
+        searchGuardInner_eval_false ρ lb j jB hjN hb hj hlb64 hge
+      have hguardM : memEvalExpr searchGuardInner ρ m π
+          = .ok (.b false) :=
+        (memSearchGuardInner_agree ρ m π lb ab tb nb
+          hlay_b hmem_b hnb hb).trans hguardV
+      rw [hguardM] at hgt
+      cases hgt
+  exact htripleProg_while_at_break vecSearchProg
+    (searchInnerInv la lb i iB j0 aa ab ta tb na nb) _ _ _
+    hzero hexit hdec hstep F
+
+/-- Outer iteration triple: plant `j`/`k`, chase the inner window
+    (via the sub-triple), take a full match or bump `i`. A full
+    window returns the start at once; otherwise the start bumps
+    and the chase falls through. Single iteration only — no outer
+    loop rule is needed (or exists). -/
+theorem hoare_searchOuterBody (F : Nat)
+    (la lb : List (BitVec 32)) (i : Nat) (iB : BitVec 64)
+    (aa ab ta tb : Nat) (na nb : BitVec 32)
+    (hla64 : la.length < 2 ^ 64) (hlb64 : lb.length < 2 ^ 64)
+    (hg : lb.length + i ≤ la.length)
+    (hFsuff : lb.length ≤ F) :
+    HTripleProgAt vecSearchProg F
+      (fun st => ∃ ρ m π, st = (ρ, m, π) ∧
+        iB.toNat = i ∧
+        envLookup ρ "a" = some (.stdVecVal la) ∧
+        envLookup ρ "b" = some (.stdVecVal lb) ∧
+        envLookup ρ "i" = some (.u64 iB) ∧
+        layoutLookup π "a" = some (aa, ta) ∧
+        layoutLookup π "b" = some (ab, tb) ∧
+        memFind m aa = some ⟨ta, true, na :: la⟩ ∧
+        memFind m ab = some ⟨tb, true, nb :: lb⟩ ∧
+        na = BitVec.ofNat 32 la.length ∧
+        nb = BitVec.ofNat 32 lb.length)
+      vecSearchOuterBody
+      (fun st o =>
+        (o = .returned (.u64 iB) ∧ ∃ ρ' m' π', st = (ρ', m', π') ∧
+          envLookup ρ' "a" = some (.stdVecVal la) ∧
+          envLookup ρ' "b" = some (.stdVecVal lb) ∧
+          envLookup ρ' "i" = some (.u64 iB)) ∨
+        (o = .fellThrough ∧ ∃ ρ' m' π', st = (ρ', m', π') ∧
+          envLookup ρ' "a" = some (.stdVecVal la) ∧
+          envLookup ρ' "b" = some (.stdVecVal lb) ∧
+          envLookup ρ' "i" = some (.u64 (iB + 1)) ∧
+          (iB + 1).toNat = i + 1)) := by
+  intro ρ m π hP
+  obtain ⟨ρ0, m0, π0, hst, hiN, ha, hb, hi, hlay_a, hlay_b, hmem_a,
+    hmem_b, hna, hnb⟩ := hP
+  simp only [Prod.mk.injEq] at hst
+  obtain ⟨rfl, rfl, rfl⟩ := hst
+  have hev0 : evalExpr (.lit (.u64 (BitVec.ofNat 64 0))) ρ =
+      .ok (.u64 (BitVec.ofNat 64 0)) := by simp [evalExpr, litVal]
+  have hletJ := memRevLet vecSearchProg F "j" (.u 64)
+    (.lit (.u64 (BitVec.ofNat 64 0))) ρ m π
+    (.u64 (BitVec.ofNat 64 0))
+    (by intro se h; cases h) (by intro se h; cases h)
+    (by intro ce h; cases h) (by intro h; cases h)
+    (memEvalExpr_lit _ _ _ _) hev0
+  have haJ : envLookup (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0)))
+      "a" = some (.stdVecVal la) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("a" : String) ≠ "j" by decide)]
+    exact ha
+  have hbJ : envLookup (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0)))
+      "b" = some (.stdVecVal lb) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("b" : String) ≠ "j" by decide)]
+    exact hb
+  have hiJ : envLookup (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0)))
+      "i" = some (.u64 iB) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("i" : String) ≠ "j" by decide)]
+    exact hi
+  have hjJ : envLookup (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0)))
+      "j" = some (.u64 (BitVec.ofNat 64 0)) :=
+    envExtend_hit _ _ _
+  have hevIJ : evalExpr (.var "i")
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) =
+      .ok (.u64 iB) :=
+    evalExpr_var_hit _ _ _ hiJ
+  have hletK := memRevLet vecSearchProg F "k" (.u 64) (.var "i")
+    (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) m π (.u64 iB)
+    (by intro se h; cases h) (by intro se h; cases h)
+    (by intro ce h; cases h) (by intro h; cases h)
+    (memEvalExpr_var _ _ _ _) hevIJ
+  have haJK : envLookup (envExtend
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) "a" = some (.stdVecVal la) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("a" : String) ≠ "k" by decide)]
+    exact haJ
+  have hbJK : envLookup (envExtend
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) "b" = some (.stdVecVal lb) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("b" : String) ≠ "k" by decide)]
+    exact hbJ
+  have hiJK : envLookup (envExtend
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) "i" = some (.u64 iB) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("i" : String) ≠ "k" by decide)]
+    exact hiJ
+  have hjJK : envLookup (envExtend
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) "j" =
+      some (.u64 (BitVec.ofNat 64 0)) := by
+    rw [envExtend_miss _ _ _ _
+      (show ("j" : String) ≠ "k" by decide)]
+    exact hjJ
+  have hkJK : envLookup (envExtend
+      (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) "k" = some (.u64 iB) :=
+    envExtend_hit _ _ _
+  have hjN0 : (BitVec.ofNat 64 0).toNat = 0 :=
+    ofNat64_toNat 0 (by omega)
+  have hkk0 : i + (lb.length - 0) ≤ la.length := by
+    simp only [Nat.sub_zero]
+    omega
+  have hGge : lb.length - 0 ≤ F := by
+    simpa using hFsuff
+  have hinner := hoare_searchInner F la lb i iB 0 aa ab ta tb na nb
+    hla64 hlb64
+  obtain ⟨ρI, mI, πI, oI, hevI, hQI⟩ := hinner
+    (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+      (.u64 iB)) m π
+    ⟨_, _, _, 0, i, _, _, rfl, hiN, Nat.zero_le _, Nat.zero_le _,
+      hjN0, hiN, hkk0, hGge, haJK, hbJK, hiJK, hjJK, hkJK, hlay_a,
+      hlay_b, hmem_a, hmem_b, hna, hnb⟩
+  obtain ⟨rfl, ρI', mI', πI', jwI, jBwI, kBwI, hstI, haI, hbI, hiI,
+    hiNI, hjI, hjNI, hkI, hleB, hlay_aI, hlay_bI, hmem_aI,
+    hmem_bI⟩ := hQI
+  rw [hstI] at hevI
+  by_cases hfull : jwI = lb.length
+  · have heq : jwI = lb.length := hfull
+    have hhitRet : memEvalProgStmt vecSearchProg F vecSearchHit ρI' mI' πI' =
+        .ok ((ρI', mI', πI'), .returned (.u64 iB)) :=
+      memSearchHitReturn vecSearchProg F ρI' mI' πI' lb jwI iB jBwI
+        ab tb nb hlay_bI hmem_bI hnb hjNI hbI hiI hjI hlb64 heq
+    have hHB : memEvalProgStmt vecSearchProg F
+        (.seq vecSearchHit
+          (.assign "i" (.uadd (.var "i")
+            (.lit (.u64 (BitVec.ofNat 64 1)))))) ρI' mI' πI' =
+        .ok ((ρI', mI', πI'), .returned (.u64 iB)) :=
+      memEvalProgStmt_seq_returned vecSearchProg F vecSearchHit
+        (.assign "i" (.uadd (.var "i")
+          (.lit (.u64 (BitVec.ofNat 64 1))))) ρI' mI' πI' ρI' mI' πI'
+        (.u64 iB) hhitRet
+    have hIHB : memEvalProgStmt vecSearchProg F
+        (.seq vecSearchInner
+          (.seq vecSearchHit
+            (.assign "i" (.uadd (.var "i")
+              (.lit (.u64 (BitVec.ofNat 64 1)))))))
+        (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+          (.u64 iB)) m π =
+        .ok ((ρI', mI', πI'), .returned (.u64 iB)) :=
+      memEvalProgStmt_seq vecSearchProg F _ _
+        (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+          (.u64 iB)) m π ρI' mI' πI' ρI' mI' πI'
+        (.returned (.u64 iB))
+        hevI hHB
+    have hbodyRet : memEvalProgStmt vecSearchProg F vecSearchOuterBody ρ m π =
+        .ok ((ρI', mI', πI'), .returned (.u64 iB)) := by
+      simp only [vecSearchOuterBody]
+      exact memEvalProgStmt_seq vecSearchProg F _ _ ρ m π
+        (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) m π
+        ρI' mI' πI' (.returned (.u64 iB)) hletJ
+        (memEvalProgStmt_seq vecSearchProg F _ _
+          (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) m π
+          (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+            (.u64 iB)) m π ρI' mI' πI' (.returned (.u64 iB)) hletK hIHB)
+    exact ⟨ρI', mI', πI', .returned (.u64 iB), hbodyRet,
+      Or.inl ⟨rfl, ρI', mI', πI', rfl, haI, hbI, hiI⟩⟩
+  · have hne' : jwI ≠ lb.length := hfull
+    have hhitSkip : memEvalProgStmt vecSearchProg F vecSearchHit ρI' mI' πI' =
+        .ok ((ρI', mI', πI'), .fellThrough) :=
+      memSearchHitSkip vecSearchProg F ρI' mI' πI' lb jwI jBwI
+        ab tb nb hlay_bI hmem_bI hnb hjNI hbI hjI hlb64 hne'
+    have hlenB1 : 1 ≤ lb.length := by omega
+    have hevI₂ : evalExpr (.var "i") ρI' = .ok (.u64 iB) :=
+      evalExpr_var_hit _ _ _ hiI
+    have hev1 : evalExpr (.lit (.u64 (BitVec.ofNat 64 1))) ρI' =
+        .ok (.u64 (BitVec.ofNat 64 1)) := by simp [evalExpr, litVal]
+    have hevI1 : evalExpr (.uadd (.var "i")
+        (.lit (.u64 (BitVec.ofNat 64 1)))) ρI' =
+        .ok (.u64 (iB + 1)) :=
+      evalExpr_uadd_u64 _ _ _ _ _ hevI₂ hev1
+    have hevI1M : memEvalExpr (.uadd (.var "i")
+        (.lit (.u64 (BitVec.ofNat 64 1)))) ρI' mI' πI' =
+        .ok (.u64 (iB + 1)) :=
+      (memEvalExpr_uadd_agree (.var "i")
+        (.lit (.u64 (BitVec.ofNat 64 1))) ρI' mI' πI'
+        (memEvalExpr_var _ _ _ _) (memEvalExpr_lit _ _ _ _)).trans hevI1
+    obtain ⟨ρ₂, huI⟩ := envUpdate_some_of_lookup ρI' "i"
+      (.u64 iB) (.u64 (iB + 1)) hiI
+    have hbump := memRevAssign vecSearchProg F "i"
+      (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))) ρI' mI' πI'
+      (.u64 (iB + 1)) ρ₂ hevI1M hevI1 huI
+    have hiN₂ : (iB + 1).toNat = i + 1 := by
+      have h1 : (1 : BitVec 64).toNat = 1 := rfl
+      rw [BitVec.toNat_add, h1, hiN]
+      exact Nat.mod_eq_of_lt (by omega)
+    have ha₂ : envLookup ρ₂ "a" = some (.stdVecVal la) := by
+      rw [envLookup_update_miss _ _ _ _ _
+        (show ("a" : String) ≠ "i" by decide) huI]
+      exact haI
+    have hb₂ : envLookup ρ₂ "b" = some (.stdVecVal lb) := by
+      rw [envLookup_update_miss _ _ _ _ _
+        (show ("b" : String) ≠ "i" by decide) huI]
+      exact hbI
+    have hi₂ : envLookup ρ₂ "i" = some (.u64 (iB + 1)) :=
+      envLookup_update_hit _ _ _ _ huI
+    have hHB' : memEvalProgStmt vecSearchProg F
+        (.seq vecSearchHit
+          (.assign "i" (.uadd (.var "i")
+            (.lit (.u64 (BitVec.ofNat 64 1)))))) ρI' mI' πI' =
+        .ok ((ρ₂, mI', πI'), .fellThrough) :=
+      memEvalProgStmt_seq vecSearchProg F _ _ ρI' mI' πI' ρI' mI' πI'
+        ρ₂ mI' πI' _ hhitSkip hbump
+    have hIHB' : memEvalProgStmt vecSearchProg F
+        (.seq vecSearchInner
+          (.seq vecSearchHit
+            (.assign "i" (.uadd (.var "i")
+              (.lit (.u64 (BitVec.ofNat 64 1)))))))
+        (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+          (.u64 iB)) m π =
+        .ok ((ρ₂, mI', πI'), .fellThrough) :=
+      memEvalProgStmt_seq vecSearchProg F _ _
+        (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+          (.u64 iB)) m π ρI' mI' πI' ρ₂ mI' πI' _ hevI hHB'
+    have hbodySkip : memEvalProgStmt vecSearchProg F vecSearchOuterBody ρ m π =
+        .ok ((ρ₂, mI', πI'), .fellThrough) := by
+      simp only [vecSearchOuterBody]
+      exact memEvalProgStmt_seq vecSearchProg F _ _ ρ m π
+        (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) m π
+        ρ₂ mI' πI' _ hletJ
+        (memEvalProgStmt_seq vecSearchProg F _ _
+          (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) m π
+          (envExtend (envExtend ρ "j" (.u64 (BitVec.ofNat 64 0))) "k"
+            (.u64 iB)) m π ρ₂ mI' πI' _ hletK hIHB')
+    exact ⟨ρ₂, mI', πI', .fellThrough, hbodySkip,
+      Or.inr ⟨rfl, ρ₂, mI', πI', rfl, ha₂, hb₂, hi₂, hiN₂⟩⟩
+
 
 /-- Segment swap-step triple: one shared `vecReverseBody` iteration
     over the window `[lo, hi)` (the S sibling of `hoare_reverseSwap`

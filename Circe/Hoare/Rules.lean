@@ -442,6 +442,61 @@ theorem htripleProg_while_at (prog : Prog)
       · exact hev₂
       · exact hev₂
 
+/-- Program-level `while_` rule with a break exit: mirrors
+    `htripleProg_while_at`, except the body may also end `broke`.
+    A `broke` body exits the loop at once (the handler absorbs it
+    into `.fellThrough` at the body state), discharging the loop
+    post `Q` there; `fellThrough`/`continued` re-enter the
+    invariant as before. `returned` bodies stay excluded. -/
+theorem htripleProg_while_at_break (prog : Prog)
+    (I : Nat → Env × Mem × Layout → Prop)
+    (Q : Env × Mem × Layout → Outcome → Prop) (c : CExpr) (b : CStmt)
+    (hzero : ∀ ρ m π, I 0 (ρ, m, π) →
+      memEvalExpr c ρ m π = .ok (.b false))
+    (hexit : ∀ k ρ m π, I k (ρ, m, π) →
+      memEvalExpr c ρ m π = .ok (.b false) → Q (ρ, m, π) .fellThrough)
+    (hdec : ∀ k ρ m π, I (k + 1) (ρ, m, π) →
+      memEvalExpr c ρ m π = .ok (.b false) ∨
+      memEvalExpr c ρ m π = .ok (.b true))
+    (hstep : ∀ k ρ m π, I (k + 1) (ρ, m, π) →
+      memEvalExpr c ρ m π = .ok (.b true) →
+      ∃ Pmid Qmid, HTripleProg prog Pmid b Qmid ∧ Pmid (ρ, m, π) ∧
+        (∀ ρ' m' π' o, Qmid (ρ', m', π') o →
+          ((o = .fellThrough ∨ o = .continued) ∧ I k (ρ', m', π')) ∨
+          (o = .broke ∧ Q (ρ', m', π') .fellThrough))) :
+    ∀ F, HTripleProgAt prog F (fun st => I F st) (.while_ c b) Q := by
+  intro F
+  induction F with
+  | zero =>
+    intro ρ m π hP
+    have hguard := hzero ρ m π hP
+    exact ⟨ρ, m, π, .fellThrough,
+      memEvalProgStmt_while_false prog 0 c b ρ m π hguard,
+      hexit 0 ρ m π hP hguard⟩
+  | succ k ih =>
+    intro ρ m π hP
+    obtain hgf | hgt := hdec k ρ m π hP
+    · exact ⟨ρ, m, π, .fellThrough,
+        memEvalProgStmt_while_false prog (k + 1) c b ρ m π hgf,
+        hexit (k + 1) ρ m π hP hgf⟩
+    · obtain ⟨Pmid, Qmid, hbody, hpre, hpost⟩ := hstep k ρ m π hP hgt
+      obtain ⟨ρ₁, m₁, π₁, o₁, hev, hQ⟩ := hbody k ρ m π hpre
+      cases hpost ρ₁ m₁ π₁ o₁ hQ with
+      | inl h =>
+        obtain ⟨ho, hI⟩ := h
+        obtain ⟨ρ₂, m₂, π₂, o₂, hev₂, hQ₂⟩ := ih ρ₁ m₁ π₁ hI
+        refine ⟨ρ₂, m₂, π₂, o₂, ?_, hQ₂⟩
+        rw [memEvalProgStmt_while_true prog k c b ρ m π hgt, hev]
+        obtain rfl | rfl := ho
+        · exact hev₂
+        · exact hev₂
+      | inr h =>
+        obtain ⟨rfl, hQb⟩ := h
+        have hexit : memEvalProgStmt prog (k + 1) (.while_ c b) ρ m π =
+            .ok ((ρ₁, m₁, π₁), .fellThrough) := by
+          rw [memEvalProgStmt_while_true prog k c b ρ m π hgt, hev]
+        exact ⟨ρ₁, m₁, π₁, .fellThrough, hexit, hQb⟩
+
 /-- `u64` length round-trip for loop bounds: the bound literal
     evaluates back to the list length (needs `hn`). -/
 theorem ofNat64_toNat (n : Nat) (hn : n < 2 ^ 64) :

@@ -165,7 +165,8 @@ the `exists_eq_succ_of_ne_zero` collision), proof
 scale-down (N8: `cir_eval_closed`), Hoare rule library +
 galleries (H1–H3 incl. cond-pair, A, R/S/T swap-step, J
 rewire/chase, H sift/entry/dup-entry, L-ptr linkedrev, M16
-seed+keep — 21 counted `hoare-gallery` passes, two
+seed+keep, break-aware while + M20 nested-loop iteration —
+23 counted `hoare-gallery` passes, two
 iterating over both cond arms), program-level while
 rule (P3a: `HTripleProg` + `htripleProg_while_at`, R countdown
 as a rule application), frontend MVP (`circe-emit` CLI +
