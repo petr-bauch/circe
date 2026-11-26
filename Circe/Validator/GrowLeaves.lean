@@ -2475,6 +2475,190 @@ def theLineIdx (ls : List String) (pred : String → Bool) : Option Nat :=
   | [k] => some k
   | _ => none
 
+/-- The `bool`-guard alloca behind a `cir.if` line, as its `%argK`
+    index (`none` unless the condition chases to a single arg-init
+    alloca). File order decides nothing here; the caller binds each
+    `cir.if` to its writer run. -/
+def ifCondArgIdx (ls : List String) (ifl : String) : Option Nat :=
+  match ssaOperands ifl with
+  | [v] =>
+    match chaseLoadAlloca ls v 8 with
+    | some m => allocaArgIdx ls m
+    | none => none
+  | _ => none
+
+/-- Nearest preceding *visible* definition of an SSA value: the last
+    line strictly before `useIdx` whose region path is a prefix of
+    (or equal to) the use line's path and which defines `v`.
+    Scope-structured CIR reuses numbers across sibling regions, so
+    file-order search resolves a second arm's values to the first
+    arm's definitions. -/
+def prevVisibleDef (ls : List String) (paths : List (List Nat))
+    (useIdx v : Nat) : Option Nat :=
+  match paths[useIdx]? with
+  | none => none
+  | some upath =>
+    let cands := (List.range useIdx).filter fun k =>
+      match paths[k]?, ls[k]? with
+      | some p, some ln => p.isPrefixOf upath && ssaDefOn ln == some v
+      | _, _ => false
+    cands.getLast?
+
+/-- Use-site chase to an alloca: like `chaseLoadAlloca`, but each hop
+    resolves the *nearest preceding visible* definition instead of
+    the first in file order. Single-region callers are unaffected
+    (the visible def is the file-order def); sibling-region reuse
+    resolves to the reaching definition. -/
+def chaseLoadAllocaAt (ls : List String) (paths : List (List Nat))
+    (useIdx v fuel : Nat) : Option Nat :=
+  match fuel with
+  | 0 => none
+  | fuel + 1 =>
+    match prevVisibleDef ls paths useIdx v with
+    | none => none
+    | some d =>
+      match ls[d]? with
+      | none => none
+      | some defLn =>
+        if containsSubstr (defRest defLn) "cir.alloca" then ssaDefOn defLn
+        else
+          match ssaOperands defLn with
+          | [src] => chaseLoadAllocaAt ls paths d src fuel
+          | _ => none
+
+/-- The cell a writer store lands in, resolved from the store line's
+    own index (index-based twin of `storeCellAlloca`). -/
+def storeCellAllocaAt (ls : List String) (paths : List (List Nat))
+    (sIdx : Nat) (storeLine : String) : Option Nat :=
+  match ssaOperands storeLine with
+  | [_, dest] => chaseLoadAllocaAt ls paths sIdx dest 8
+  | _ => none
+
+/-- The `bool`-guard alloca behind the `cir.if` at a line index, as
+    its `%argK` index (index-based twin of `ifCondArgIdx`, for
+    byte-identical `cir.if` lines across sibling scopes). -/
+def ifCondArgIdxAt (ls : List String) (paths : List (List Nat))
+    (ifIdx : Nat) : Option Nat :=
+  match ls[ifIdx]? with
+  | none => none
+  | some ifl =>
+    match ssaOperands ifl with
+    | [v] =>
+      match chaseLoadAllocaAt ls paths ifIdx v 8 with
+      | some m => allocaArgIdx ls m
+      | none => none
+    | _ => none
+
+/-- Two-arm branch placement by line index: each writer run lies
+    strictly inside its own `cir.if` region (and outside the other),
+    the first arm guarded by the `%arg2` bool, the second by `%arg3`.
+    Index-based throughout (`linePath`/`idxOf` break on the
+    byte-identical `cir.if` lines across sibling scopes). This
+    rejects the near-miss shapes with identical op counts:
+    unbranched runs, both runs under one branch, swapped guards
+    (`d` guarding the `p`-store), and guards on a non-param cell. -/
+def condPair2BranchPlacementIdx (ls : List String) (paths : List (List Nat))
+    (if1i if2i a1i s1i a2i s2i : Nat) : Bool :=
+  match paths[if1i]?, paths[if2i]?, paths[a1i]?, paths[s1i]?,
+      paths[a2i]?, paths[s2i]? with
+  | some pIf1, some pIf2, some pA1, some pS1, some pA2, some pS2 =>
+    insideIf pIf1 pA1 && insideIf pIf1 pS1 &&
+    insideIf pIf2 pA2 && insideIf pIf2 pS2 &&
+    !insideIf pIf1 pA2 && !insideIf pIf1 pS2 &&
+    !insideIf pIf2 pA1 && !insideIf pIf2 pS1 &&
+    ifCondArgIdxAt ls paths if1i == some 2 &&
+    ifCondArgIdxAt ls paths if2i == some 3
+  | _, _, _, _, _, _ => false
+
+/-- Full dataflow pin for the two-branch writer pair: the same
+    in-order add→store→cell linkage as `condPairDataflow` (the `1`-add
+    feeds the first store into `%arg0`'s cell from that same cell,
+    the `2`-add likewise for `%arg1`) plus the per-arm branch pins
+    above. Same-cell, swapped, cross-read, unbranched, and
+    guard-swapped shapes keep their op counts but fail exactly one
+    conjunct. -/
+def condPair2Dataflow (text : String) : Bool :=
+  let ls := text.splitOn "\n"
+  let paths := regionPaths ls
+  let const1 := ls.filter (fun ln =>
+    containsSubstr ln "cir.const #cir.int<1> : !s32i")
+  let const2 := ls.filter (fun ln =>
+    containsSubstr ln "cir.const #cir.int<2> : !s32i")
+  let stores := ls.filter (fun ln => containsSubstr ln "cir.store align(4)")
+  let adds := ls.filter (fun ln => containsSubstr ln "cir.add nsw")
+  let ifIdx := linesIdxOf ls (fun ln => containsSubstr ln "cir.if")
+  match const1, const2, stores, adds, ifIdx with
+  | [k1], [k2], [s1, s2], [a1, a2], [if1i, if2i] =>
+    match ssaDefOn k1, ssaDefOn k2, ssaDefOn a1, ssaDefOn a2 with
+    | some c1, some c2, some d1, some d2 =>
+      match ssaOperands a1, ssaOperands a2,
+          ssaOperands s1, ssaOperands s2 with
+      | [e1, k1'], [e2, k2'], [v1, _], [v2, _] =>
+        k1' == c1 && k2' == c2 && v1 == d1 && v2 == d2 &&
+        match storeCellAllocaAt ls paths (ls.idxOf s1) s1,
+            storeCellAllocaAt ls paths (ls.idxOf s2) s2 with
+        | some m1, some m2 =>
+          m1 != m2 && allocaArgIdx ls m1 == some 0 &&
+          allocaArgIdx ls m2 == some 1 &&
+          chaseLoadAllocaAt ls paths (ls.idxOf a1) e1 8 == some m1 &&
+          chaseLoadAllocaAt ls paths (ls.idxOf a2) e2 8 == some m2 &&
+          condPair2BranchPlacementIdx ls paths if1i if2i
+            (ls.idxOf a1) (ls.idxOf s1) (ls.idxOf a2) (ls.idxOf s2)
+        | _, _ => false
+      | _, _, _, _ => false
+    | _, _, _, _ => false
+  | _, _, _, _, _ => false
+
+/-- Structural skeleton of `alias_cond2` (two conditional writers):
+    `void`, four allocas (two cells + two bools), six stores (four
+    arg inits), two `1`/`2` consts, two `nsw` adds, two
+    scope-wrapped `cir.if`s, six loads, no calls / comparisons /
+    loops / switches / strides / members / cleanup / traps /
+    globals. Params are `[p, q, c, d]`: two single-reference `i32`
+    pointers plus two plain `bool`s. -/
+def structuralAliasCond2 (raw : RawFunc) : Bool :=
+  raw.ret == "" &&
+  opCount raw.text "cir.alloca" == 4 &&
+  opCount raw.text "cir.store" == 6 &&
+  opCount raw.text "cir.store %arg" == 4 &&
+  opCount raw.text "cir.load" == 6 &&
+  opCount raw.text "cir.const" == 2 &&
+  opCount raw.text "cir.add nsw" == 2 &&
+  arithOpCount raw.text == 2 &&
+  opCount raw.text "cir.call @" == 0 &&
+  opCount raw.text "cir.cmp" == 0 &&
+  opCount raw.text "cir.for" == 0 &&
+  opCount raw.text "cir.if" == 2 &&
+  opCount raw.text "cir.scope" == 2 &&
+  !containsSubstr raw.text "cir.cleanup" &&
+  !containsSubstr raw.text "cir.trap" &&
+  !containsSubstr raw.text "get_global" &&
+  !containsSubstr raw.text "cir.ptr_stride" &&
+  !containsSubstr raw.text "cir.get_member" &&
+  !containsSubstr raw.text "cir.ternary" &&
+  !containsSubstr raw.text "cir.while" &&
+  !containsSubstr raw.text "cir.switch" &&
+  !containsSubstr raw.text "cir.cond_br" &&
+  noBreakContinueSwitch raw.text &&
+  !hasNonHeapCall raw.text &&
+  (match raw.params with
+   | [p, q, c, d] =>
+    p.singleRef && q.singleRef && !c.singleRef && !d.singleRef &&
+    isPtrType p.ctype && isPtrType q.ctype &&
+    !isPtrType c.ctype && !isPtrType d.ctype &&
+    isBoolType c.ctype && isBoolType d.ctype &&
+    (match ptrInner p.ctype, ptrInner q.ctype with
+     | some i, some j => isI32 i && isI32 j
+     | _, _ => false)
+   | _ => false)
+
+/-- Exact `alias_cond2` admission shape: the skeleton above plus the
+    two-arm dataflow pin. No verdict is demanded: transfer
+    case-splits on `decide (a = b)` exactly like `alias_cond`,
+    covering `unknown` and `mayAlias` alike. -/
+def isAliasCond2Shape (raw : RawFunc) : Bool :=
+  structuralAliasCond2 raw && condPair2Dataflow raw.text
+
 /-- Nearest preceding definition of an SSA value before a use line.
     Scope-structured CIR reuses numbers across `cir.scope` regions
     (the reverse body redefines the condition's `%7/%8/%9`), so the

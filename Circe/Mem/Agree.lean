@@ -161,6 +161,20 @@ theorem bindMemArgs_aliasCond (p q : BitVec 32) (c : Bool) :
         [("p", 1, 1), ("q", 0, 0)]) := by
   rfl
 
+/-- Four-param entry (`alias_cond2`: pinned writers plus two owned
+    conditions — the fallthrough arms thread `c`/`d` with no
+    footprint, so the pins match the pair above). -/
+theorem bindMemArgs_aliasCond2 (p q : BitVec 32) (c d : Bool) :
+    bindMemArgs [{ name := "p", ty := .i 32, role := .pinnedCell },
+      { name := "q", ty := .i 32, role := .pinnedCell },
+      { name := "c", ty := .bool, role := .owned },
+      { name := "d", ty := .bool, role := .owned }]
+      [.i32 p, .i32 q, .b c, .b d] emptyMem =
+      some ([("p", .i32 p), ("q", .i32 q), ("c", .b c), ("d", .b d)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]) := by
+  rfl
+
 /-- Pin lookups for the disjoint pair. -/
 theorem pinnedCell_pair_lookup :
     layoutLookup [("p", 1, 1), ("q", 0, 0)] "p" = some (1, 1) ∧

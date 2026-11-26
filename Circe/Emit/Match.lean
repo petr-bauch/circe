@@ -86,6 +86,7 @@ import Circe.Emit.Reborrow34
 import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
+import Circe.Emit.AliasCond2
 import Circe.Emit.Span
 import Circe.Emit.View
 import Circe.Emit.VecRead
@@ -218,6 +219,10 @@ def matchFrag : Func → Option FragKind
       ⟨"c", .bool, .owned⟩], _,
       .seq (.if_ (.var c) t .skip) rest⟩ =>
     if isAliasCondBody c t rest then some .aliasCond else none
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩,
+      ⟨"c", .bool, .owned⟩, ⟨"d", .bool, .owned⟩], _,
+      .seq (.if_ (.var c) t .skip) rest⟩ =>
+    if isAliasCond2Body c t rest then some .aliasCond2 else none
   | ⟨_, [⟨"b", .bool, .owned⟩, ⟨"x", .i 32, .mutBorrow r1⟩,
          ⟨"y", .i 32, .mutBorrow r2⟩], _,
       .if_ (.var "b") (.return_ (.var "x")) (.return_ (.var "y"))⟩ =>
@@ -2622,6 +2627,7 @@ theorem matchFrag_reborrow34 : matchFrag reborrow34Func = some .reborrow34 := rf
 theorem matchFrag_wrPair : matchFrag wrPairFunc = some .wrPair := rfl
 theorem matchFrag_condPair : matchFrag condPairFunc = some .condPair := rfl
 theorem matchFrag_aliasCond : matchFrag aliasCondFunc = some .aliasCond := rfl
+theorem matchFrag_aliasCond2 : matchFrag aliasCond2Func = some .aliasCond2 := rfl
 theorem matchFrag_add64 : matchFrag add64Func = some .add64 := rfl
 theorem matchFrag_addu64 : matchFrag addu64Func = some .addu64 := rfl
 theorem matchFrag_neg : matchFrag negFunc = some .neg := rfl

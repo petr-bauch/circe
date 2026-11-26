@@ -50,12 +50,14 @@ Next: nothing open — the single-pointer exemption
 (`a393fa6`), the L-ptr raw-pointer reversal (`list_reverse`,
 2026-10-31), the L-ptr2 slice, and the P1-push, P1-erase,
 P1-find, P1-copy, P1-clear, P1-sortedinsert, P1-merge,
-P1-filter, P1-unique, and P1-rotate slices are all closed.
-Iris policy stays at pillar 4 (native first, Iris on
-fallback). See `DELIVERED.md` §§ M3/N1, S3, N6, L–L5,
+P1-filter, P1-unique, and P1-rotate slices are all closed,
+as is the two-conditional-write open contract (`alias_cond2`,
+N15 — the Iris-probe slice: native framing composes, no
+escalation). Iris policy stays at pillar 4 (native first,
+Iris on fallback). See `DELIVERED.md` §§ M3/N1, S3, N6, L–L5,
 L-ptr, L-ptr2, P1-push, P1-erase, P1-find, P1-copy,
 P1-clear, P1-sortedinsert, P1-merge, P1-filter,
-P1-unique, P1-rotate, O1/O2, Iris, P4, K6.
+P1-unique, P1-rotate, N15, O1/O2, Iris, P4, K6.
 
 Proposed (toward the platform goal — for approval, in order):
 1. (Recommended) Two-speed middle query (`list_middle`):

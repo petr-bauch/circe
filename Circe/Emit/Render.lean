@@ -141,6 +141,35 @@ def emitAliasCondText (name : String) : String :=
   ++ "    | .error e => .error e\n"
   ++ "    | .ok b => .ok (if aliased then (b, b) else (p, b))\n"
 
+/-- Render the `alias_cond2` open-contract spec (two conditional
+    writers through a may-alias pair). -/
+def emitAliasCond2Text (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Open-contract spec of `{name}` (`if (c) *p += 1; if (d) *q += 2` over caller-aliased cells).\n"
+  ++ s!"    Caller supplies `aliased`; caller rewrite writes both words back. -/\n"
+  ++ s!"def {name}_spec (p q : BitVec 32) (c d aliased : Bool) : Result (BitVec 32 × BitVec 32) :=\n"
+  ++ "  match c with\n"
+  ++ "  | true =>\n"
+  ++ "    match checkedAddI32 p 1 with\n"
+  ++ "    | .error e => .error e\n"
+  ++ "    | .ok a =>\n"
+  ++ "      let qb := if aliased then a else q\n"
+  ++ "      match d with\n"
+  ++ "      | true =>\n"
+  ++ "        match checkedAddI32 qb 2 with\n"
+  ++ "        | .error e => .error e\n"
+  ++ "        | .ok b => .ok (if aliased then (b, b) else (a, b))\n"
+  ++ "      | false => .ok (if aliased then (a, a) else (a, q))\n"
+  ++ "  | false =>\n"
+  ++ "    let qa := if aliased then p else q\n"
+  ++ "    match d with\n"
+  ++ "    | true =>\n"
+  ++ "      match checkedAddI32 qa 2 with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok b => .ok (if aliased then (b, b) else (p, b))\n"
+  ++ "    | false => .ok (if aliased then (p, p) else (p, q))\n"
+
 /-- Render the `add64` forward definition (`add64_fwd`, S3b). -/
 def emitAdd64Text (name : String) : String :=
   emitHeader

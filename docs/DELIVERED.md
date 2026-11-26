@@ -3256,3 +3256,49 @@ Pillar-3 gallery expansion (no governing proposal — the standing policy is a g
   (`HOAREGALLERY-OK passed=23`,
   prior goldens unchanged); goldens byte-identical
   (`git diff --stat` on `tests/golden/` empty).
+
+### N15. Two-conditional-write open contract (`alias_cond2`) — DONE (2026-11-24)
+
+Pillar-1 Iris-probe slice (approved plan: aim at a case that would
+require Iris — two conditional writes through a may-alias pair).
+`alias_cond2` (`if (c) *p += 1; if (d) *q += 2`): the second write's
+frame ("`q` untouched by the first store") holds exactly when the
+pair is disjoint or the `d` arm is skipped, and the aliased TT leg
+re-reads the first store — the native-framing composition the Iris
+spike was meant to test. Corpus `tests/cpp/alias_cond2.cpp` (11
+lines) + real CIRGen `tests/cir/alias_cond2.cir` (71 lines; entry
+`_Z11alias_cond2RiS_bb`, two single-reference-triple params plus two
+`bool`s, two scope-wrapped `cir.if`s each firing one writer run, 21
+`cir.load`, 1 real `cir.break`; no ternary/switch/try/cast).
+`isAliasCond2Shape` pins exactly that (explicit `break == 1` /
+`continue == 0` instead of `noBreakContinueSwitch`, since the entry
+carries one real `cir.break`; scope-aware chase helpers, since
+sibling scopes reuse SSA numbers and file-order `find?`/`idxOf`
+misresolved the second arm to the first). `Circe/Emit/AliasCond2.lean`:
+`aliasCond2Func`, `aliasCond2Spec` (`c d aliased`), `isAliasCond2Body`
+with exact offsets and increments; `FragKind.aliasCond2` + checked
+matcher arm, Gate arm + import, `emitAliasCond2Text` /
+`emitAliasCond2SpecText`, `Emit.lean` arms, `GenOut` writable arms.
+Goldens byte-identical (`spec_check` true). Native checkpoint:
+`condPost_aliasCond2_disjoint` (both components), standalone
+`_TF`/`_FT` posts, `condPost_aliasCond2_aliased`, and both TT
+inversions — all native, verdict NO ESCALATION (native framing
+composes; Iris non-firing recorded per policy, not forced).
+Transfer: 8 `memEvalStmt_aliasCond2` legs (disjoint TT/TF/FT/FF +
+aliased TT/TF/FT/FF) over the emitted body, threading only fixed
+`m`/`π` with general-`ρ` loop agreements. Suites ride the roster
+with a `g3-aliascond2` content suite (23 pins):
+`GoldenAliasCond2` (pipeline + spec + mayAlias-independence + 4
+rejections — swapped guards, wrong const, wrapping adds, same-cell
+— + 4 shape-exactness rows both directions; 11 passes),
+`AliasCond2Gate` (8 corpus rows incl. one-write `alias_cond` both
+directions + 4 adversarial + 2 admissions + message; 15 passes),
+`DiffAliasCond2` (12 edges covering all four legs disjoint and
+aliased plus first/second-add overflow taken and masked + 1000 LCG
+trials, spec mirror vs `Mem` evaluation of the emitted body vs
+native C++; 1012 passes); spec stubs grow 182 → 183.
+- Acceptance: full gate 648/648 TEST-OK
+  (`GOLDENALIASCOND2-OK passed=11`,
+  `ALIASCOND2GATE-OK passed=15`,
+  `DIFFALIASCOND2-OK passed=1012 (edges + 1000 random trials)`,
+  prior goldens unchanged); goldens byte-identical.

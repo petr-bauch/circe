@@ -199,6 +199,45 @@ def emitAliasCondSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1)).pretty == (repr t.2.2.2.2).pretty\n"
 
+/-- Spec stub for the two-conditional-writer shape. The mirror threads
+    both branch flags; edges cover all four (c, d) legs disjoint and
+    aliased, masking, and `nsw` overflow on either add. -/
+def emitAliasCond2SpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C signature: `void {name}(int &p, int &q, bool c, bool d)` (`if (c) *p += 1; if (d) *q += 2` over caller-aliased cells).\n"
+  ++ s!"    Base body reference: branch-ordered checked adds with per-arm re-reads (cf. emitted `{name}_spec`). -/\n"
+  ++ s!"def {name}_spec_fwd (p q : BitVec 32) (c d aliased : Bool) : Result (BitVec 32 × BitVec 32) :=\n"
+  ++ "  match c with\n"
+  ++ "  | true =>\n"
+  ++ "    match checkedAddI32 p 1 with\n"
+  ++ "    | .error e => .error e\n"
+  ++ "    | .ok a =>\n"
+  ++ "      let qb := if aliased then a else q\n"
+  ++ "      match d with\n"
+  ++ "      | true =>\n"
+  ++ "        match checkedAddI32 qb 2 with\n"
+  ++ "        | .error e => .error e\n"
+  ++ "        | .ok b => .ok (if aliased then (b, b) else (a, b))\n"
+  ++ "      | false => .ok (if aliased then (a, a) else (a, q))\n"
+  ++ "  | false =>\n"
+  ++ "    let qa := if aliased then p else q\n"
+  ++ "    match d with\n"
+  ++ "    | true =>\n"
+  ++ "      match checkedAddI32 qa 2 with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok b => .ok (if aliased then (b, b) else (p, b))\n"
+  ++ "    | false => .ok (if aliased then (p, p) else (p, q))\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: all four (c, d) legs disjoint and aliased, masking, `nsw` overflow on either add. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × BitVec 32 × Bool × Bool × Bool × Result (BitVec 32 × BitVec 32)) :=\n"
+  ++ "  [(10, 20, true, true, false, .ok (11, 22)), (10, 20, true, false, false, .ok (11, 20)), (10, 20, false, true, false, .ok (10, 22)), (10, 20, false, false, false, .ok (10, 20)), (10, 10, true, true, true, .ok (13, 13)), (10, 10, false, true, true, .ok (12, 12)), (10, 10, true, false, true, .ok (11, 11)), (0, 0, false, false, true, .ok (0, 0)), (0x7FFFFFFF, 0, true, true, false, .error .Overflow), (0, 0x7FFFFFFF, false, true, false, .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1)).pretty == (repr t.2.2.2.2.2).pretty\n"
+
 /-- Spec stub for the 64-bit `add64` shape (S3b). -/
 def emitAdd64SpecText (name : String) : String :=
   emitSpecHeader

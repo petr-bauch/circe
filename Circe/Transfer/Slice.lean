@@ -4273,3 +4273,1073 @@ theorem memEvalStmt_aliasCond_aliased_false (F : Nat) (a b t₁ t₂ : Nat)
     exact hret
   refine ⟨?_, hpost⟩
   rw [hbody, memEvalStmtFuel_seq _ _ _ _ _ _ _ _ _ _ _ _ _ ha hrest]
+
+/-- Disjoint pair, both arms fired: re-read sees the stored value,
+    second store wins; the `p`-cell keeps `r₁`. -/
+theorem memEvalStmt_aliasCond2_disjoint_TT (F : Nat) (p q r₁ r₂ : BitVec 32)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (hq2 : checkedAddI32 q 2 = .ok r₂)
+    (m' m₂ : Mem)
+    (hsto1 : memStore ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 0 r₁ = .ok m')
+    (hsto2 : memStore m' 0 0 0 r₂ = .ok m₂) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m₂ 1 1 r₁ ∧ cellAt m₂ 0 0 r₂ := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b true),
+      ("d", .b true)] "c" = some (.b true) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b true), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 p := by
+    unfold cellAt
+    simp [memFind]
+  have hq : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 q := by
+    unfold cellAt
+    simp [memFind]
+  have hfindp : memFind ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 = some ⟨1, true, [p]⟩ :=
+    (pinnedCell_pair_find p q _ rfl).1
+  have hmemp : memLoad ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 0 = .ok p := by
+    simp [memLoad, hfindp]
+  have hpa : memEvalExpr
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 r₁) := by
+    have hloadp : memEvalExpr (.mload "p" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 p) :=
+      memEvalExpr_mload_hit "p" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] 0 p 1 1 (pinnedCell_pair_lookup).1
+        (by simp [memEvalExpr, litVal]) hmemp
+    have hlit1 : memEvalExpr (.lit (.i32 1))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 1) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ p 1 hloadp hlit1, hp1]
+    exact i32_map_ok r₁
+  have hmp := memEvalStmtFuel_mstore_ok F "p"
+    (.lit (.u64 0))
+    (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+    [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+    ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+    [("p", 1, 1), ("q", 0, 0)] 0 r₁ 1 1 m'
+    (by simp [memEvalExpr, litVal]) hpa (pinnedCell_pair_lookup).1 hsto1
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hc]
+    exact hmp
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b true),
+      ("d", .b true)] "d" = some (.b true) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] = .ok (.b true) := by
+    have hdl' : envLookup [("p", .i32 p), ("q", .i32 q),
+        ("c", .b true), ("d", .b true)] "d" = some (.b true) := by
+      simp [envLookup]
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl']
+  have hfindq : memFind m' 0 = some ⟨0, true, [q]⟩ := by
+    rw [memFind_memStore_other _ _ 1 0 1 0 _ hsto1
+      pinnedCell_pair_fresh]
+    exact (pinnedCell_pair_find p q _ rfl).2
+  have hmemq : memLoad m' 0 0 0 = .ok q := by
+    simp [memLoad, hfindq]
+  have hq1 : loadCell m' 0 0 = .ok q := by
+    simp [loadCell, hfindq]
+  have hq' : cellAt m' 0 0 q := cellAt_of_loadCell _ _ _ _ hq1
+  have hloadq : memEvalExpr (.mload "q" (.lit (.u64 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 q) :=
+    memEvalExpr_mload_hit "q" (.lit (.u64 0))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] 0 q 0 0
+      (pinnedCell_pair_lookup).2 (by simp [memEvalExpr, litVal]) hmemq
+  have hlit2 : memEvalExpr (.lit (.i32 2))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 2) := by
+    simp [memEvalExpr, litVal]
+  have haddq : memEvalExpr
+      (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 r₂) := by
+    rw [memEvalExpr_add_ok _ _ _ _ _ q 2 hloadq hlit2, hq2]
+    exact i32_map_ok r₂
+  have hmq := memEvalStmtFuel_mstore_ok F "q"
+    (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+    [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+    m' [("p", 1, 1), ("q", 0, 0)] 0 r₂ 0 0 m₂
+    (by simp [memEvalExpr, litVal]) haddq (pinnedCell_pair_lookup).2 hsto2
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hd]
+    exact hmq
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m₂ [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost := (condPost_aliasCond2_disjoint _ m' m₂ 1 0 1 0 p q
+    r₁ r₂ hp hq pinnedCell_pair_fresh hsto1 hsto2).2
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)]
+      m' [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hpost.1, hpost.2⟩
+  rw [hbody, memEvalStmtFuel_seq _ _ _ _ _ _ _ _ _ _ _ _ _ ha hrest]
+
+/-- Caller-`Mem` entry, first arm taken, second masked, disjoint
+    addresses: the second `if_` steps to `skip`, so the final memory
+    is the first store's result. -/
+theorem memEvalStmt_aliasCond2_disjoint_TF (F : Nat) (p q r₁ : BitVec 32)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (m' : Mem)
+    (hsto1 : memStore ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 0 r₁ = .ok m') :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m' 1 1 r₁ ∧ cellAt m' 0 0 q := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b true),
+      ("d", .b false)] "c" = some (.b true) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b true), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 p := by
+    unfold cellAt
+    simp [memFind]
+  have hq : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 q := by
+    unfold cellAt
+    simp [memFind]
+  have hfindp : memFind ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 = some ⟨1, true, [p]⟩ :=
+    (pinnedCell_pair_find p q _ rfl).1
+  have hmemp : memLoad ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 0 = .ok p := by
+    simp [memLoad, hfindp]
+  have hpa : memEvalExpr
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 r₁) := by
+    have hloadp : memEvalExpr (.mload "p" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 p) :=
+      memEvalExpr_mload_hit "p" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] 0 p 1 1 (pinnedCell_pair_lookup).1
+        (by simp [memEvalExpr, litVal]) hmemp
+    have hlit1 : memEvalExpr (.lit (.i32 1))
+        [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+        [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 1) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ p 1 hloadp hlit1, hp1]
+    exact i32_map_ok r₁
+  have hmp := memEvalStmtFuel_mstore_ok F "p"
+    (.lit (.u64 0))
+    (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+    [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+    ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+    [("p", 1, 1), ("q", 0, 0)] 0 r₁ 1 1 m'
+    (by simp [memEvalExpr, litVal]) hpa (pinnedCell_pair_lookup).1 hsto1
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hc]
+    exact hmp
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b true),
+      ("d", .b false)] "d" = some (.b false) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b true), ("d", .b false)]
+      m' [("p", 1, 1), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      m' [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hd]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      m' [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost := condPost_aliasCond2_disjoint_TF _ _ 1 0 1 0 p q r₁
+    hp hq pinnedCell_pair_fresh hsto1
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)]
+      m' [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b true), ("d", .b false)], m',
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hpost.1, hpost.2⟩
+  rw [hbody, memEvalStmtFuel_seq _ _ _ _ _ _ _ _ _ _ _ _ _ ha hrest]
+
+/-- Caller-`Mem` entry, first arm masked, second taken, disjoint
+    addresses: the first `if_` steps to `skip`, so the `q` read sees
+    the initial cell and only the second store lands. -/
+theorem memEvalStmt_aliasCond2_disjoint_FT (F : Nat) (p q r₂ : BitVec 32)
+    (hq2 : checkedAddI32 q 2 = .ok r₂)
+    (m₂ : Mem)
+    (hsto2 : memStore ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 0 r₂ = .ok m₂) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m₂ 1 1 p ∧ cellAt m₂ 0 0 r₂ := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b false),
+      ("d", .b true)] "c" = some (.b false) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 p := by
+    unfold cellAt
+    simp [memFind]
+  have hq : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 q := by
+    unfold cellAt
+    simp [memFind]
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hc]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hfindq : memFind ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 = some ⟨0, true, [q]⟩ :=
+    (pinnedCell_pair_find p q _ rfl).2
+  have hmemq : memLoad ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 0 = .ok q := by
+    simp [memLoad, hfindq]
+  have hloadq : memEvalExpr (.mload "q" (.lit (.u64 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 q) :=
+    memEvalExpr_mload_hit "q" (.lit (.u64 0))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] 0 q 0 0
+      (pinnedCell_pair_lookup).2 (by simp [memEvalExpr, litVal]) hmemq
+  have hlit2 : memEvalExpr (.lit (.i32 2))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 2) := by
+    simp [memEvalExpr, litVal]
+  have haddq : memEvalExpr
+      (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.i32 r₂) := by
+    rw [memEvalExpr_add_ok _ _ _ _ _ q 2 hloadq hlit2, hq2]
+    exact i32_map_ok r₂
+  have hmq := memEvalStmtFuel_mstore_ok F "q"
+    (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+    [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+    ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+    [("p", 1, 1), ("q", 0, 0)] 0 r₂ 0 0 m₂
+    (by simp [memEvalExpr, litVal]) haddq (pinnedCell_pair_lookup).2 hsto2
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b false),
+      ("d", .b true)] "d" = some (.b true) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hd]
+    exact hmq
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      m₂ [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost := condPost_aliasCond2_disjoint_FT _ _ 1 0 1 0 p q r₂
+    hp hq pinnedCell_pair_fresh hsto2
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hpost.1, hpost.2⟩
+  have hseq : memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b true)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] := by
+    rw [hbody, memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ ha]
+  rw [hseq]
+  exact hrest
+
+/-- Caller-`Mem` entry, both arms masked, disjoint addresses: both
+    `if_`s step to `skip`, so memory is unchanged and the initial
+    cells are the post. -/
+theorem memEvalStmt_aliasCond2_disjoint_FF (F : Nat) (p q : BitVec 32) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩ 1 1 p ∧
+    cellAt ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩ 0 0 q := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hp : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 1 1 p := by
+    unfold cellAt
+    simp [memFind]
+  have hq : cellAt ⟨2, [(1, ⟨1, true, [p]⟩),
+      (0, ⟨0, true, [q]⟩)], []⟩ 0 0 q := by
+    unfold cellAt
+    simp [memFind]
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b false),
+      ("d", .b false)] "c" = some (.b false) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hc]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 q), ("c", .b false),
+      ("d", .b false)] "d" = some (.b false) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 q),
+      ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hd]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)]
+      ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩
+      [("p", 1, 1), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 q), ("c", .b false), ("d", .b false)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hp, hq⟩
+  rw [hbody, memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ ha]
+  exact hrest
+
+/-- Caller-`Mem` entry, both arms taken, aliased addresses: the second
+    read observes the first store (`r₁`), so the second addition runs
+    on `r₁` and the second store wins. -/
+theorem memEvalStmt_aliasCond2_aliased_TT (F : Nat) (p r₁ r₂ : BitVec 32)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (hpa2 : checkedAddI32 r₁ 2 = .ok r₂)
+    (m' m₂ : Mem)
+    (hsto1 : memStore ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 r₁ = .ok m')
+    (hsto2 : memStore m' 0 0 0 r₂ = .ok m₂) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m' 0 0 r₁ ∧ cellAt m₂ 0 0 r₂ := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hlookp : layoutLookup [("p", 0, 0), ("q", 0, 0)] "p" = some (0, 0) :=
+    rfl
+  have hlookq : layoutLookup [("p", 0, 0), ("q", 0, 0)] "q" = some (0, 0) :=
+    rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b true),
+      ("d", .b true)] "c" = some (.b true) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b true), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp0 : cellAt ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 p := by
+    unfold cellAt
+    simp [memFind]
+  have hfind0 : memFind ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 =
+      some ⟨0, true, [p]⟩ := by
+    simp [memFind]
+  have hmem0 : memLoad ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 = .ok p := by
+    simp [memLoad, hfind0]
+  have hpa : memEvalExpr
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 r₁) := by
+    have hloadp : memEvalExpr (.mload "p" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 p) :=
+      memEvalExpr_mload_hit "p" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] 0 p 0 0 hlookp
+        (by simp [memEvalExpr, litVal]) hmem0
+    have hlit1 : memEvalExpr (.lit (.i32 1))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 1) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ p 1 hloadp hlit1, hp1]
+    exact i32_map_ok r₁
+  have hmp := memEvalStmtFuel_mstore_ok F "p"
+    (.lit (.u64 0))
+    (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+    [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+    ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+    [("p", 0, 0), ("q", 0, 0)] 0 r₁ 0 0 m'
+    (by simp [memEvalExpr, litVal]) hpa hlookp hsto1
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hc]
+    exact hmp
+  have hcell' : cellAt m' 0 0 r₁ :=
+    memFind_cell_store _ _ _ _ _ hp0 _ hsto1
+  have hfind' : memFind m' 0 = some ⟨0, true, [r₁]⟩ := hcell'
+  have hmemr : memLoad m' 0 0 0 = .ok r₁ := by
+    simp [memLoad, hfind']
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b true),
+      ("d", .b true)] "d" = some (.b true) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b true), ("d", .b true)]
+      m' [("p", 0, 0), ("q", 0, 0)] = .ok (.b true) := by
+    have hdl' : envLookup [("p", .i32 p), ("q", .i32 p),
+        ("c", .b true), ("d", .b true)] "d" = some (.b true) := by
+      simp [envLookup]
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl']
+  have haddr : memEvalExpr
+      (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      m' [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 r₂) := by
+    have hloadr : memEvalExpr (.mload "q" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        m' [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 r₁) :=
+      memEvalExpr_mload_hit "q" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        m' [("p", 0, 0), ("q", 0, 0)] 0 r₁ 0 0 hlookq
+        (by simp [memEvalExpr, litVal]) hmemr
+    have hlit2 : memEvalExpr (.lit (.i32 2))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+        m' [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 2) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ r₁ 2 hloadr hlit2, hpa2]
+    exact i32_map_ok r₂
+  have hmq := memEvalStmtFuel_mstore_ok F "q"
+    (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+    [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+    m' [("p", 0, 0), ("q", 0, 0)] 0 r₂ 0 0 m₂
+    (by simp [memEvalExpr, litVal]) haddr hlookq hsto2
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      m' [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hd]
+    exact hmq
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      m₂ [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost := condPost_aliasCond2_aliased _ _ _ 0 0 p r₁ r₂
+    hp0 hsto1 hsto2
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)]
+      m' [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hpost.1, hpost.2⟩
+  rw [hbody, memEvalStmtFuel_seq _ _ _ _ _ _ _ _ _ _ _ _ _ ha hrest]
+
+/-- Caller-`Mem` entry, first arm taken, second masked, aliased
+    addresses: the second `if_` steps to `skip`, so the final memory
+    is the first store's result. -/
+theorem memEvalStmt_aliasCond2_aliased_TF (F : Nat) (p r₁ : BitVec 32)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (m' : Mem)
+    (hsto1 : memStore ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 r₁ = .ok m') :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m' 0 0 r₁ := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hlookp : layoutLookup [("p", 0, 0), ("q", 0, 0)] "p" = some (0, 0) :=
+    rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b true),
+      ("d", .b false)] "c" = some (.b true) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b true), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp0 : cellAt ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 p := by
+    unfold cellAt
+    simp [memFind]
+  have hfind0 : memFind ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 =
+      some ⟨0, true, [p]⟩ := by
+    simp [memFind]
+  have hmem0 : memLoad ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 = .ok p := by
+    simp [memLoad, hfind0]
+  have hpa : memEvalExpr
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 r₁) := by
+    have hloadp : memEvalExpr (.mload "p" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 p) :=
+      memEvalExpr_mload_hit "p" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] 0 p 0 0 hlookp
+        (by simp [memEvalExpr, litVal]) hmem0
+    have hlit1 : memEvalExpr (.lit (.i32 1))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 1) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ p 1 hloadp hlit1, hp1]
+    exact i32_map_ok r₁
+  have hmp := memEvalStmtFuel_mstore_ok F "p"
+    (.lit (.u64 0))
+    (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1)))
+    [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+    ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+    [("p", 0, 0), ("q", 0, 0)] 0 r₁ 0 0 m'
+    (by simp [memEvalExpr, litVal]) hpa hlookp hsto1
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hc]
+    exact hmp
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b true),
+      ("d", .b false)] "d" = some (.b false) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b true), ("d", .b false)]
+      m' [("p", 0, 0), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      m' [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hd]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      m' [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost : cellAt m' 0 0 r₁ :=
+    memFind_cell_store _ _ _ _ _ hp0 _ hsto1
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)]
+      m' [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b true), ("d", .b false)], m',
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hpost⟩
+  rw [hbody, memEvalStmtFuel_seq _ _ _ _ _ _ _ _ _ _ _ _ _ ha hrest]
+
+/-- Caller-`Mem` entry, first arm masked, second taken, aliased
+    addresses: the first `if_` steps to `skip`, so the `q` read sees
+    the initial cell and only the second store lands. -/
+theorem memEvalStmt_aliasCond2_aliased_FT (F : Nat) (p r₂ : BitVec 32)
+    (hq2 : checkedAddI32 p 2 = .ok r₂)
+    (m₂ : Mem)
+    (hsto2 : memStore ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 r₂ = .ok m₂) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt m₂ 0 0 r₂ := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hlookq : layoutLookup [("p", 0, 0), ("q", 0, 0)] "q" = some (0, 0) :=
+    rfl
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b false),
+      ("d", .b true)] "c" = some (.b false) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have hp0 : cellAt ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 p := by
+    unfold cellAt
+    simp [memFind]
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hc]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hfind0 : memFind ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 =
+      some ⟨0, true, [p]⟩ := by
+    simp [memFind]
+  have hmem0 : memLoad ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 0 = .ok p := by
+    simp [memLoad, hfind0]
+  have haddr : memEvalExpr
+      (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 r₂) := by
+    have hloadq : memEvalExpr (.mload "q" (.lit (.u64 0)))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 p) :=
+      memEvalExpr_mload_hit "q" (.lit (.u64 0))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] 0 p 0 0 hlookq
+        (by simp [memEvalExpr, litVal]) hmem0
+    have hlit2 : memEvalExpr (.lit (.i32 2))
+        [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+        [("p", 0, 0), ("q", 0, 0)] = .ok (.i32 2) := by
+      simp [memEvalExpr, litVal]
+    rw [memEvalExpr_add_ok _ _ _ _ _ p 2 hloadq hlit2, hq2]
+    exact i32_map_ok r₂
+  have hmq := memEvalStmtFuel_mstore_ok F "q"
+    (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2)))
+    [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+    ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+    [("p", 0, 0), ("q", 0, 0)] 0 r₂ 0 0 m₂
+    (by simp [memEvalExpr, litVal]) haddr hlookq hsto2
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b false),
+      ("d", .b true)] "d" = some (.b true) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b true) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_true _ _ _ _ _ _ _ hd]
+    exact hmq
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      m₂ [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hpost : cellAt m₂ 0 0 r₂ :=
+    memFind_cell_store _ _ _ _ _ hp0 _ hsto2
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)], m₂,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  have hseq : memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b true)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] := by
+    rw [hbody, memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ ha]
+  refine ⟨?_, hpost⟩
+  rw [hseq]
+  exact hrest
+
+/-- Caller-`Mem` entry, both arms masked, aliased addresses: both
+    `if_`s step to `skip`, so memory is unchanged and the initial
+    cell is the post. -/
+theorem memEvalStmt_aliasCond2_aliased_FF (F : Nat) (p : BitVec 32) :
+    memEvalStmtFuel F aliasCond2Func.body
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) ∧
+    cellAt ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 p := by
+  have hbody : aliasCond2Func.body =
+      .seq (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0)))) := rfl
+  have hp0 : cellAt ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩ 0 0 p := by
+    unfold cellAt
+    simp [memFind]
+  have hcl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b false),
+      ("d", .b false)] "c" = some (.b false) := by
+    simp [envLookup]
+  have hc : memEvalExpr (.var "c") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hcl]
+  have ha : memEvalStmtFuel F
+      (.if_ (.var "c")
+        (.mstore "p" (.lit (.u64 0))
+          (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hc]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hdl : envLookup [("p", .i32 p), ("q", .i32 p), ("c", .b false),
+      ("d", .b false)] "d" = some (.b false) := by
+    simp [envLookup]
+  have hd : memEvalExpr (.var "d") [("p", .i32 p), ("q", .i32 p),
+      ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] = .ok (.b false) := by
+    rw [memEvalExpr_var, evalExpr_var_hit _ _ _ hdl]
+  have hinner : memEvalStmtFuel F
+      (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .fellThrough) := by
+    rw [memEvalStmtFuel_if_false _ _ _ _ _ _ _ hd]
+    cases F <;> simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith]
+  have hret : memEvalStmtFuel F (.return_ (.lit (.u32 0)))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    cases F <;>
+      simp [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+        memEvalExpr, litVal]
+  have hrest : memEvalStmtFuel F
+      (.seq (.if_ (.var "d")
+        (.mstore "q" (.lit (.u64 0))
+          (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+        .skip)
+      (.return_ (.lit (.u32 0))))
+      [("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)]
+      ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩
+      [("p", 0, 0), ("q", 0, 0)] =
+      .ok (([("p", .i32 p), ("q", .i32 p), ("c", .b false), ("d", .b false)],
+        ⟨1, [(0, ⟨0, true, [p]⟩)], []⟩,
+        [("p", 0, 0), ("q", 0, 0)]), .returned (.u32 0)) := by
+    rw [memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ hinner]
+    exact hret
+  refine ⟨?_, hp0⟩
+  rw [hbody, memEvalStmtFuel_seq_fallthrough _ _ _ _ _ _ _ _ _ ha]
+  exact hrest

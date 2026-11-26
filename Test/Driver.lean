@@ -70,6 +70,7 @@ import DiffView
 import DiffWidth
 import DiffCondPair
 import DiffAliasCond
+import DiffAliasCond2
 import DiffWrPair
 import DiffXorN
 import DiffQr
@@ -162,6 +163,7 @@ import GoldenVecGrow
 import GoldenWidth
 import GoldenCondPair
 import GoldenAliasCond
+import GoldenAliasCond2
 import GoldenWrPair
 import GoldenXorN
 import GoldenChacha
@@ -171,6 +173,7 @@ import ReborrowGate
 import WrPairGate
 import CondPairGate
 import AliasCondGate
+import AliasCond2Gate
 import HoareGallery
 import LoopOobGallery
 import ContractVecUnique
@@ -434,7 +437,8 @@ def nativeBuilds : List (String × List String × String) :=
    ("cc", ["tests/c/sum_two.c", "tests/diff/driver_sum_two.c"], bin "circe_sum_two_native"),
    ("cc", ["tests/c/wr_pair.c", "tests/diff/driver_wr_pair.c"], bin "circe_wr_pair_native"),
    ("cc", ["tests/c/cond_pair.c", "tests/diff/driver_cond_pair.c"], bin "circe_cond_pair_native"),
-   ("c++", ["tests/cpp/alias_cond.cpp", "tests/diff/driver_alias_cond.cpp"], bin "circe_alias_cond_native")]
+   ("c++", ["tests/cpp/alias_cond.cpp", "tests/diff/driver_alias_cond.cpp"], bin "circe_alias_cond_native"),
+   ("c++", ["tests/cpp/alias_cond2.cpp", "tests/diff/driver_alias_cond2.cpp"], bin "circe_alias_cond2_native")]
 
 /-- Golden pairs `(tests/golden/X, out/X)`: every `diff -u` in `check.sh`. -/
 def goldenPairs : List (String × String) :=
@@ -634,6 +638,8 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/CondPair_Spec.lean", "out/CondPair_Spec.lean"),
    ("tests/golden/AliasCond.lean", "out/AliasCond.lean"),
    ("tests/golden/AliasCond_Spec.lean", "out/AliasCond_Spec.lean"),
+   ("tests/golden/AliasCond2.lean", "out/AliasCond2.lean"),
+   ("tests/golden/AliasCond2_Spec.lean", "out/AliasCond2_Spec.lean"),
    ("tests/golden/OverloadAdd.lean", "out/OverloadAdd.lean"),
    ("tests/golden/Add3.lean", "out/Add3.lean"),
    ("tests/golden/UseAdd.lean", "out/UseAdd.lean"),
@@ -751,7 +757,7 @@ def goldenPairs : List (String × String) :=
     covers every `out/*_Spec.lean`); run as 8-file groups, one `lean`
     process per group. -/
 def emittedTypechecks : List String :=
-  ["out/Add.lean", "out/Incr.lean", "out/Reborrow.lean", "out/Reborrow34.lean", "out/WrPair.lean", "out/CondPair.lean", "out/AliasCond.lean", "out/Choose.lean", "out/SumArray.lean",
+  ["out/Add.lean", "out/Incr.lean", "out/Reborrow.lean", "out/Reborrow34.lean", "out/WrPair.lean", "out/CondPair.lean", "out/AliasCond.lean", "out/AliasCond2.lean", "out/Choose.lean", "out/SumArray.lean",
    "out/AddCaller.lean", "out/SumCaller.lean", "out/StructByValue.lean",
    "out/NestedSum.lean", "out/SkipSum.lean", "out/FindEq.lean", "out/Cls.lean",
    "out/ClsFall.lean", "out/ClsDense.lean", "out/ClsBreak.lean",
@@ -932,6 +938,8 @@ def contentAsserts : List (String × List (String × String)) :=
      ("out/CondPair.lean", "match c with"),
      ("out/AliasCond.lean", "let q' := if aliased then a else q"),
      ("out/AliasCond_Spec.lean", "_Z10alias_condRiS_b_spec_check"),
+     ("out/AliasCond2.lean", "let qa := if aliased then p else q"),
+     ("out/AliasCond2_Spec.lean", "_Z11alias_cond2RiS_bb_spec_check"),
      ("out/Choose.lean", ".ok (if b then x else y)"),
      ("out/Choose.lean", ".ok (if b then (ret, y) else (x, ret))"),
      ("out/SumArray.lean", "prefixSumU32 a.val a.val.length"),
@@ -2371,6 +2379,30 @@ def contentAsserts : List (String × List (String × String)) :=
      ("tests/golden/AliasCond_Spec.lean", "_Z10alias_condRiS_b_spec_check"),
      ("tests/lean/DiffAliasCond.lean", "DiffAliasCond.main"),
      ("tests/diff/driver_alias_cond.cpp", "alias_cond(p, p, c)")]),
+   ("g3-aliascond2",
+    [("Circe/Emit/AliasCond2.lean", "def aliasCond2Func"),
+     ("Circe/Emit/AliasCond2.lean", "def isAliasCond2Body"),
+     ("Circe/Emit/Match.lean", "theorem matchFrag_aliasCond2"),
+     ("Circe/Emit/Render.lean", "def emitAliasCond2Text"),
+     ("Circe/Emit/SpecStubs.lean", "def emitAliasCond2SpecText"),
+     ("Circe/Emit.lean", "some .aliasCond2"),
+     ("Circe/Mem/Agree.lean", "theorem bindMemArgs_aliasCond2"),
+     ("Circe/Validator/GrowLeaves.lean", "def isAliasCond2Shape"),
+     ("Circe/Validator/GrowLeaves.lean", "def structuralAliasCond2"),
+     ("Circe/Validator/Gate.lean", "isAliasCond2Shape raw"),
+     ("Circe/Transfer/Slice.lean", "theorem memEvalStmt_aliasCond2_disjoint_TT"),
+     ("Circe/Transfer/Slice.lean", "theorem memEvalStmt_aliasCond2_disjoint_FF"),
+     ("Circe/Transfer/Slice.lean", "theorem memEvalStmt_aliasCond2_aliased_TT"),
+     ("Circe/Transfer/Slice.lean", "theorem memEvalStmt_aliasCond2_aliased_FF"),
+     ("Circe/CondFrame.lean", "theorem condPost_aliasCond2_disjoint"),
+     ("Circe/CondFrame.lean", "theorem condPost_aliasCond2_aliased"),
+     ("Circe/CondFrame.lean", "theorem condExec2_invert_disjoint_TT"),
+     ("Circe/CondFrame.lean", "theorem condExec2_invert_aliased_TT"),
+     ("out/AliasCond2.lean", "_Z11alias_cond2RiS_bb_spec"),
+     ("tests/golden/AliasCond2.lean", "_Z11alias_cond2RiS_bb_spec"),
+     ("tests/golden/AliasCond2_Spec.lean", "_Z11alias_cond2RiS_bb_spec_check"),
+     ("tests/lean/DiffAliasCond2.lean", "DiffAliasCond2.main"),
+     ("tests/diff/driver_alias_cond2.cpp", "alias_cond2(p, p, c, d)")]),
    ("n4d-vecgrow",
     [("Circe/Validator/GrowLeaves.lean", "def isVecGrowComposerText"),
      ("Circe/Validator/Gate.lean", "N4d-iv-b2 growth composer"),
@@ -2602,8 +2634,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 182 then
-    throw (IO.userError s!"expected 182 spec stubs, found {stubs.length}")
+  if stubs.length != 183 then
+    throw (IO.userError s!"expected 183 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -2678,6 +2710,7 @@ def diffSuites (trials : String) : List Job :=
    ("diff-wrpair", DiffWrPair.main [bin "circe_wr_pair_native", trials]),
    ("diff-condpair", DiffCondPair.main [bin "circe_cond_pair_native", trials]),
    ("diff-aliascond", DiffAliasCond.main [bin "circe_alias_cond_native", trials]),
+   ("diff-aliascond2", DiffAliasCond2.main [bin "circe_alias_cond2_native", trials]),
    ("diff-reserve", DiffReserve.main [bin "circe_vec_reserve_native", trials]),
    ("diff-insert", DiffInsert.main [bin "circe_vec_insert_native", trials]),
    ("diff-erase", DiffErase.main [bin "circe_vec_erase_native", trials]),
@@ -2776,6 +2809,7 @@ def checkSuites : List Job :=
    ("golden-wrpair", GoldenWrPair.main),
    ("golden-condpair", GoldenCondPair.main),
    ("golden-aliascond", GoldenAliasCond.main),
+   ("golden-aliascond2", GoldenAliasCond2.main),
    ("golden-vecgrow", GoldenVecGrow.main),
    ("golden-readonly", GoldenReadOnly.main),
    ("golden-sum-two", GoldenSumTwo.main),
@@ -2786,6 +2820,7 @@ def checkSuites : List Job :=
    ("wrpair-gate", WrPairGate.main),
    ("condpair-gate", CondPairGate.main),
    ("aliascond-gate", AliasCondGate.main),
+   ("aliascond2-gate", AliasCond2Gate.main),
    ("hoare-gallery", HoareGallery.main),
    ("loopoob-gallery", LoopOobGallery.main),
    ("contract-vecunique", ContractVecUnique.main),
@@ -2808,6 +2843,7 @@ def suiteModules : List String :=
    "WrPairGate", "GoldenWrPair", "DiffWrPair",
    "CondPairGate", "GoldenCondPair", "DiffCondPair",
    "AliasCondGate", "GoldenAliasCond", "DiffAliasCond",
+   "AliasCond2Gate", "GoldenAliasCond2", "DiffAliasCond2",
    "HoareGallery",
    "LoopOobGallery",
    "ContractVecUnique",
