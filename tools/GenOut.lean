@@ -27,6 +27,7 @@ import Circe.Emit.VecIntersect
 import Circe.Emit.VecCopyIf
 import Circe.Emit.VecMismatch
 import Circe.Emit.VecSearch
+import Circe.Emit.VecFind
 import Circe.Emit.VecUnion
 import Circe.Emit.VecDifference
 import Circe.Emit.VecSelectionSort
@@ -202,6 +203,7 @@ def main : IO Unit := do
   let vecCopyIf ← emitOrDie vecCopyIfFunc
   let vecMismatch ← emitOrDie vecMismatchFunc
   let vecSearch ← emitOrDie vecSearchFunc
+  let vecFind ← emitOrDie vecFindFunc
   let vecUniqueCopy ← emitOrDie vecUniqueCopyFunc
   let vecReverseCopy ← emitOrDie vecReverseCopyFunc
   let vecPartitionCopy ← emitOrDie vecPartitionCopyFunc
@@ -385,6 +387,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecCopyIf.lean" (emitFileText (.ok vecCopyIf))
   IO.FS.writeFile "out/VecMismatch.lean" (emitFileText (.ok vecMismatch))
   IO.FS.writeFile "out/VecSearch.lean" (emitFileText (.ok vecSearch))
+  IO.FS.writeFile "out/VecFind.lean" (emitFileText (.ok vecFind))
   IO.FS.writeFile "out/VecUniqueCopy.lean" (emitFileText (.ok vecUniqueCopy))
   IO.FS.writeFile "out/VecReverseCopy.lean" (emitFileText (.ok vecReverseCopy))
   IO.FS.writeFile "out/VecPartitionCopy.lean" (emitFileText (.ok vecPartitionCopy))
@@ -568,6 +571,7 @@ def main : IO Unit := do
   let vecCopyIfSpec ← specOrDie vecCopyIfFunc
   let vecMismatchSpec ← specOrDie vecMismatchFunc
   let vecSearchSpec ← specOrDie vecSearchFunc
+  let vecFindSpec ← specOrDie vecFindFunc
   let vecUniqueCopySpec ← specOrDie vecUniqueCopyFunc
   let vecReverseCopySpec ← specOrDie vecReverseCopyFunc
   let vecPartitionCopySpec ← specOrDie vecPartitionCopyFunc
@@ -751,6 +755,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecCopyIf_Spec.lean" vecCopyIfSpec
   IO.FS.writeFile "out/VecMismatch_Spec.lean" vecMismatchSpec
   IO.FS.writeFile "out/VecSearch_Spec.lean" vecSearchSpec
+  IO.FS.writeFile "out/VecFind_Spec.lean" vecFindSpec
   IO.FS.writeFile "out/VecUniqueCopy_Spec.lean" vecUniqueCopySpec
   IO.FS.writeFile "out/VecReverseCopy_Spec.lean" vecReverseCopySpec
   IO.FS.writeFile "out/VecPartitionCopy_Spec.lean" vecPartitionCopySpec

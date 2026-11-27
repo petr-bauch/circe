@@ -3302,3 +3302,69 @@ native C++; 1012 passes); spec stubs grow 182 → 183.
   `ALIASCOND2GATE-OK passed=15`,
   `DIFFALIASCOND2-OK passed=1012 (edges + 1000 random trials)`,
   prior goldens unchanged); goldens byte-identical.
+
+### P2-M21. Single-cursor value search (`vec_find`, `std::find` idiom) — DONE (2026-11-26)
+
+Roadmap pillar-2 proposed goal #1 (recommended). The simplest
+query: a single cursor `i` walks one read-only vector under the
+`ult` guard; the first element equal to the owned `i32` returns
+its index at once, exhaustion returns `a.size()`. No writes, no
+records, no loud leg on valid inputs. Corpus
+`tests/cpp/vec_find.cpp` (14 lines) + real CIRGen
+`tests/cir/vec_find.cir` (258 lines; entry
+`_Z8vec_findRKSt6vectorIiSaIiEEi`, 1 `cir.while`, 1 `cir.if`,
+0 ternary, 2 `cir.cmp` (one `lt` bound guard + one `eq`
+element test), 4 `cir.const`, 2 `cir.return`, 4 `cir.alloca`,
+11 `cir.load`, 6 `cir.store`, 1 `cir.yield`, 3 calls (two
+`size` + one const `at()` plus range-check/throw in leaves),
+1 plain `u64` add; no `break`/`continue`/`nsw`/`sub`/`mul`/
+`for`/`unreachable`/`switch`/`try`/`operator[]`/`cast`;
+`cir-opt --verify-each` clean). `isVecFindShape` pins exactly
+that (one `singleRef` std-vector param plus one owned `i32`
+— the two-sum `isI32` precedent — `u64` return; `size`+`at()`
+calls and no mutating `at()`; per-predicate `lt`/`eq` with
+`ne`/`ult`/`le` at zero; `noBreakContinueSwitch`). The oracle
+is `findIndex` (first index holding the value, or the length;
+nil/cons/`le_length` lemmas) over the M19 list-drop kit
+(`drop_eq_cons_of_getElem`, via the standing VecMismatch-import
+precedent — same as M20's `firstDiff_window` reuse). The value
+core (`Circe/Emit/VecFind.lean`: `vecFindName`, single-`ult`
+guard, equality-test body, loop/entry mirrors, `mkVecFindEnv`
++ lookups + update, two-fuel lockstep `findFwd`/`vecFindFwd`,
+`findFwd_eq`, guard evals true/false, body bump/return,
+`vecFindLoop_ok` threading the remaining length as the fuel
+bound under two fuels `F`/`G`, entry equation
+`vecFindFwd_eq`). The memory side (`Circe/Transfer/VecFind.lean`:
+`bindMemArgs_vecFind` single-block binding + owned scalar +
+`oracleNoalias`, single-`ult` guard agree via
+`memEvalExpr_ult_agree`, single-read body twins with
+`Bool.beq_comm` for the `ueq` direction, loop/entry twins,
+`memTransferProg` ok, closing `evalProgFunc_vecFind_spec_ok`
+against `findIndex`). Gate arm admitted via the
+single-reference path under the honest `unknown` verdict (one
+read-only borrow plus the owned scalar, no oracle facts in the
+pipeline call — no blessed-listing change). Proof-engineering
+notes: the pin initially failed to build the crate because
+`mkFindEnv` already exists in `Circe.Emit.Flow` — renamed to
+`mkVecFindEnv`; `evalExpr_ueq_i32` concludes `(y == x)`
+(argument order), so body legs rewrite with `Bool.beq_comm`
+before the oracle's `(x == y)` facts; the bump leg needs the
+`hlt`/`hla64` hypotheses for the `toNat` bound (carried, not
+assumed). The suite build (`FragKind.vecFind`, checked matcher
+arm + `matchFrag_vecFind` by `rfl`, Gate arm + import,
+`emitVecFindText`/`emitVecFindSpecText`, `Emit.lean` arms,
+`GenOut` writable arms, driver job + roster + goldenPairs +
+`vec-find` links asserts + stub pin 183 → 184) follows the
+byte-identical shape discipline. Goldens + `GOLDENVECFIND-OK
+passed=16` (5-check entry pipeline: entry + shared
+`size`/const-`at()`/`_M_range_check`/const-`operator[]` leaves
++ 10 sibling rejections + find-not-sibs against
+mismatch/search/intersect/copyif/remove/twosum); spec stub 7
+edges (`spec_check` true: hit at start, later hit, first of
+duplicates, miss, empty input, singleton hit/miss).
+- Acceptance: full gate 652/652 TEST-OK
+  (`GOLDENVECFIND-OK passed=16`,
+  prior goldens unchanged); goldens byte-identical
+  (`git diff --stat` on `tests/golden/` shows only the two new
+  files); `lake env lean` on both `tests/golden/VecFind`
+  files, `spec_check` `true`.

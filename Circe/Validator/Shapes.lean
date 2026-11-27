@@ -3270,6 +3270,59 @@ def isVecSearchShape (raw : RawFunc) : Bool :=
     !callsFunc raw.text raw.name
   | _ => false
 
+/-- `vec_find` entry shape (single-cursor value search, P2-M21):
+    one single-ref read-only vector plus one owned `i32` in, `u64`
+    first-occurrence index out, exactly three calls (two `size` +
+    one const `at()` — bound reads plus the single element read,
+    no mutating traffic), one `cir.while`, one `cir.if` (early
+    return on the equality test), no ternary, two compares (`lt`
+    bound guard + `eq` element test), one plain `u64` add (cursor
+    bump), four `cir.const`, two returns (early hit + tail size),
+    no `break`/`continue`, no `sub`/`nsw`/`mul`/`for`/
+    `unreachable`/`switch`/`try`/`operator[]`/`cast`/
+    self-call. The owned-scalar second param separates it from
+    the two-vector queries (`vec_mismatch`: two single-ref
+    params, one ternary, `ne` test); the single loop separates
+    it from `vec_search` (two `while`, `break`). -/
+def isVecFindShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [a, x] =>
+    noBreakContinueSwitch raw.text &&
+    isPtrType a.ctype && a.singleRef && isStdVectorType a.ctype &&
+    isI32 x.ctype &&
+    isU64 raw.ret &&
+    callsFunc raw.text stdVecSizeName &&
+    callsFunc raw.text stdVecAtName &&
+    !callsFunc raw.text stdVecAtMutName &&
+    opCount raw.text "cir.call @" == 3 &&
+    opCount raw.text "cir.while" == 1 &&
+    opCount raw.text "cir.if" == 1 &&
+    opCount raw.text "cir.cmp " == 2 &&
+    opCount raw.text "cir.cmp lt" == 1 &&
+    opCount raw.text "cir.cmp eq" == 1 &&
+    opCount raw.text "cir.cmp ne" == 0 &&
+    opCount raw.text "cir.cmp ult" == 0 &&
+    opCount raw.text "cir.cmp le" == 0 &&
+    opCount raw.text "cir.ternary" == 0 &&
+    opCount raw.text "cir.const" == 4 &&
+    opCount raw.text "cir.return" == 2 &&
+    opCount raw.text "cir.alloca " == 4 &&
+    opCount raw.text "cir.load " == 11 &&
+    opCount raw.text "cir.store " == 6 &&
+    opCount raw.text "cir.yield" == 1 &&
+    containsSubstr raw.text "#cir.int<1>" &&
+    !containsSubstr raw.text "cir.add nsw" &&
+    !containsSubstr raw.text "cir.sub" &&
+    !containsSubstr raw.text "cir.mul" &&
+    !containsSubstr raw.text "cir.for" &&
+    !containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "operator[]" &&
+    !containsSubstr raw.text "cir.cast" &&
+    !callsFunc raw.text raw.name
+  | _ => false
+
 
 /-- `vec_union` entry shape (two-cursor sorted-range union, P2-M14):
     two single-ref vectors plus one single-ref output vector in,

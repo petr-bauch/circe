@@ -123,6 +123,7 @@ import GoldenVecIntersect
 import GoldenVecCopyIf
 import GoldenVecMismatch
 import GoldenVecSearch
+import GoldenVecFind
 import GoldenVecUniqueCopy
 import GoldenVecReverseCopy
 import GoldenVecPartitionCopy
@@ -557,6 +558,7 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/VecCopyIf.lean", "out/VecCopyIf.lean"),
    ("tests/golden/VecMismatch.lean", "out/VecMismatch.lean"),
    ("tests/golden/VecSearch.lean", "out/VecSearch.lean"),
+   ("tests/golden/VecFind.lean", "out/VecFind.lean"),
    ("tests/golden/VecUniqueCopy.lean", "out/VecUniqueCopy.lean"),
    ("tests/golden/VecReverseCopy.lean", "out/VecReverseCopy.lean"),
    ("tests/golden/VecPartitionCopy.lean", "out/VecPartitionCopy.lean"),
@@ -566,6 +568,7 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/VecCopyIf_Spec.lean", "out/VecCopyIf_Spec.lean"),
    ("tests/golden/VecMismatch_Spec.lean", "out/VecMismatch_Spec.lean"),
    ("tests/golden/VecSearch_Spec.lean", "out/VecSearch_Spec.lean"),
+   ("tests/golden/VecFind_Spec.lean", "out/VecFind_Spec.lean"),
    ("tests/golden/VecUnion.lean", "out/VecUnion.lean"),
    ("tests/golden/VecUnion_Spec.lean", "out/VecUnion_Spec.lean"),
    ("tests/golden/VecDifference.lean", "out/VecDifference.lean"),
@@ -807,6 +810,7 @@ def emittedTypechecks : List String :=
    "out/VecCopyIf.lean",
    "out/VecMismatch.lean",
    "out/VecSearch.lean",
+   "out/VecFind.lean",
    "out/VecUniqueCopy.lean",
    "out/VecReverseCopy.lean",
    "out/VecPartitionCopy.lean",
@@ -1916,6 +1920,19 @@ def contentAsserts : List (String × List (String × String)) :=
      ("Circe/Specs.lean", "theorem firstDiff_first"),
      ("out/VecMismatch.lean", "_Z12vec_mismatchRKSt6vectorIiSaIiEES3__fwd"),
      ("tests/golden/VecMismatch.lean", "_Z12vec_mismatchRKSt6vectorIiSaIiEES3__fwd")]),
+   ("vec-find",
+    [("Circe/Emit/VecFind.lean", "def findFwd"),
+     ("Circe/Emit/VecFind.lean", "theorem vecFindLoop_ok"),
+     ("Circe/Emit/VecFind.lean", "theorem vecFindFwd_eq"),
+     ("Circe/Transfer/VecFind.lean", "theorem evalProgFunc_vecFind_spec_ok"),
+     ("Circe/Transfer/VecFind.lean", "theorem memTransferProg_vecFind_ok"),
+     ("Circe/Emit/Match.lean", "theorem matchFrag_vecFind"),
+     ("Circe/Emit/Render.lean", "def emitVecFindText"),
+     ("Circe/Emit/SpecStubs.lean", "def emitVecFindSpecText"),
+     ("Circe/Validator/Shapes.lean", "def isVecFindShape"),
+     ("Circe/Validator/Gate.lean", "isVecFindShape raw"),
+     ("out/VecFind.lean", "_Z8vec_findRKSt6vectorIiSaIiEEi_fwd"),
+     ("tests/golden/VecFind.lean", "_Z8vec_findRKSt6vectorIiSaIiEEi_fwd")]),
    ("vec-search",
     [("Circe/Emit/VecSearch.lean", "def searchOuterFwd"),
      ("Circe/Emit/VecSearch.lean", "theorem searchOuterLoop_ok"),
@@ -2634,8 +2651,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 183 then
-    throw (IO.userError s!"expected 183 spec stubs, found {stubs.length}")
+  if stubs.length != 184 then
+    throw (IO.userError s!"expected 184 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -2774,6 +2791,7 @@ def checkSuites : List Job :=
    ("golden-veccopyif", GoldenVecCopyIf.main),
    ("golden-vecmismatch", GoldenVecMismatch.main),
    ("golden-vecsearch", GoldenVecSearch.main),
+   ("golden-vecfind", GoldenVecFind.main),
    ("golden-vecuniquecopy", GoldenVecUniqueCopy.main),
    ("golden-vecreversecopy", GoldenVecReverseCopy.main),
    ("golden-vecpartitioncopy", GoldenVecPartitionCopy.main),
@@ -2837,7 +2855,7 @@ def suiteModules : List String :=
    "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
-   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
+   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
    "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",

@@ -51,6 +51,7 @@ import Circe.Emit.VecPartialSum
 import Circe.Emit.VecIntersect
 import Circe.Emit.VecMismatch
 import Circe.Emit.VecSearch
+import Circe.Emit.VecFind
 import Circe.Emit.VecCopyIf
 import Circe.Emit.VecUniqueCopy
 import Circe.Emit.VecReverseCopy
@@ -1943,6 +1944,8 @@ def validate (raw : RawFunc) (oracle : OracleFact) : Validation :=
         .ok { vecMismatchFunc with name := raw.name }
       else if isVecSearchShape raw then
         .ok { vecSearchFunc with name := raw.name }
+      else if isVecFindShape raw then
+        .ok { vecFindFunc with name := raw.name }
       else if isVecUniqueCopyShape raw then
         .ok { vecUniqueCopyFunc with name := raw.name }
       else if isVecReverseCopyShape raw then

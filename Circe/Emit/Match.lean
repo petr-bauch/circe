@@ -55,6 +55,7 @@ import Circe.Emit.VecPartialSum
 import Circe.Emit.VecIntersect
 import Circe.Emit.VecMismatch
 import Circe.Emit.VecSearch
+import Circe.Emit.VecFind
 import Circe.Emit.VecCopyIf
 import Circe.Emit.VecUnion
 import Circe.Emit.VecDifference
@@ -1546,6 +1547,18 @@ def matchFrag : Func → Option FragKind
           (.return_ (.var "i"))))⟩ =>
     some .vecMismatch
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"x", .i 32, .owned⟩],
+      .u 64,
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+        (.seq (.while_ (.ult (.var "i") (.stdVecLen "a"))
+                (.seq (.if_ (.ueq (.stdVecAt "a" (.var "i")) (.var "x"))
+                        (.return_ (.var "i"))
+                        .skip)
+                  (.assign "i" (.uadd (.var "i")
+                    (.lit (.u64 v0))))))
+          (.return_ (.var "i"))))⟩ =>
+    some .vecFind
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩],
       .u 64,
       (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
@@ -2783,6 +2796,8 @@ theorem matchFrag_vecMismatch :
     matchFrag vecMismatchFunc = some .vecMismatch := rfl
 theorem matchFrag_vecSearch :
     matchFrag vecSearchFunc = some .vecSearch := rfl
+theorem matchFrag_vecFind :
+    matchFrag vecFindFunc = some .vecFind := rfl
 theorem matchFrag_vecPartitionCopy :
     matchFrag vecPartitionCopyFunc = some .vecPartitionCopy := rfl
 theorem matchFrag_vecUniqueCopy :

@@ -140,18 +140,14 @@ sorted-range difference (P2-M15), the caller-record squeeze
 (P2-M16), the caller-record reverse (P2-M17), the
 dual-record partition (P2-M18), the dual-read mismatch
 query (P2-M19), the nested-loop subsequence search
-(P2-M20), and the
+(P2-M20), the single-cursor value search (P2-M21), and the
 G-track (G1/G1b/G2/G3/G5a/G4); see `DELIVERED.md` §§
-P2-M5–P2-M20, H, J, B, Kadane, G1, G1b, G2, G3, G5a, G4, G4
+P2-M5–P2-M21, H, J, B, Kadane, G1, G1b, G2, G3, G5a, G4, G4
 refactor (the G-track slice labels are distinct from the
 Gate rule G-labels cited under N12–N14)
 
 Proposed (toward the platform goal — for approval, in order):
-1. (Recommended) Single-cursor value search (`vec_find`):
-   first index with `a[i] == x`, or `a.size()` when absent —
-   the simplest query (one loop, one `ult` guard, one `ueq`
-   test, early return), reusing the M19/M20 `at()`
-   machinery with no nesting and no second vector.
+(none — the `vec_find` recommended goal closed as P2-M21.)
 
 ## Pillar 3 — Human-readable/writable proofs
 

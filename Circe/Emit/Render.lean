@@ -2172,6 +2172,30 @@ def emitVecMismatchText (name : String) : String :=
   ++ "      else .ok i\n"
   ++ "    else .ok i\n"
 
+/-- Render the `vec_find` entry forward definition: the
+    single-cursor value scan over one read-only reified input (the
+    `std::find` idiom: the cursor walks the input, the first
+    element equal to `x` returns its index at once, exhaustion
+    returns `a.size()`). -/
+def emitVecFindText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (single-cursor value scan over the reified words; the `std::find` idiom: the first element equal to `x` returns its index, exhaustion returns `a.size()`). -/\n"
+  ++ s!"def {name}_fwd (la : List (BitVec 32)) (x : BitVec 32) : Result Nat :=\n"
+  ++ "  match loop la x (la.length + 1) 0 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok r => .ok r\n"
+  ++ "where\n"
+  ++ "  loop : List (BitVec 32) → BitVec 32 → Nat → Nat → Result Nat\n"
+  ++ "  | _, _, 0, i => .ok i\n"
+  ++ "  | la, x, fuel + 1, i =>\n"
+  ++ "    if i < la.length then\n"
+  ++ "      match la[i]? with\n"
+  ++ "      | some y =>\n"
+  ++ "        if x == y then .ok i else loop la x fuel (i + 1)\n"
+  ++ "      | none => .error .AssertFail\n"
+  ++ "    else .ok i\n"
+
 /-- Render the `vec_search` entry forward definition: the nested
     start/offset chase over two read-only reified inputs (the
     `std::search` idiom: an outer start cursor walks the haystack

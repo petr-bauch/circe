@@ -3684,6 +3684,44 @@ def emitVecMismatchSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for `vec_find`. The mirror is the single-cursor
+    value scan over one read-only input; edges cover hit at
+    start, later hit, first-of-duplicates, miss (exhaustion
+    returns `a.size()`), empty input, and singleton hit/miss. -/
+def emitVecFindSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(a, x)` returns the first index holding `x`, or `a.size()` when absent (`std::find` idiom). Base body reference: the same scan on the reified words (cf. emitted `{name}_fwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (la : List (BitVec 32)) (x : BitVec 32) : Result Nat :=\n"
+  ++ "  match loop la x (la.length + 1) 0 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok r => .ok r\n"
+  ++ "where\n"
+  ++ "  loop : List (BitVec 32) → BitVec 32 → Nat → Nat → Result Nat\n"
+  ++ "  | _, _, 0, i => .ok i\n"
+  ++ "  | la, x, fuel + 1, i =>\n"
+  ++ "    if i < la.length then\n"
+  ++ "      match la[i]? with\n"
+  ++ "      | some y =>\n"
+  ++ "        if x == y then .ok i else loop la x fuel (i + 1)\n"
+  ++ "      | none => .error .AssertFail\n"
+  ++ "    else .ok i\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: hit at start, later hit, first of duplicates, miss, empty input, singleton hit/miss. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 32) × Result Nat) :=\n"
+  ++ "  [(([1, 2, 3], 1), .ok 0),\n"
+  ++ "   (([1, 2, 3], 3), .ok 2),\n"
+  ++ "   (([1, 2, 2, 3], 2), .ok 1),\n"
+  ++ "   (([1, 2, 3], 9), .ok 3),\n"
+  ++ "   (([], 1), .ok 0),\n"
+  ++ "   (([7], 7), .ok 0),\n"
+  ++ "   (([7], 9), .ok 1)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for `vec_search`. The mirror is the nested
     start/offset chase over two read-only inputs; edges cover
     match at start, later match, no match (exhaustion returns
