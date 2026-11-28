@@ -1299,6 +1299,60 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     the driver); `cir.try`/`cir.unreachable` reject.
     Verdict honestly `unknown` (raw pointer, nullable by
     design — the M2a attr triple does not apply).
+41. Raw-pointer one-pointer list family (L-ptr2 + P1-*):
+    the L-ptr node (`!rec_Node`, payload at `[0]`, `next`
+    at `[1]`, over the bump-region memory with loud
+    faults) with exactly one live pointer param under the
+    rule-1 single-pointer exemption (two or more live
+    pointers keep the `noalias` requirement). Exact
+    shapes only, each pinned by its `is*Shape` in
+    `Circe/Validator/Shapes.lean` + Gate arm, with the
+    `ListSeg`/`chaseN` kit (`Circe.Mem.LinkedList`):
+    read-only `list_length` / `list_find` queries,
+    `list_append` / `push_front` writers, first-match
+    `list_erase` and whole-chain `list_clear` (the
+    deallocating shapes, `free` counted per shape),
+    allocating `list_copy` (per-element `malloc`),
+    ordered `list_sorted_insert`, two-input
+    `list_merge`, remove-if `list_filter`,
+    adjacent-duplicate `list_unique`, and in-place
+    `list_rotate_left`. Oracles and closing contracts
+    per shape in `DELIVERED.md` §§ L-ptr2, P1-push,
+    P1-erase, P1-find, P1-copy, P1-clear,
+    P1-sortedinsert, P1-merge, P1-filter, P1-unique,
+    P1-rotate. Cyclic input exhausts fuel (loud), null
+    dereference faults loud; payload discipline per
+    shape pin.
+42. Binary-search-tree kit (P1-bst): the 3-word node
+    (`key`/`left`/`right` at `[0]`/`[1]`/`[2]`, null =
+    word `0`, live link `a` = word `a + 1`;
+    `Circe.Mem.BinaryTree`) with exact shapes only:
+    `bst_search` (iterative membership, read-only),
+    `bst_insert` (descent + one fresh 3-word `malloc`
+    on miss, duplicate returns the old root), and
+    `bst_inorder` (iterative flatten into a caller
+    buffer via a 64-entry local stack; `-1` on
+    stack/out overflow). Pins: `isBstSearchShape` /
+    `isBstInsertShape` / `isBstInorderShape` +
+    Gate arms; proofs `bstSearchFunc_correct` /
+    `bstInsertFunc_correct` / `bstInorderFunc_correct`
+    (see `DELIVERED.md` § P1-bst).
+43. `std::vector<int>` algorithm family (P2-M9..M21):
+    single-`mutBorrow` / caller-record shapes over the
+    checked `at()` read/write kit, exact shapes only,
+    each pinned by its `is*Shape` + Gate arm with
+    equality- and memory-transfer contracts against
+    independent oracles: erase-compress `vec_remove`,
+    prefix-sum `vec_partial_sum`, sorted-range
+    `vec_intersect` / `vec_union` / `vec_difference`,
+    out-of-place `vec_copy_if`, in-place `vec_unique`,
+    caller-record `vec_unique_copy` / `vec_reverse_copy` /
+    `vec_partition_copy`, and the read-only queries
+    `vec_mismatch` / `vec_search` / `vec_find`.
+    Caller-debt side conditions (record sizes, new
+    logical lengths) are part of each shape's contract;
+    short records fail loud. Details per shape in
+    `DELIVERED.md` §§ P2-M9..P2-M21.
 
 ## Admitted CIR ops (raw CIRGen shape)
 

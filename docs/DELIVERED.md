@@ -3217,6 +3217,38 @@ Roadmap pillar-2 proposed goal #1 (recommended). The first dual-record write: th
   (`hoare-gallery`, `loopoob-gallery`, `contract-vecunique`,
   `contract-vecuniquecopy` in the gate).
 
+### P1-bst. Binary-search-tree kit (`bst_search` / `bst_insert` / `bst_inorder`) — DONE (2026-11-11..12)
+
+Pillar-1 tree kit: the first two-link dynamic shape, over the
+3-word node (`{key, left, right}` at indices 0/1/2, null = word
+`0`, live link `a` = word `a + 1`) in `Circe.Mem.BinaryTree`
+(`BTree` + `flatten`/`bsize` oracles, per-node points-to,
+tree-segment predicate, store-outside-footprint frame lemma).
+Three corpus entries (pure C, real CIRGen, `cir-opt`
+VERIFY-OK): `bst_search` (iterative membership: single cursor,
+signed `<` picks the side, `1` on hit / `0` on exhaustion;
+read-only, no stores, no `malloc`), `bst_insert` (same descent
+recording parent + side; duplicate returns the old root
+untouched, otherwise one fresh `nnew3` node attached at the
+empty child link), and `bst_inorder` (iterative flatten into a
+caller buffer with an explicit 64-entry local word stack;
+returns the count, `-1` on stack/out overflow). Proofs:
+`bstSearchChase_ok` / `bstSearchFwd_correct` /
+`bstSearchFunc_correct`, `bstInsertChase_ok` /
+`bstInsertFwd_correct` / `bstInsertFunc_correct` (dup/empty/
+attach both sides), `bstInorderSpine_ok` /
+`bstInorderOuter_ok` / `bstInorderFunc_correct` (prefix-mirror
+stack invariant), all zero-`sorry`, in
+`Circe/Emit/BstSearch.lean` / `BstInsert.lean` /
+`BstInorder.lean`; shape pins `isBstSearchShape` /
+`isBstInsertShape` / `isBstInorderShape`
+(`Circe/Validator/Shapes.lean`) + Gate arms, `FragKind` /
+matcher / render / spec-stub / `GenOut` wiring per slice.
+Suites `GoldenBstSearch`, `GoldenBstInsert` (17 checks),
+and `GoldenBstInorder` (18 checks) in the driver roster.
+- Acceptance: full gate 629/629 TEST-OK at the inorder head
+  (626/626 at the insert head); goldens byte-identical.
+
 ### P2-M19. Dual-read mismatch query (`vec_mismatch`, `std::mismatch` idiom) — DONE (2026-11-14)
 
 Roadmap pillar-2 proposed goal #1 (recommended). The first dual-read query returning a position: a single cursor `i` walks two read-only vectors under the short-circuit `&&` guard; the first unequal `at()` pair returns `i`, exhaustion returns the shorter length. No writes, no records, no loud leg on valid inputs. Corpus `tests/cpp/vec_mismatch.cpp` (20 lines, single cursor, early `return i` on `a.at(i) != b.at(i)`) + real CIRGen `tests/cir/vec_mismatch.cir` (279 lines; entry `_Z12vec_mismatchRKSt6vectorIiSaIiEES3_`, 1 `cir.while`, 1 `cir.if`, 3 `cir.cmp` (two `lt` bound checks + one `ne` difference test), 1 `cir.ternary` (the `&&` short-circuit), 5 `cir.const`, 2 `cir.return`, 4 `cir.alloca`, 15 `cir.load`, 6 `cir.store`, 3 `cir.yield`, 4 calls (two `size` + two const `at()`; `_M_range_check` + const `operator[]` are separate shared leaves); `cir-opt --verify-each` clean). `isVecMismatchShape` pins exactly that (two `singleRef` std-vector params, `u64` return; `size`+`at()` calls and no mutating `at()`; per-predicate `lt`/`ne`/`ult`/`eq` counts; plus no `nsw`/`sub`/`mul`/`for`/`unreachable`/`switch`/`try`/`operator[]`/`cast`/self-call). The oracle is `firstDiff` (nil/cons/drop lemmas plus `drop_succ_length_le` and `drop_eq_cons_of_getElem` for the fuel bound and the take-split): new Specs oracle contract `firstDiff_mem_eq` (every index below the answer agrees) + `firstDiff_first` (the answer is a length or a witnessed difference). The value core (`Circe/Emit/VecMismatch.lean`, 621 lines: `vecMismatchName`, ternary `mismatchGuard`, if/bump `vecMismatchBody`, `vecMismatchLoop`, `vecMismatchFunc`, `mkMismatchEnv` + lookups + update, `mismatchFwd`/`vecMismatchFwd` + `mismatchFwd_eq`, guard eval true/falseA/falseB, body bump/return, `vecMismatchLoop_ok` threading the remaining-length sum as the fuel bound under two fuels — `F` for the evaluator, `G` for the forward being agreed with — oracle bounds `firstDiff_le_left`/`_right`, entry equation `vecMismatchFwd_eq`). The memory side (`Circe/Transfer/VecMismatch.lean`, 721 lines: `bindMemArgs_vecMismatch` two-block binding + `oracleNoalias`, guard/body/loop twins, value + memory entries, `memTransferProg` ok, closing `evalProgFunc_vecMismatch_spec_ok`) mirrors every value step. Gate arm admitted via the single-reference path under the honest `unknown` verdict (two read-only borrows, no oracle facts in the pipeline call — no blessed-listing change). Proof-engineering notes: the loop needs both fuels as hypotheses (the evaluator consumes `F` while the forward reference consumes `G`; the IH generalizes both plus env, cursor, and result); the zero-fuel exit discharges through the false-guard leg, not a fuel-exhaustion leg. The suite build (`FragKind.vecMismatch`, matcher arm over the fully-unfolded canonical form + `matchFrag_vecMismatch` by `rfl`, Gate arm, `emitVecMismatchText`/`emitVecMismatchSpecText`, `Emit.lean` arms, `GenOut` writable arms, driver job + roster + goldenPairs + `vec-mismatch` links asserts + stub pin 179 → 180) follows the byte-identical shape discipline. Goldens + `GOLDENVECMISMATCH-OK passed=16` (5-check entry pipeline: entry + shared `size`/const-`at`/`_M_range_check`/const-`operator[]` leaves + 10 sibling rejections + mismatch-not-sibs against intersect/copy-if/remove/two-sum; no tamper probes — the pin set already separates every sibling by guard/cursor/contract), spec stub 6 edges (`spec_check=true`: full match, mid difference, prefix input, empty haystack, singleton hit/miss).

@@ -57,6 +57,15 @@ verbatim.
 | `stdVecReserve_correct_passthrough/realloc/throw` (N7b) | passthrough when `n ≤ cap`; allocate → relocate → deallocate + length re-pin when `cap < n`; loud past `max_size` | `stdVecReserveFwd b len cap n` (composer over frozen leaves) |
 | `vecReserveSumEntry_correct` (N7b) | closed script: ctor + `reserve(10)` + two pushes + two reads + add + dtor returns `3` | `vecReserveSumEntryFwd` (const `3`) |
 
+Newer specs (P2-M9..M21 vector algorithms, the P1 list/BST
+families, N15) state their contracts in `Circe.Specs` /
+`Circe.Transfer.*` as closing `*_spec` theorems against
+independent oracles (`List.filter`, `dedupAdj`,
+`firstDiff`, `findIndex`, `BTree.flatten`, …); see
+`DELIVERED.md` under each slice header for the contract
+shape. The table above covers the pre-N7 spec style those
+contracts extend.
+
 Host assumption (N7a): x86 `char` is signed, so the `s8i`
 element load sign-extends (`viewAt` delivers
 `x.signExtend 32`). The model bakes this in; the high-bit diff

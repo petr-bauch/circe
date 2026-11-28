@@ -4,7 +4,7 @@ Long-term goal: a viable verification platform for modern C++ —
 the subset of C++ amenable to Aeneas-style translation to Lean,
 with tactic and spec support for proving properties of the emitted code.
 
-State (2026-11-11): all delivered milestones live in `DELIVERED.md`.
+State (2026-11-27): all delivered milestones live in `DELIVERED.md`.
 Work going forward is organized under four pillars; each slice
 still follows the standing convention below.
 
@@ -26,38 +26,44 @@ the first two-live-pointer shape admitted by exact listing
 rather than exemption (L-ptr2; label note — this reuses
 the L1–L4 slice labels of the lifetime track for a
 different subject, see `DELIVERED.md` "L-ptr."). The C
-core is complete within the standing non-goals, plus eleven
-dynamic shapes (read-only traversal, caller-node writer,
-caller-allocated writer, first deallocating shape,
-read-only query, allocating deep copy with per-element
-`malloc` — P1-copy, whose `Mark` high-water mark + `BoundedSeg`
-bundled-bound kit generalizes the chase transports,
-whole-chain free — P1-clear, whose `ClearInv` tracks the
-freed prefix + live suffix across iterations — ordered
-insert — P1-sortedinsert, whose chase invariant carries the
-`sortedInsert` oracle equation plus the visited-prefix
-pin — and sorted merge — P1-merge, the first multi-input
-traversal, whose `MergeInv` carries the `mergeChains` oracle
-equation over address-spine (`ListSegAddrs`) remainders with
-pure outsideness — every-match deallocating sweep —
-P1-filter, whose `FilterInv` carries the kept-prefix pin plus
-the freed-prefix tracking — and adjacent-duplicate squeeze —
+core is complete within the standing non-goals, plus
+sixteen dynamic shapes: thirteen one-pointer list shapes
+(the L-ptr reversal, the L-ptr2 length/append pair,
+push-front, erase, find, allocating deep copy — P1-copy,
+whose `Mark` high-water mark + `BoundedSeg` bundled-bound
+kit generalizes the chase transports — whole-chain free —
+P1-clear, whose `ClearInv` tracks the freed prefix + live
+suffix — ordered insert — P1-sortedinsert, whose chase
+invariant carries the `sortedInsert` oracle equation plus
+the visited-prefix pin — sorted merge — P1-merge, the first
+multi-input traversal, whose `MergeInv` carries the
+`mergeChains` oracle equation over address-spine
+(`ListSegAddrs`) remainders with pure outsideness —
+every-match deallocating sweep — P1-filter, whose
+`FilterInv` carries the kept-prefix pin plus the
+freed-prefix tracking — adjacent-duplicate squeeze —
 P1-unique, whose sweep invariant carries the `dedupAdj`
 oracle equation over the kept prefix plus the scanned ghost
-history with P1-clear-style dropped tracking).
+history with P1-clear-style dropped tracking — and
+in-place rotation — P1-rotate) and the three-shape
+two-link tree kit (P1-bst: `bst_search` membership,
+`bst_insert` with per-element `malloc`, `bst_inorder`
+flatten over the `Circe.Mem.BinaryTree` 3-word node).
 
 Next: nothing open — the single-pointer exemption
 (`a393fa6`), the L-ptr raw-pointer reversal (`list_reverse`,
-2026-10-31), the L-ptr2 slice, and the P1-push, P1-erase,
+2026-10-31), the L-ptr2 slice, the P1-push, P1-erase,
 P1-find, P1-copy, P1-clear, P1-sortedinsert, P1-merge,
-P1-filter, P1-unique, and P1-rotate slices are all closed,
+P1-filter, P1-unique, and P1-rotate slices, and the
+P1-bst tree kit (`bst_search` / `bst_insert` /
+`bst_inorder`, 2026-11-11..12) are all closed,
 as is the two-conditional-write open contract (`alias_cond2`,
 N15 — the Iris-probe slice: native framing composes, no
 escalation). Iris policy stays at pillar 4 (native first,
 Iris on fallback). See `DELIVERED.md` §§ M3/N1, S3, N6, L–L5,
 L-ptr, L-ptr2, P1-push, P1-erase, P1-find, P1-copy,
 P1-clear, P1-sortedinsert, P1-merge, P1-filter,
-P1-unique, P1-rotate, N15, O1/O2, Iris, P4, K6.
+P1-unique, P1-rotate, P1-bst, N15, O1/O2, Iris, P4, K6.
 
 Proposed (toward the platform goal — for approval, in order):
 1. (Recommended) Two-speed middle query (`list_middle`):
@@ -108,7 +114,14 @@ short record fails loud), and dual-record partition (P2-M18)
 into two caller-sized records (`vec_partition_copy`, the
 `std::partition_copy` idiom: `r` from 0, `wYes`/`wNo`
 independent, either short record fails loud, keeper count
-returned); earlier: STL-free
+returned), dual-read mismatch query (P2-M19,
+`vec_mismatch`, the `std::mismatch` idiom: first unequal
+pair returns its index), nested-loop subsequence search
+(P2-M20, `vec_search`, the `std::search` idiom: first full
+window match returns its start), and single-cursor value
+search (P2-M21, `vec_find`, the `std::find` idiom: first
+equal element returns its index, exhaustion returns the
+length); earlier: STL-free
 C++-lite admission (M2a–M2c), proved transfer (M3d),
 `string_view`-ended loop + `ElementRef` family composers (N7),
 insertion sort over `std::array` (N9), binary search (V1),
@@ -382,6 +395,9 @@ changes stay out.
 - All N/H/A/B/M/V/W/C/G/S/T slices — `DELIVERED.md` under
   their headers (vector run V1/V2/W/M/C under N7; R/S/T own
   sections; G2/G2b/G3 under N12–N14).
+- P1 list family (L-ptr, L-ptr2, P1-push/erase/find/copy/
+  clear/sortedinsert/merge/filter/unique/rotate) and the
+  P1-bst tree kit — `DELIVERED.md` under their headers.
 - P3a/b program-level rules + Frontend + U1–U3 + T1 + P3c/d/e
   + H1 — `DELIVERED.md` under their headers.
 - Kadane max-subarray scan, G-track vector idioms

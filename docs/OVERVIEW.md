@@ -1,4 +1,4 @@
-# Circe — Overview (current state, 2026-10-25)
+# Circe — Overview (current state, 2026-11-27)
 
 CIR → Lean 4 verification pipeline for non-aliasing C and STL-free
 C++-lite, Aeneas-style: source → ClangIR (raw CIRGen) → pure,
@@ -36,7 +36,9 @@ input rejects loudly, never silently models memory.
 
 The table above is frozen at M2c. Newer fragments — N4d
 `optional`/array reads, N6 arithmetic + switch, N7 `string_view` +
-vector growth, N8 closed evaluation, N9 insertion sort — live in
+vector growth, N8 closed evaluation, N9 insertion sort, the
+P1 raw-pointer list family + BST kit, and the P2-M2..M21
+`std::vector` algorithm run — live in
 `DELIVERED.md` with their proofs and pins.
 
 Translation layout: per-family `Circe/Emit/*Fwd.lean` modules
@@ -54,7 +56,7 @@ oracle verdicts are a checked cache, not a trust root), verified gate (`validate
 wider-width, vec rules, bind automation) + stage-2 helpers (`cir_fuel`
 + fuel-bound lemma, `cir_choose`), specs (`incr_correct`,
 `choose_lens_laws`, `sum_correct`, `vec_correct`, `vec64_correct`,
-`vecRealloc_correct`) plus 25 generated `out/*_Spec.lean` stubs
+`vecRealloc_correct`) plus 184 generated `out/*_Spec.lean` stubs
 (signature + body reference + edge list + prop-test entry).
 
 ## Pipeline
@@ -74,8 +76,8 @@ caller golden `diff`s → `lake env lean` typecheck → native caller
 drivers → `DiffCalls` fuzz vs native → `GoldenCalls` pipeline +
 rejection suite → struct, control-flow, and 64-bit stages (same shape:
 golden `diff` → native driver → `Diff*` fuzz → rejection suite →
-emitted-body correspondence) → spec-stub regeneration (26/26 typecheck,
-`cir_simp` coverage greps, 26/26 `_check` entries `true`) → S5 helper
+emitted-body correspondence) → spec-stub regeneration (184/184 typecheck,
+`cir_simp` coverage greps, 184/184 `_check` entries `true`) → S5 helper
 presence + adoption greps → M1 heap stages (two-block, `u64`,
 grown-block, leak discipline) → M2 C++ stages (setup gates,
 const-methods, ctors/dtors, new/delete) → M3 transfer stages (mem
@@ -109,13 +111,18 @@ H heapsort with perm + sortedness contract), K1–K6 crypto
 programs (K6: ChaCha20 stream + input-OOB proof twins +
 `LoopOob` bricks), N11–N14 writer and multi-output admissions,
 G-track vector idioms (G1/G1b/G2/G3/G5a/G4), Kadane scan,
-visit-order BFS (B), the first raw-pointer shape (L-ptr
+visit-order BFS (B), the raw-pointer list family (L-ptr
 `list_reverse` with `ListSeg`/`chaseN` kit + entry Hoare
-triple), and the Iris/F2/S0–S4 report dispositions.
-Orthogonal proof-ergonomics track: H1–H3 + P3a–f (Hoare rule
+triple, L-ptr2 length/append, P1-push/erase/find/copy/clear/
+sortedinsert/merge/filter/unique/rotate), the BST tree kit
+(P1-bst: `bst_search` / `bst_insert` / `bst_inorder` over
+`Circe.Mem.BinaryTree`), the P2-M9..M21 vector algorithms
+(erase-compress through `vec_find`), N15 `alias_cond2`, and
+the Iris/F2/S0–S4 report dispositions.
+Orthogonal proof-ergonomics track: H1–H5 + P3a–f/G1/N (Hoare rule
 library over the `Mem` equations, program-level rules, U1–U3
 tactics/harness/packs, T1 fold-end) with per-shape galleries —
-18 counted `hoare-gallery` passes over 16 check sites — all
+23 counted `hoare-gallery` passes — all
 in `DELIVERED.md`.
 Details in `DELIVERED.md`; active work in `ROADMAP.md`, now
 organized under four pillars (C completeness, STD algorithms,

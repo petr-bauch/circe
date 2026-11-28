@@ -18,29 +18,33 @@ See `docs/OVERVIEW.md` for the current state and
 
 ## Where it stands
 
-The project is organized into four pillars; 95 delivered slices are
-recorded in `docs/DELIVERED.md` (the gate is green at 607/607 jobs).
+The project is organized into four pillars; delivered slices are
+recorded in `docs/DELIVERED.md` (the gate is green at 652/652 jobs).
 
 - **Pillar 1 — C completeness + raw pointers.** Complete within the
   standing non-goals, including one-pointer linked-list shapes
   (length chase, append, push-front/erase/find/copy/clear,
   sorted insert, sorted merge, remove-if `list_filter`,
-  adjacent-duplicate squeeze `list_unique`) over a bump-region
-  memory with loud faults, plus `list_reverse` / `list_rotate_left`
-  as the current proposed next slices.
+  adjacent-duplicate squeeze `list_unique`, in-place rotation
+  `list_rotate_left`, and the `list_reverse` reversal) and the
+  two-link BST kit (`bst_search` / `bst_insert` / `bst_inorder`)
+  over a bump-region memory with loud faults. Proposed next:
+  `list_middle` and `list_reverse_copy` (see `docs/ROADMAP.md`).
 - **Pillar 2 — STD for C++ (vector algorithms).** The `std::vector`
-  algorithm run is closed through P2-M16: checked `at()` reads/writes,
+  algorithm run is closed through P2-M21: checked `at()` reads/writes,
   transform, partition, selection sort, merge runs / merge sort /
   quicksort / heapsort, erase-compress, prefix-sum scan, sorted-range
   intersect/union/difference, out-of-place filter (`vec_copy_if`),
-  in-place squeeze (`vec_unique`), and the caller-record squeeze
-  (`vec_unique_copy`, `std::unique_copy`), each with equality- and
+  in-place squeeze (`vec_unique`), caller-record squeeze
+  (`vec_unique_copy`, `std::unique_copy`), caller-record reverse,
+  dual-record partition, mismatch / search / find queries
+  (`vec_mismatch` / `vec_search` / `vec_find`), each with equality- and
   memory-transfer contracts against independent oracles.
 - **Pillar 3 — human-readable/writable proofs.** Thin Hoare sugar
   over first-order helpers (no grand abstractions), `cir_fuel` /
   `cir_eval_closed` / fold-end tactics, contract facades
   (`Circe.Contracts.*`), lemma packs (`Circe.Lemmas.*`), proof
-  galleries (19+ counted instances), and the `examples/hello/`
+  galleries (23 counted instances), and the `examples/hello/`
   external-user loop below.
 - **Pillar 4 — Iris (MoSeL) separation logic, fallback only.**
   Standing policy: **native first, Iris on fallback.** Every problem
@@ -85,8 +89,8 @@ tools/emit-cir.sh  # writes tests/cir/*.cir
 # End-to-end (single entry point): regenerates `out/`, then the full
 # gate — golden byte-diffs, typechecks, golden suites, differential
 # fuzz vs native (default 1000 trials), rejection suites, spec
-# stubs (174, each `#eval`'d `true`), and tactic-adoption checks.
-# Current head: 607/607 TEST-OK.
+# stubs (184, each `#eval`'d `true`), and tactic-adoption checks.
+# Current head: 652/652 TEST-OK.
 lake exe circe-test [trials]
 ```
 
@@ -153,8 +157,9 @@ Coming later: modular-proof harnesses and reusable lemma packs
 - `Circe/Base.lean` — value model + checked ops + evaluator vocabulary
 - `Circe/CoreIR.lean` — verified IR
 - `Circe/Eval/` — loan-based value semantics (+ `cir_fuel`, `cir_eval_closed`)
-- `Circe/Mem/` — addressful block-map model (`Agree`, `Model`)
-  + lockstep bridges
+- `Circe/Mem/` — addressful block-map model (`Agree`, `Model`,
+  `LinkedList`, `BinaryTree`) + lockstep bridges
+- `Circe/Crypto/` — ChaCha/SHA program proofs + `LoopOob` bricks
 - `Circe/Emit/` — emitter: per-shape program translations + proofs,
   matcher (`Match.lean`), renderers (`Render`, `SpecStubs`)
 - `Circe/Transfer/` — memory transfer, per-shape lockstep twins
