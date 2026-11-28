@@ -48,11 +48,12 @@ Date: 2026-09-20. Update this file on every toolchain bump.
 
 ## Lean
 
-- `lean-toolchain`: `leanprover/lean4:v4.34.0`.
-- `lean --version`: `4.34.0 (293d5d0c0c3f3dded4688b3ccd6a33939ac5102b)`.
+- `lean-toolchain`: `leanprover/lean4:v4.36.0`.
+- `lean --version`: `4.36.0 (611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9)`.
 - `lake`: `5.0.0-src+293d5d0`. `elan`: `4.2.4`.
-- Mathlib revision: `v4.34.0` → `5ed2965256430c3649e86755f9576b54eca72435`
-  (pinned 2026-09-21 via `lake init circe math`; see `lake-manifest.json`).
+- Mathlib revision: `v4.36.0` → `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`
+  (bumped 2026-11-26 from `v4.34.0`; iris follows at `v4.36.0` →
+  `40e6418437a7`; see `lake-manifest.json`).
   `lake build` downloads the prebuilt olean cache, so our skeleton builds
   without compiling Mathlib locally.
 
@@ -73,7 +74,8 @@ Date: 2026-09-20. Update this file on every toolchain bump.
       `validate` on them (see `docs/OWNERSHIP.md` Oracle). Deeper
       `-fsave-optimization-record` dumps remain future work.
 - [x] Mathlib revision pinned at Phase 1 `lake init` time
-      (`v4.34.0` → `5ed2965`, see Lean section above).
+      (`v4.34.0` → `5ed2965`, see Lean section above; bumped to
+      `v4.36.0` → `fc4f59e57` on 2026-11-26, full gate green).
 
 ## Status (Phase 1 COMPLETE 2026-09-21)
 

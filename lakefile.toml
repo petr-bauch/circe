@@ -12,7 +12,7 @@ maxSynthPendingDepth = 3
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.34.0"
+rev = "v4.36.0"
 
 # Pillar 4 (Phase 1 MVP): MoSeL proof interface only — no program
 # logic, no oracle/Mem changes. Pinned to the release tag matching
@@ -21,7 +21,7 @@ rev = "v4.34.0"
 name = "iris"
 git.url = "https://github.com/leanprover-community/iris-lean.git"
 git.subDir = "Iris"
-rev = "v4.34.0"
+rev = "v4.36.0"
 
 [[lean_lib]]
 name = "Circe"

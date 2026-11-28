@@ -46,7 +46,7 @@ recorded in `docs/DELIVERED.md` (the gate is green at 607/607 jobs).
   Standing policy: **native first, Iris on fallback.** Every problem
   gets the simple no-Iris solution attempted first; Iris is attempted
   only when that fails. Iris-lean (MoSeL only — not the oracle, not
-  the `Mem` tags) is vendored on the pinned `v4.34.0` tag and
+  the `Mem` tags) is vendored on the pinned `v4.36.0` tag and
   provides a reusable frame rule (`frame_memStore_cells` /
   `frame_memStore_cellAtI`, `store_frame_cellAtI`) over reified
   `Mem`, with the first hypothesis-free CondDemo discharges landed
@@ -61,8 +61,8 @@ recorded in `docs/DELIVERED.md` (the gate is green at 607/607 jobs).
 ## Requirements
 
 - [elan](https://github.com/leanprover/elan) 4.2.4 (provides `lean`, `lake`)
-- Lean 4.34.0 (`lean-toolchain`: `leanprover/lean4:v4.34.0`)
-- Mathlib `v4.34.0` (pinned in `lake-manifest.json`; prebuilt oleans are
+- Lean 4.36.0 (`lean-toolchain`: `leanprover/lean4:v4.36.0`)
+- Mathlib `v4.36.0` (pinned in `lake-manifest.json`; prebuilt oleans are
   downloaded automatically, no local Mathlib build needed)
 - System `clang` for the native C corpus driver (any recent clang)
 - CIR-enabled `clang` + `cir-opt` **only** to re-capture CIR goldens:
