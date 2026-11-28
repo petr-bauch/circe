@@ -8,20 +8,20 @@
 !rec_Node = !cir.struct<"Node" {data !s32i, data !cir.ptr<!cir.struct<"Node">>, data !cir.ptr<!cir.struct<"Node">>}>
 #loc90 = loc(fused[#loc3, #loc4])
 #loc91 = loc(fused[#loc5, #loc6])
-module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.default_tls_model = #cir.tls_model<tls_dyn>, cir.int_type_width = 32 : i32, cir.lang = #cir.lang<c>, cir.module_asm = [], cir.record_layouts = {Node = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}, cir.size_type_width = 64 : i32, cir.triple = "x86_64-unknown-linux-gnu", dlti.dl_spec = #dlti.dl_spec<!llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !cir.ptr<!cir.void> = #cir.ptr_spec<size = 64, abi = 64, preferred = 64, index = 64>>} {
-  cir.func no_inline dso_local @bst_insert(%arg0: !cir.ptr<!rec_Node> {llvm.noundef} loc(fused[#loc3, #loc4]), %arg1: !s32i {llvm.noundef} loc(fused[#loc5, #loc6])) -> !cir.ptr<!rec_Node> attributes {"cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow} {
-    %0 = cir.alloca "root" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc90)
-    %1 = cir.alloca "key" align(4) init : !cir.ptr<!s32i> loc(#loc91)
-    %2 = cir.alloca "__retval" align(8) : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc2)
+module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.default_tls_model = #cir.tls_model<tls_dyn>, cir.frame_pointer = #cir.frame_pointer<all>, cir.int_type_width = 32 : i32, cir.lang = #cir.lang<c>, cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = false, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.module_asm = [], cir.record_layouts = {Node = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}, cir.size_type_width = 64 : i32, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", cir.target_abi = "", cir.triple = "x86_64-unknown-linux-gnu", "cir.tune-cpu" = "generic", dlti.dl_spec = #dlti.dl_spec<!llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !cir.ptr<!cir.void> = #cir.ptr_spec<size = 64, abi = 64, preferred = 64, index = 64>, !cir.int<u, 1, bitint> = #cir.bitint_spec<max_align = 64>>} {
+  cir.func no_inline dso_local @bst_insert(%arg0: !cir.ptr<!rec_Node> {llvm.noundef} loc(fused[#loc3, #loc4]), %arg1: !s32i {llvm.noundef} loc(fused[#loc5, #loc6])) -> !cir.ptr<!rec_Node> requires_call_conv_lowering attributes {"cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow, optnone, frame_pointer = #cir.frame_pointer<all>, uwtable = #cir.uwtable<async>} {
+    %0 = cir.alloca "" align(8) return_slot : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc2)
+    %1 = cir.alloca "root" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc90)
+    %2 = cir.alloca "key" align(4) init : !cir.ptr<!s32i> loc(#loc91)
     %3 = cir.alloca "parent" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc92)
     %4 = cir.alloca "cur" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc93)
     %5 = cir.alloca "went_left" align(4) init : !cir.ptr<!s32i> loc(#loc94)
     %6 = cir.alloca "nd" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc95)
-    cir.store %arg0, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc15)
-    cir.store %arg1, %1 : !s32i, !cir.ptr<!s32i> loc(#loc15)
+    cir.store %arg0, %1 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc15)
+    cir.store %arg1, %2 : !s32i, !cir.ptr<!s32i> loc(#loc15)
     %7 = cir.const #cir.ptr<null> : !cir.ptr<!rec_Node> loc(#loc8)
     cir.store align(8) %7, %3 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc8)
-    %8 = cir.load align(8) %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc10)
+    %8 = cir.load align(8) %1 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc10)
     cir.store align(8) %8, %4 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc10)
     %9 = cir.const #cir.int<0> : !s32i loc(#loc12)
     cir.store align(4) %9, %5 : !s32i, !cir.ptr<!s32i> loc(#loc12)
@@ -37,7 +37,7 @@ module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.defaul
       } do {
         cir.scope {
           cir.scope {
-            %25 = cir.load align(4) %1 : !cir.ptr<!s32i>, !s32i loc(#loc24)
+            %25 = cir.load align(4) %2 : !cir.ptr<!s32i>, !s32i loc(#loc24)
             %26 = cir.load align(8) %4 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc25)
             %27 = cir.get_member %26[0] {name = "key"} : !cir.ptr<!rec_Node> -> !cir.ptr<!s32i> loc(#loc26)
             %28 = cir.load align(8) %27 : !cir.ptr<!s32i>, !s32i loc(#loc27)
@@ -45,13 +45,13 @@ module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.defaul
             %30 = cir.cast bool_to_int %29 : !cir.bool -> !s32i loc(#loc28)
             %31 = cir.cast int_to_bool %30 : !s32i -> !cir.bool loc(#loc28)
             cir.if %31 {
-              %32 = cir.load align(8) %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc32)
-              cir.store %32, %2 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc100)
-              %33 = cir.load %2 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc100)
+              %32 = cir.load align(8) %1 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc32)
+              cir.store %32, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc100)
+              %33 = cir.load %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc100)
               cir.return %33 : !cir.ptr<!rec_Node> loc(#loc100)
             } else {
               cir.scope {
-                %32 = cir.load align(4) %1 : !cir.ptr<!s32i>, !s32i loc(#loc34)
+                %32 = cir.load align(4) %2 : !cir.ptr<!s32i>, !s32i loc(#loc34)
                 %33 = cir.load align(8) %4 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc35)
                 %34 = cir.get_member %33[0] {name = "key"} : !cir.ptr<!rec_Node> -> !cir.ptr<!s32i> loc(#loc26)
                 %35 = cir.load align(8) %34 : !cir.ptr<!s32i>, !s32i loc(#loc36)
@@ -82,14 +82,14 @@ module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.defaul
           } loc(#loc98)
         } loc(#loc97)
         cir.yield loc(#loc17)
-      } loc(#loc96)
+      } loop_id distinct[0]<> loop_hints < must_progress> loc(#loc96)
     } loc(#loc96)
     %10 = cir.get_global @malloc : !cir.ptr<!cir.func<(!u64i) -> !cir.ptr<!void>>> loc(#loc57)
     %11 = cir.const #cir.int<24> : !u64i loc(#loc109)
-    %12 = cir.call @malloc(%11) nothrow {allocsize = array<i32: 0>} : (!u64i {llvm.noundef}) -> !cir.ptr<!void> loc(#loc110)
+    %12 = cir.call @malloc(%11) nothrow {allocsize = array<i32: 0>} : (!u64i {llvm.noundef}) -> (!cir.ptr<!void> {llvm.noalias}) loc(#loc110)
     %13 = cir.cast bitcast %12 : !cir.ptr<!void> -> !cir.ptr<!rec_Node> loc(#loc110)
     cir.store align(8) %13, %6 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc111)
-    %14 = cir.load align(4) %1 : !cir.ptr<!s32i>, !s32i loc(#loc61)
+    %14 = cir.load align(4) %2 : !cir.ptr<!s32i>, !s32i loc(#loc61)
     %15 = cir.load align(8) %6 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc62)
     %16 = cir.get_member %15[0] {name = "key"} : !cir.ptr<!rec_Node> -> !cir.ptr<!s32i> loc(#loc26)
     cir.store align(8) %14, %16 : !s32i, !cir.ptr<!s32i> loc(#loc112)
@@ -110,8 +110,8 @@ module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.defaul
       %30 = cir.cast int_to_bool %29 : !s32i -> !cir.bool loc(#loc71)
       cir.if %30 {
         %31 = cir.load align(8) %6 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc75)
-        cir.store %31, %2 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc117)
-        %32 = cir.load %2 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc117)
+        cir.store %31, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc117)
+        %32 = cir.load %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc117)
         cir.return %32 : !cir.ptr<!rec_Node> loc(#loc117)
       } else {
         cir.scope {
@@ -131,12 +131,12 @@ module @"/home/hydergine/code/circe/tests/c/bst_insert.c" attributes {cir.defaul
         } loc(#loc118)
       } loc(#loc116)
     } loc(#loc115)
-    %23 = cir.load align(8) %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc85)
-    cir.store %23, %2 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc122)
-    %24 = cir.load %2 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc122)
+    %23 = cir.load align(8) %1 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc85)
+    cir.store %23, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc122)
+    %24 = cir.load %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc122)
     cir.return %24 : !cir.ptr<!rec_Node> loc(#loc122)
   } loc(#loc89)
-  cir.func private @malloc(!u64i {llvm.noundef}) -> !cir.ptr<!void> attributes {allocsize = array<i32: 0>, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow} loc(#loc123)
+  cir.func private @malloc(!u64i {llvm.noundef}) -> (!cir.ptr<!void> {llvm.noalias}) requires_call_conv_lowering attributes {allocsize = array<i32: 0>, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow, frame_pointer = #cir.frame_pointer<all>} loc(#loc123)
 } loc(#loc)
 #loc = loc("/home/hydergine/code/circe/tests/c/bst_insert.c":0:0)
 #loc1 = loc("tests/c/bst_insert.c":28:1)

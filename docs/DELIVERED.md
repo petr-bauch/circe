@@ -3368,3 +3368,42 @@ duplicates, miss, empty input, singleton hit/miss).
   (`git diff --stat` on `tests/golden/` shows only the two new
   files); `lake env lean` on both `tests/golden/VecFind`
   files, `spec_check` `true`.
+
+### LLVM re-pin: `llvm-project-cir` 32080ff → 92335b1 (2026-11-27)
+
+Upstream now carries CIR on main, so the pin tracks
+`origin/main` (`92335b16cb27`, 2026-11-27; rebuild with a
+`/tmp` Kitware cmake 3.31.6 — the tree requires CMake ≥ 3.31).
+CIRGen drift is real and systematic (all 122 corpus files
+regenerated, no-new-CIRGen-output policy): the return-slot
+alloca is first and unnamed (`cir.alloca "" ... return_slot`,
+renumbering SSA everywhere); trivially-destructible `destroy`
+helpers vanish (2 defs each from `vec_push_sum`, `vec_reserve`,
+`vec_insert` frontiers, 5 from `dfs_grow`); dead
+disabled-assert skeletons fold to empty `do`-`while(#false)`
+(dropping the `size`/`_M_is_engaged` calls in the span
+`operator[]` and optional impl `_M_get` leaves); `cir.call
+@memmove` becomes the `cir.libc.memmove` intrinsic; the
+`_M_realloc_insert` composer linearizes (const-folded `if`s
+gone, 16→12 sites, destroy/deallocate dead arm dropped);
+module/func/loop attrs grow (`cir.frame_pointer`,
+`cir.lowering_options`, `requires_call_conv_lowering`,
+`mustprogress`, `optnone`, `uwtable`, `loop_id
+distinct[N]<>`). Migration, all native: `Scope.allocaOn`
+accepts the empty return-slot name (scope wants re-pinned
+`__retval` → `""` first, 34 rows); the two destroy defs (and
+`VecGrowDestroyPtr` leaf) dropped from the grow frontiers;
+min/max leaf pins track the renumbered first load (`%2`/`%1`);
+`_M_realloc_insert`/allocate/deallocate/`__relocate_a_1`/
+`__copy_move_b`/`__copy_m`/impl-`_M_get`/span-`ixEm` shapes
+re-pinned to the new bodies; every bare-substring `"[N]"`
+pin (30 sites) now goes through `ssaIndexCount`, which counts
+only `%N[idx]` SSA projections and ignores `distinct[idx]`
+loop hints. No Func changes, no golden re-emission, no rule
+changes — the emitted `Func`s are byte-identical, so the
+migration is pin-level only.
+- Acceptance: full gate 652/652 TEST-OK on the new corpus
+  under Lean v4.36.0 (`GOLDENVECGROW-OK passed=66`,
+  `GOLDENVECDFSGROW-OK passed=30`, `SCOPEREPORT-OK passed=71`,
+  `GOLDENSPAN-OK`, `GOLDENOPTIONAL-OK` green); goldens
+  byte-identical; old corpus backed up outside the repo.

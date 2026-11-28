@@ -8,12 +8,27 @@ Date: 2026-09-20. Update this file on every toolchain bump.
   (2025-01-30). Local checkout at `~/code/llvm-project` — **left untouched**.
   Its CIRGen is declaration-only (see Blocker below); superseded for CIR
   purposes by the worktree pin.
-- `llvm-project-cir` worktree pin: `32080ffd98b12a7f4733181790b21ff62f9f31ba`
-  (`origin/main` as of 2026-09-20), at `~/code/llvm-project-cir`
+- `llvm-project-cir` worktree pin: `92335b16cb27b46e7c6ea4e0b59cabbe66906567`
+  (`origin/main` as of 2026-11-27; previous pin `32080ffd98b1`
+  from 2026-09-20), at `~/code/llvm-project-cir`
   (detached HEAD worktree; main checkout undisturbed).
   Build dir `~/code/llvm-project-cir/build`, same CMake flags as above.
   At this SHA: full CIR (`clang/test/CIR/CodeGen` with function bodies,
   `clang/tools/cir-opt`, `cir-translate`, `cir-lsp-server`).
+  Rebuild notes (2026-11-27): the new tree requires CMake ≥ 3.31
+  (system cmake 3.22.1 is too old — used a `/tmp` Kitware 3.31.6
+  binary for the reconfigure; `ninja clang cir-opt` green).
+  CIRGen drift at this SHA (all 122 corpus files regenerated via
+  `tools/emit-cir.sh`): the return-slot alloca is now first and
+  unnamed (`cir.alloca "" ... return_slot`, renumbering all SSA);
+  trivially-destructible `destroy` helpers are no longer emitted;
+  dead disabled-assert skeletons fold to empty `do`-`while(#false)`
+  (dropping the `size`/`is_engaged` calls); `cir.call @memmove`
+  becomes the `cir.libc.memmove` intrinsic; module attrs gain
+  `cir.frame_pointer`/`cir.lowering_options`/target attrs, funcs
+  gain `requires_call_conv_lowering`/`mustprogress`/`optnone`/
+  `uwtable`, and loops carry `loop_id distinct[N]<>` hints
+  (bare-substring `"[N]"` pins now go through `ssaIndexCount`).
 - System clang: `clang version 19.0.0git (a2af375556486d8027d229f3fae956af8371aa86)`,
   installed at `/usr/local/bin/clang`.
   **Status: CIR NOT enabled** (`CIR support not built into clang`,

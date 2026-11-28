@@ -3,16 +3,17 @@
 --
 -- Run from the repo root: `lake env lean --run tests/lean/GoldenVecGrow.lean`
 -- 1. Corpus pipeline: `tests/cir/vec_push_sum.cir` (real CIRGen
---    output: 53 defined defs) validates under per-def `.noalias`
---    oracle facts via `validateModule`: the 21 b1 leaf
---    representatives emit byte-identical text to
+--    output: 51 defined defs — upstream no longer emits the two
+--    `destroy` helpers for trivially-destructible `int`) validates
+--    under per-def `.noalias` oracle facts via `validateModule`:
+--    the 20 b1 leaf representatives emit byte-identical text to
 --    `tests/golden/VecGrow*.lean`, the admitted `_M_realloc_insert`,
 --    `emplace_back`, `push_back`, and entry composers emit
 --    byte-identical text to `tests/golden/VecGrowComposerRealloc*.lean`,
 --    `tests/golden/VecGrowComposerEmplace*.lean`,
 --    `tests/golden/VecGrowComposerPushBack*.lean`, and
 --    `tests/golden/VecGrowComposerEntry*.lean`, and every other def
---    validates (53 ok, 53 total — the admitted frontier).
+--    validates (51 ok, 51 total — the admitted frontier).
 -- 2. Rejection suite: call to an unknown vector callee (generic),
 --    double call into `max_size` (site-count pin), `check_len`
 --    called at the wrong arity (arity pin), bare vector pointer
@@ -24,7 +25,7 @@ import Circe.Validator
 
 namespace GoldenVecGrow
 
-/-- Per-def `.noalias` facts for the 53-def `vec_push_sum` frontier
+/-- Per-def `.noalias` facts for the 51-def `vec_push_sum` frontier
     (the gate probe's fact list; erased `int*`/`s8*`/`void*` params
     need no uniqueness inside pinned b1 shapes). -/
 def vecGrowFacts : List OracleFact :=
@@ -61,7 +62,6 @@ def vecGrowFacts : List OracleFact :=
    ⟨"_ZNSt12_Vector_baseIiSaIiEE11_M_allocateEm", .noalias⟩,
    ⟨"_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEE4baseEv", .noalias⟩,
-   ⟨"_ZNSt16allocator_traitsISaIiEE7destroyIiEEvRS0_PT_", .noalias⟩,
    ⟨"_ZNKSt6vectorIiSaIiEE8max_sizeEv", .noalias⟩,
    ⟨"_ZNKSt6vectorIiSaIiEE4sizeEv", .noalias⟩,
    ⟨"_ZSt3maxImERKT_S2_S2_", .noalias⟩,
@@ -79,11 +79,10 @@ def vecGrowFacts : List OracleFact :=
    ⟨"_ZSt12__relocate_aIPiS0_SaIiEET0_T_S3_S2_RT1_", .noalias⟩,
    ⟨"_ZSt14__relocate_a_1IiiENSt9enable_ifIXsr3std24__is_bitwise_relocatableIT_EE5valueEPS1_E4typeES2_S2_S2_RSaIT0_E", .noalias⟩,
    ⟨"_ZSt12__niter_baseIPiET_S1_", .noalias⟩,
-   ⟨"_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEmiEl", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEdeEv", .noalias⟩]
 
-/-- The 21 b1 leaf representatives: corpus def name × golden stem. -/
+/-- The 20 b1 leaf representatives: corpus def name × golden stem. -/
 def vecGrowLeaves : List (String × String) :=
   [("_ZNSt12_Vector_baseIiSaIiEE11_M_allocateEm", "VecGrowAlloc"),
    ("_ZNSt6vectorIiSaIiEE4backEv", "VecGrowBack"),
@@ -93,7 +92,6 @@ def vecGrowLeaves : List (String × String) :=
    ("_ZNSt16allocator_traitsISaIiEE10deallocateERS0_Pim", "VecGrowDealloc"),
    ("_ZNSt12_Vector_baseIiSaIiEE13_M_deallocateEPim", "VecGrowDeallocGuard"),
    ("_ZSt8_DestroyIPiiEvT_S1_RSaIT0_E", "VecGrowDestroyNoop"),
-   ("_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", "VecGrowDestroyPtr"),
    ("_ZNK9__gnu_cxx13new_allocatorIiE11_M_max_sizeEv", "VecGrowDiffMax"),
    ("_ZNSt6vectorIiSaIiEED2Ev", "VecGrowDtor"),
    ("_ZNSt6vectorIiSaIiEEC2Ev", "VecGrowEmptyCtor"),
@@ -120,7 +118,7 @@ def vecGrowAdmitted : List (String × String) :=
    ("_Z12vec_push_sumv",
     "VecGrowComposerEntry")]
 
-/-- Per-def `.noalias` facts for the 55-def `vec_reserve_sum` frontier
+/-- Per-def `.noalias` facts for the 53-def `vec_reserve_sum` frontier
     (same discipline as `vecGrowFacts`: every defined def carries an
     explicit fact; erased params need no uniqueness inside pinned
     shapes). -/
@@ -174,10 +172,8 @@ def vecReserveFacts : List OracleFact :=
    ⟨"_ZN9__gnu_cxxmiIPiSt6vectorIiSaIiEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKS8_SB_", .noalias⟩,
    ⟨"_ZNSt6vectorIiSaIiEE5beginEv", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEE4baseEv", .noalias⟩,
-   ⟨"_ZNSt16allocator_traitsISaIiEE7destroyIiEEvRS0_PT_", .noalias⟩,
    ⟨"_ZSt3maxImERKT_S2_S2_", .noalias⟩,
    ⟨"_ZN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEC2ERKS1_", .noalias⟩,
-   ⟨"_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEmiEl", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEdeEv", .noalias⟩]
 
@@ -192,8 +188,8 @@ def vecReserveAdmitted : List (String × String) :=
 def checkVecGrowReservePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/vec_reserve_sum.cir"
   let res := validateModule text vecReserveFacts
-  if res.length != 55 then
-    throw (IO.userError s!"vec-reserve frontier drift: {res.length} defs, expected 55")
+  if res.length != 53 then
+    throw (IO.userError s!"vec-reserve frontier drift: {res.length} defs, expected 53")
   let errs := res.filter (fun (_, v) => !v.isOk)
   if errs.length != 0 then
     throw (IO.userError s!"vec-reserve rejects drift: {errs.length} errors, expected 0 (entry admitted)")
@@ -217,7 +213,7 @@ def checkVecGrowReservePipeline : IO Nat := do
   IO.println "PASS pipeline vec_reserve_sum (capacity + reserve + entry byte-identical)"
   pure vecReserveAdmitted.length
 
-/-- Per-def `.noalias` facts for the 73-def `vec_insert_sum` frontier
+/-- Per-def `.noalias` facts for the 71-def `vec_insert_sum` frontier
     (same discipline as `vecReserveFacts`: every defined def carries an
     explicit fact; erased params need no uniqueness inside pinned
     shapes, and the shift chain is covered by `isVecGrowShape`). -/
@@ -274,9 +270,7 @@ def vecInsertFacts : List OracleFact :=
    ⟨"_ZNKSt6vectorIiSaIiEE12_M_check_lenEmPKc", .noalias⟩,
    ⟨"_ZN9__gnu_cxxmiIPiSt6vectorIiSaIiEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKS8_SB_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEE4baseEv", .noalias⟩,
-   ⟨"_ZNSt16allocator_traitsISaIiEE7destroyIiEEvRS0_PT_", .noalias⟩,
    ⟨"_ZSt3maxImERKT_S2_S2_", .noalias⟩,
-   ⟨"_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", .noalias⟩,
    ⟨"_ZN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEC2ERKS1_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEmiEl", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEdeEv", .noalias⟩,
@@ -330,15 +324,15 @@ def vecInsertKinds : List (String × FragKind) :=
    ("_ZNSt6vectorIiSaIiEE6insertEN9__gnu_cxx17__normal_iteratorIPKiS1_EEOi",
     .vecInsert)]
 
-/-- N7c gate: the 73-def `vec_insert_sum` frontier validates with no
+/-- N7c gate: the 71-def `vec_insert_sum` frontier validates with no
     rejects, and every new def maps to its expected fragment kind
     (with `emitFunc` / `emitSpec` succeeding — golden byte-identity
     is pinned in N7c-iii). -/
 def checkVecInsertGate : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/vec_insert_sum.cir"
   let res := validateModule text vecInsertFacts
-  if res.length != 73 then
-    throw (IO.userError s!"vec-insert frontier drift: {res.length} defs, expected 73")
+  if res.length != 71 then
+    throw (IO.userError s!"vec-insert frontier drift: {res.length} defs, expected 71")
   let errs := res.filter (fun (_, v) => !v.isOk)
   for (name, v) in errs do
     match v with
@@ -522,8 +516,8 @@ def checkVecEraseGate : IO Nat := do
 def checkVecGrowPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/vec_push_sum.cir"
   let res := validateModule text vecGrowFacts
-  if res.length != 53 then
-    throw (IO.userError s!"vec-grow frontier drift: {res.length} defs, expected 53")
+  if res.length != 51 then
+    throw (IO.userError s!"vec-grow frontier drift: {res.length} defs, expected 51")
   let errs := res.filter (fun (_, v) => !v.isOk)
   if errs.length != 0 then
     throw (IO.userError s!"vec-grow rejects drift: {errs.length} errors, expected 0 (entry admitted)")
@@ -538,7 +532,7 @@ def checkVecGrowPipeline : IO Nat := do
       let got := emitFileText (emitFunc f)
       if got != want then
         throw (IO.userError s!"golden mismatch for {g} ({name})")
-  IO.println "PASS pipeline vec_push_sum (21 b1 leaves byte-identical)"
+  IO.println "PASS pipeline vec_push_sum (20 b1 leaves byte-identical)"
   for (name, g) in vecGrowAdmitted do
     match res.find? (fun (m, _) => m == name) with
     | none =>

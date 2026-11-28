@@ -51,7 +51,7 @@ def vecSizeEv : String :=
 def vecIndexEv : String :=
   "_ZNSt6vectorIiSaIiEEixEm"
 
-/-- Per-def `.noalias` facts for the 46-def `dfs_grow` frontier
+/-- Per-def `.noalias` facts for the 41-def `dfs_grow` frontier
     (the `vecGrowFacts` discipline: every defined def carries an
     explicit fact; erased params need no uniqueness inside pinned
     shapes). -/
@@ -76,8 +76,6 @@ def vecDfsGrowFacts : List OracleFact :=
    ⟨"_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEE4baseEv", .noalias⟩,
    ⟨"_ZNSt12_Vector_baseIiSaIiEE19_M_get_Tp_allocatorEv", .noalias⟩,
-   ⟨"_ZNSt16allocator_traitsISaIiEE7destroyIiEEvRS0_PT_", .noalias⟩,
-   ⟨"_ZSt8_DestroyIPiiEvT_S1_RSaIT0_E", .noalias⟩,
    ⟨"_ZNSt12_Vector_baseIiSaIiEE13_M_deallocateEPim", .noalias⟩,
    ⟨"_ZNKSt6vectorIiSaIiEE8max_sizeEv", .noalias⟩,
    ⟨"_ZSt3maxImERKT_S2_S2_", .noalias⟩,
@@ -94,9 +92,6 @@ def vecDfsGrowFacts : List OracleFact :=
    ⟨"_ZSt12__relocate_aIPiS0_SaIiEET0_T_S3_S2_RT1_", .noalias⟩,
    ⟨"_ZSt14__relocate_a_1IiiENSt9enable_ifIXsr3std24__is_bitwise_relocatableIT_EE5valueEPS1_E4typeES2_S2_S2_RSaIT0_E", .noalias⟩,
    ⟨"_ZSt12__niter_baseIPiET_S1_", .noalias⟩,
-   ⟨"_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", .noalias⟩,
-   ⟨"_ZSt8_DestroyIPiEvT_S1_", .noalias⟩,
-   ⟨"_ZNSt12_Destroy_auxILb1EE9__destroyIPiEEvT_S3_", .noalias⟩,
    ⟨"_ZNSt16allocator_traitsISaIiEE10deallocateERS0_Pim", .noalias⟩,
    ⟨"_ZN9__gnu_cxx13new_allocatorIiE10deallocateEPim", .noalias⟩,
    ⟨"_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEmiEl", .noalias⟩,
@@ -124,13 +119,11 @@ def vecDfsGrowLeaves : List (String × String) :=
    ("_ZNSt12_Vector_baseIiSaIiEE11_M_allocateEm", "VecGrowAlloc"),
    ("_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_", "VecGrowReloc"),
    ("_ZNSt12_Vector_baseIiSaIiEE19_M_get_Tp_allocatorEv", "VecGrowGetTp"),
-   ("_ZSt8_DestroyIPiiEvT_S1_RSaIT0_E", "VecGrowDestroyNoop"),
    ("_ZNSt12_Vector_baseIiSaIiEE13_M_deallocateEPim", "VecGrowDeallocGuard"),
    ("_ZSt3maxImERKT_S2_S2_", "VecGrowMax"),
    ("_ZSt3minImERKT_S2_S2_", "VecGrowMin"),
    ("_ZNK9__gnu_cxx13new_allocatorIiE11_M_max_sizeEv", "VecGrowDiffMax"),
-   ("_ZN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEC2ERKS1_", "VecGrowIterId"),
-   ("_ZN9__gnu_cxx13new_allocatorIiE7destroyIiEEvPT_", "VecGrowDestroyPtr")]
+   ("_ZN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEC2ERKS1_", "VecGrowIterId")]
 
 /-- The admitted `dfs_grow` entry: corpus def name × golden stem
     (validates to `dfsGrowFunc` and emits byte-identical text, entry
@@ -141,8 +134,8 @@ def vecDfsGrowAdmitted : List (String × String) :=
 def checkVecDfsGrowPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/dfs_grow.cir"
   let res := validateModule text vecDfsGrowFacts
-  if res.length != 46 then
-    throw (IO.userError s!"dfs-grow frontier drift: {res.length} defs, expected 46")
+  if res.length != 41 then
+    throw (IO.userError s!"dfs-grow frontier drift: {res.length} defs, expected 41")
   let errs := res.filter (fun (_, v) => !v.isOk)
   if errs.length != 0 then
     throw (IO.userError s!"dfs-grow rejects drift: {errs.length} errors, expected 0 (entry admitted)")
@@ -157,7 +150,7 @@ def checkVecDfsGrowPipeline : IO Nat := do
       let got := emitFileText (emitFunc f)
       if got != want then
         throw (IO.userError s!"golden mismatch for {g} ({name})")
-  IO.println "PASS pipeline dfs_grow (24 pinned leaves byte-identical)"
+  IO.println "PASS pipeline dfs_grow (22 pinned leaves byte-identical)"
   for (name, g) in vecDfsGrowAdmitted do
     match res.find? (fun (m, _) => m == name) with
     | none =>

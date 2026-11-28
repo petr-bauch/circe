@@ -376,13 +376,14 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     read),
     `_ZNKSt19_Optional_base_implIiSt14_Optional_baseIiLb1ELb1EEE6_M_getEv`
     entry (single `const&` to the base-impl object with the
-    single-reference triple, pointer-to-`i32` return, exactly two
-    call sites — the live payload-`_M_get` call plus the
-    `_M_is_engaged` call in the dead assert arm; the dead
-    disabled-`__glibcxx_assert` skeleton — single `cir.ternary`
-    over a `false` const, one-sided `cir.if`, `cir.unreachable` in
-    a do-while-false scope — is dropped downstream and pinned by
-    the gate, so a live-assert variant rejects loudly),
+    single-reference triple, pointer-to-`i32` return, exactly one
+    call site — the live payload-`_M_get` call; upstream folds the
+    disabled-`__glibcxx_assert` to an empty `do`-`while(#false)`
+    skeleton and drops the `_M_is_engaged` call — no `cir.ternary`,
+    no `cir.if`, no `cir.unreachable`, the `cir.do`/`cir.condition`
+    shell and single `#false` const remain — dropped downstream
+    and pinned by the gate, so a live-assert variant rejects
+    loudly),
     `_ZNKRSt8optionalIiEdeEv` leaf (single `const&` to the optional
     object with the single-reference triple, pointer-to-`i32`
     return, exactly one call site to impl `_M_get`; two call edges
@@ -436,14 +437,15 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     the `spanLen` read),
     `_ZNKSt4spanIKiLm18446744073709551615EEixEm` leaf (the span
     `const&` with the single-reference triple plus the `u64` index,
-    pointer-to-`i32` return, exactly one call site — the live
-    `size()` call in the dead assert arm — with the dead
-    disabled-assert skeleton pinned exactly: single `cir.ternary`
-    over three `#false` consts, one `cir.cmp lt`, one `cir.not`,
-    one-sided `cir.if`, `cir.unreachable`, `cir.do`/`cir.condition`;
-    a variant with the assert enabled, or without it, rejects
-    loudly; the live tail — `get_member [0]` (`_M_ptr`) +
-    `ptr_stride` + both loads — fuses into the `spanAt` read),
+    pointer-to-`i32` return, no call sites — upstream folds the
+    disabled assert to an empty `do`-`while(#false)` skeleton and
+    drops the `size()` call — with that skeleton pinned exactly:
+    no `cir.ternary`, no `cir.cmp`, no `cir.not`, no `cir.if`, no
+    `cir.unreachable`; the `cir.do`/`cir.condition` shell and the
+    single `#false` const remain; a variant with the assert
+    enabled, or without the shell, rejects loudly; the live tail —
+    `get_member [0]` (`_M_ptr`) + `ptr_stride` + both loads —
+    fuses into the `spanAt` read),
     `_Z8span_sumSt4spanIKiLm18446744073709551615EE` entry (the span
     **by value** — no pointer, no aliasing question on the object
     itself — `i32` return, exactly two call sites: `size` in `cond`,
@@ -1321,8 +1323,8 @@ shape only (1 site);
 `@_ZNKSt5arrayIiLm4EEixEm` in the exact N4d-i `array_sum` entry shape
 only (4 sites);
 `@_ZNKSt19_Optional_base_implIiSt14_Optional_baseIiLb1ELb1EEE13_M_is_engagedEv`
-in the exact N4d-ii `opt_has_value` entry shape only (1 site) and in
-the dead assert arm of the exact N4d-ii `opt_impl_get` shape;
+in the exact N4d-ii `opt_has_value` entry shape only (1 site) —
+no longer in `opt_impl_get` (upstream dropped the assert call);
 `@_ZNKSt22_Optional_payload_baseIiE6_M_getEv` in the exact N4d-ii
 `opt_impl_get` entry shape only (1 site);
 `@_ZNKSt19_Optional_base_implIiSt14_Optional_baseIiLb1ELb1EEE6_M_getEv`

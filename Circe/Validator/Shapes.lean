@@ -666,12 +666,14 @@ def isOptHasValueShape (raw : RawFunc) : Bool :=
 
 /-- The impl `_M_get` delegation entry: single `const&` to the
     base-impl object with the single-reference triple,
-    pointer-to-`i32` return, exactly two call sites — the live
-    payload-`_M_get` call plus the `_M_is_engaged` call in the dead
-    assert arm — with the dead disabled-`__glibcxx_assert` skeleton
-    pinned exactly (single `cir.ternary` over three `#false` consts,
-    one-sided `cir.if`, `cir.unreachable`, `cir.do`/`cir.condition`;
-    a live-assert variant rejects loudly). The dead scope is dropped
+    pointer-to-`i32` return, exactly one call site (the live
+    payload-`_M_get` call — upstream folds the disabled
+    `__glibcxx_assert` to an empty `do`-`while(#false)` skeleton and
+    drops the `_M_is_engaged` call entirely), with that skeleton
+    pinned exactly (no `cir.ternary`, no `cir.if`, no
+    `cir.unreachable`; the `cir.do`/`cir.condition` shell and the
+    single `#false` const remain; a live-assert variant rejects
+    loudly). The dead scope is dropped
     downstream (cf. `optImplGetFunc`). -/
 def isOptImplGetShape (raw : RawFunc) : Bool :=
   match raw.params with
@@ -683,15 +685,15 @@ def isOptImplGetShape (raw : RawFunc) : Bool :=
      | none => false) &&
     (match ptrInner raw.ret with | some inner => isI32 inner | none => false) &&
     callsFunc raw.text optGetName &&
-    callsFunc raw.text optHasName &&
-    opCount raw.text "cir.call @" == 2 &&
+    !callsFunc raw.text optHasName &&
+    opCount raw.text "cir.call @" == 1 &&
     !callsFunc raw.text raw.name &&
-    opCount raw.text "cir.ternary" == 1 &&
-    opCount raw.text "cir.if" == 1 &&
-    containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.ternary" &&
+    !containsSubstr raw.text "cir.if" &&
+    !containsSubstr raw.text "cir.unreachable" &&
     containsSubstr raw.text "cir.do" &&
     containsSubstr raw.text "cir.condition" &&
-    opCount raw.text "cir.const" == 3 &&
+    opCount raw.text "cir.const" == 1 &&
     containsSubstr raw.text "cir.const #false" &&
     !containsSubstr raw.text "cir.const #cir.int" &&
     opCount raw.text "cir.get_member" == 1 &&
@@ -1004,12 +1006,13 @@ def isSpanSizeShape (raw : RawFunc) : Bool :=
 
 /-- The `operator[]` fused leaf: the span `const&` (with the
     single-reference triple) plus the `u64` index, pointer-to-`i32`
-    return, exactly one call site — the live `size()` call in the
-    dead assert arm — with the dead disabled-assert skeleton pinned
-    exactly (single `cir.ternary` over three `#false` consts, one
-    `cir.cmp lt`, one `cir.not`, one-sided `cir.if`,
-    `cir.unreachable`, `cir.do`/`cir.condition`; a variant with the
-    assert enabled, or without it, rejects loudly). The live tail
+    return, no call sites — upstream folds the disabled assert to
+    an empty `do`-`while(#false)` skeleton and drops the `size()`
+    call entirely — with that skeleton pinned exactly (no
+    `cir.ternary`, no `cir.cmp`, no `cir.not`, no `cir.if`, no
+    `cir.unreachable`; the `cir.do`/`cir.condition` shell and the
+    single `#false` const remain; a variant with the assert
+    enabled, or without the shell, rejects loudly). The live tail
     (`get_member [0]` (`_M_ptr`) + `ptr_stride` + both loads) is
     fused into the `spanAt` read downstream
     (cf. `spanIndexFunc`). -/
@@ -1020,18 +1023,17 @@ def isSpanIndexShape (raw : RawFunc) : Bool :=
     isPtrType this.ctype && this.singleRef && isStdSpanType this.ctype &&
     isU64 idx.ctype &&
     (match ptrInner raw.ret with | some inner => isI32 inner | none => false) &&
-    callsFunc raw.text spanSizeName &&
-    opCount raw.text "cir.call @" == 1 &&
+    !callsFunc raw.text spanSizeName &&
+    opCount raw.text "cir.call @" == 0 &&
     !callsFunc raw.text raw.name &&
-    opCount raw.text "cir.ternary" == 1 &&
-    opCount raw.text "cir.cmp" == 1 &&
-    containsSubstr raw.text "cir.cmp lt" &&
-    opCount raw.text "cir.not" == 1 &&
-    opCount raw.text "cir.if" == 1 &&
-    containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.ternary" &&
+    !containsSubstr raw.text "cir.cmp" &&
+    !containsSubstr raw.text "cir.not" &&
+    !containsSubstr raw.text "cir.if" &&
+    !containsSubstr raw.text "cir.unreachable" &&
     containsSubstr raw.text "cir.do" &&
     containsSubstr raw.text "cir.condition" &&
-    opCount raw.text "cir.const" == 3 &&
+    opCount raw.text "cir.const" == 1 &&
     containsSubstr raw.text "cir.const #false" &&
     !containsSubstr raw.text "cir.const #cir.int" &&
     opCount raw.text "cir.get_member" == 1 &&
@@ -2247,7 +2249,7 @@ def isListAppendShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.add" == 0 &&
     opCount raw.text "cir.sub" == 0 &&
     !containsSubstr raw.text "nsw" &&
-    !containsSubstr raw.text "[0]" &&
+    ssaIndexCount raw.text '0' == 0 &&
     opCount raw.text "cir.alloca" == 4 &&
     opCount raw.text "cir.load" == 13 &&
     opCount raw.text "cir.store" == 8 &&
@@ -2293,8 +2295,8 @@ def isPushFrontShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.ternary" == 0 &&
     opCount raw.text "cir.cmp" == 0 &&
     opCount raw.text "cir.get_member" == 2 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 1 &&
     opCount raw.text "cir.cast" == 1 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2349,8 +2351,8 @@ def isListEraseShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.if" == 2 &&
     opCount raw.text "cir.cmp" == 3 &&
     opCount raw.text "cir.get_member" == 5 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 3 &&
     opCount raw.text "cir.cast" == 1 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2409,8 +2411,8 @@ def isListFindShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp ne" == 1 &&
     containsSubstr raw.text "cir.cmp eq" &&
     opCount raw.text "cir.get_member" == 2 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 2 &&
     opCount raw.text "cir.cast" == 0 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2473,9 +2475,9 @@ def isBstSearchShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp eq" == 1 &&
     opCount raw.text "cir.cmp lt" == 1 &&
     opCount raw.text "cir.get_member" == 4 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
-    containsSubstr raw.text "[2]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
+    0 < ssaIndexCount raw.text '2' &&
     opCount raw.text "cir.const" == 3 &&
     opCount raw.text "cir.cast" == 7 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2544,9 +2546,9 @@ def isBstInsertShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp eq" == 2 &&
     opCount raw.text "cir.cmp lt" == 1 &&
     opCount raw.text "cir.get_member" == 9 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
-    containsSubstr raw.text "[2]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
+    0 < ssaIndexCount raw.text '2' &&
     opCount raw.text "cir.const" == 9 &&
     opCount raw.text "cir.cast" == 12 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2608,9 +2610,9 @@ def isBstInorderShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp ge" == 2 &&
     opCount raw.text "cir.cmp lt" == 0 &&
     opCount raw.text "cir.get_member" == 3 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
-    containsSubstr raw.text "[2]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
+    0 < ssaIndexCount raw.text '2' &&
     opCount raw.text "cir.const" == 14 &&
     opCount raw.text "cir.cast" == 17 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2675,8 +2677,8 @@ def isListSortedInsertShape (raw : RawFunc) : Bool :=
     containsSubstr raw.text "cir.cmp eq" &&
     opCount raw.text "cir.ternary" == 1 &&
     opCount raw.text "cir.get_member" == 5 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 5 &&
     opCount raw.text "cir.cast" == 1 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2734,8 +2736,8 @@ def isListCopyShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp ne" == 1 &&
     containsSubstr raw.text "cir.cmp eq" &&
     opCount raw.text "cir.get_member" == 5 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 6 &&
     opCount raw.text "cir.cast" == 1 &&
     containsSubstr raw.text "bitcast" &&
@@ -2781,8 +2783,8 @@ def isListClearShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp" == 1 &&
     opCount raw.text "cir.cmp ne" == 1 &&
     opCount raw.text "cir.get_member" == 1 &&
-    containsSubstr raw.text "[1]" &&
-    !containsSubstr raw.text "[0]" &&
+    0 < ssaIndexCount raw.text '1' &&
+    ssaIndexCount raw.text '0' == 0 &&
     opCount raw.text "cir.const" == 2 &&
     opCount raw.text "cir.cast" == 1 &&
     containsSubstr raw.text "bitcast" &&
@@ -2838,8 +2840,8 @@ def isListUniqueShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.ternary" == 1 &&
     opCount raw.text "cir.cmp" == 3 &&
     opCount raw.text "cir.get_member" == 5 &&
-    opCount raw.text "[0]" == 2 &&
-    opCount raw.text "[1]" == 3 &&
+    ssaIndexCount raw.text '0' == 2 &&
+    ssaIndexCount raw.text '1' == 3 &&
     opCount raw.text "cir.const" == 4 &&
     opCount raw.text "cir.cast" == 1 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2895,8 +2897,8 @@ def isListRotateLeftShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.cmp lt" == 1 &&
     opCount raw.text "cir.cmp ne" == 3 &&
     opCount raw.text "cir.get_member" == 9 &&
-    opCount raw.text "[1]" == 9 &&
-    opCount raw.text "[0]" == 0 &&
+    ssaIndexCount raw.text '1' == 9 &&
+    ssaIndexCount raw.text '0' == 0 &&
     opCount raw.text "cir.const" == 16 &&
     opCount raw.text "cir.cast" == 0 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -2946,8 +2948,8 @@ def isListFilterShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.if" == 2 &&
     opCount raw.text "cir.cmp" == 3 &&
     opCount raw.text "cir.get_member" == 4 &&
-    opCount raw.text "[0]" == 1 &&
-    opCount raw.text "[1]" == 3 &&
+    ssaIndexCount raw.text '0' == 1 &&
+    ssaIndexCount raw.text '1' == 3 &&
     opCount raw.text "cir.const" == 3 &&
     opCount raw.text "cir.cast" == 1 &&
     opCount raw.text "cir.mul" == 0 &&
@@ -3009,8 +3011,8 @@ def isListMergeShape (raw : RawFunc) : Bool :=
     containsSubstr raw.text "cir.cmp eq" &&
     opCount raw.text "cir.ternary" == 1 &&
     opCount raw.text "cir.get_member" == 13 &&
-    containsSubstr raw.text "[0]" &&
-    containsSubstr raw.text "[1]" &&
+    0 < ssaIndexCount raw.text '0' &&
+    0 < ssaIndexCount raw.text '1' &&
     opCount raw.text "cir.const" == 6 &&
     opCount raw.text "cir.cast" == 0 &&
     opCount raw.text "cir.mul" == 0 &&

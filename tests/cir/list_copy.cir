@@ -5,19 +5,19 @@
 #loc4 = loc("tests/cpp/list_copy.cpp":28:23)
 !rec_Node = !cir.struct<"Node" {data !s32i, data !cir.ptr<!cir.struct<"Node">>}>
 #loc53 = loc(fused[#loc3, #loc4])
-module @"/home/hydergine/code/circe/tests/cpp/list_copy.cpp" attributes {cir.default_tls_model = #cir.tls_model<tls_dyn>, cir.int_type_width = 32 : i32, cir.lang = #cir.lang<cxx>, cir.module_asm = [], cir.record_layouts = {Node = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}, cir.size_type_width = 64 : i32, cir.triple = "x86_64-unknown-linux-gnu", dlti.dl_spec = #dlti.dl_spec<!llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !cir.ptr<!cir.void> = #cir.ptr_spec<size = 64, abi = 64, preferred = 64, index = 64>>} {
-  cir.func no_inline dso_local @_Z9list_copyP4Node(%arg0: !cir.ptr<!rec_Node> {llvm.noundef} loc(fused[#loc3, #loc4])) -> (!cir.ptr<!rec_Node> {llvm.noundef}) attributes {"cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow} {
-    %0 = cir.alloca "head" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc53)
-    %1 = cir.alloca "__retval" align(8) : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc2)
+module @"/home/hydergine/code/circe/tests/cpp/list_copy.cpp" attributes {cir.default_tls_model = #cir.tls_model<tls_dyn>, cir.frame_pointer = #cir.frame_pointer<all>, cir.int_type_width = 32 : i32, cir.lang = #cir.lang<cxx>, cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = false, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.module_asm = [], cir.record_layouts = {Node = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}, cir.size_type_width = 64 : i32, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", cir.target_abi = "", cir.triple = "x86_64-unknown-linux-gnu", "cir.tune-cpu" = "generic", dlti.dl_spec = #dlti.dl_spec<!llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !cir.ptr<!cir.void> = #cir.ptr_spec<size = 64, abi = 64, preferred = 64, index = 64>, !cir.int<u, 1, bitint> = #cir.bitint_spec<max_align = 64>>} {
+  cir.func no_inline dso_local @_Z9list_copyP4Node(%arg0: !cir.ptr<!rec_Node> {llvm.noundef} loc(fused[#loc3, #loc4])) -> (!cir.ptr<!rec_Node> {llvm.noundef}) requires_call_conv_lowering attributes {"cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", mustprogress, nothrow, optnone, frame_pointer = #cir.frame_pointer<all>, uwtable = #cir.uwtable<async>} {
+    %0 = cir.alloca "" align(8) return_slot : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc2)
+    %1 = cir.alloca "head" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc53)
     %2 = cir.alloca "new_head" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc54)
     %3 = cir.alloca "tail" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc55)
     %4 = cir.alloca "cur" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc56)
-    cir.store %arg0, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc11)
+    cir.store %arg0, %1 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc11)
     %5 = cir.const #cir.ptr<null> : !cir.ptr<!rec_Node> loc(#loc6)
     cir.store align(8) %5, %2 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc6)
     %6 = cir.const #cir.ptr<null> : !cir.ptr<!rec_Node> loc(#loc8)
     cir.store align(8) %6, %3 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc8)
-    %7 = cir.load align(8) %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc10)
+    %7 = cir.load align(8) %1 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc10)
     cir.store align(8) %7, %4 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc10)
     cir.scope {
       cir.while {
@@ -30,7 +30,7 @@ module @"/home/hydergine/code/circe/tests/cpp/list_copy.cpp" attributes {cir.def
           %10 = cir.alloca "nd" align(8) init : !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc59)
           %11 = cir.get_global @malloc : !cir.ptr<!cir.func<(!u64i) -> !cir.ptr<!void>>> loc(#loc20)
           %12 = cir.const #cir.int<16> : !u64i loc(#loc60)
-          %13 = cir.call @malloc(%12) nothrow {allocsize = array<i32: 0>} : (!u64i {llvm.noundef}) -> !cir.ptr<!void> loc(#loc61)
+          %13 = cir.call @malloc(%12) nothrow {allocsize = array<i32: 0>} : (!u64i {llvm.noundef}) -> (!cir.ptr<!void> {llvm.noalias}) loc(#loc61)
           %14 = cir.cast bitcast %13 : !cir.ptr<!void> -> !cir.ptr<!rec_Node> loc(#loc61)
           cir.store align(8) %14, %10 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc62)
           %15 = cir.load align(8) %4 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc24)
@@ -65,14 +65,14 @@ module @"/home/hydergine/code/circe/tests/cpp/list_copy.cpp" attributes {cir.def
           cir.store align(8) %26, %4 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc70)
         } loc(#loc58)
         cir.yield loc(#loc13)
-      } loc(#loc57)
+      } loop_id distinct[0]<> loop_hints < must_progress> loc(#loc57)
     } loc(#loc57)
     %8 = cir.load align(8) %2 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc48)
-    cir.store %8, %1 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc71)
-    %9 = cir.load %1 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc71)
+    cir.store %8, %0 : !cir.ptr<!rec_Node>, !cir.ptr<!cir.ptr<!rec_Node>> loc(#loc71)
+    %9 = cir.load %0 : !cir.ptr<!cir.ptr<!rec_Node>>, !cir.ptr<!rec_Node> loc(#loc71)
     cir.return %9 : !cir.ptr<!rec_Node> loc(#loc71)
   } loc(#loc52)
-  cir.func private @malloc(!u64i {llvm.noundef}) -> !cir.ptr<!void> attributes {allocsize = array<i32: 0>, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow} loc(#loc72)
+  cir.func private @malloc(!u64i {llvm.noundef}) -> (!cir.ptr<!void> {llvm.noalias}) requires_call_conv_lowering attributes {allocsize = array<i32: 0>, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", nothrow, frame_pointer = #cir.frame_pointer<all>} loc(#loc72)
 } loc(#loc)
 #loc = loc("/home/hydergine/code/circe/tests/cpp/list_copy.cpp":0:0)
 #loc1 = loc("tests/cpp/list_copy.cpp":28:1)

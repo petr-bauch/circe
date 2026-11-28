@@ -73,11 +73,15 @@ where
   | _ :: cs, true, acc => go cs true acc
   | c :: cs, false, acc => go cs false (c :: acc)
 
-/-- Name declared by a `cir.alloca "NAME" ...` line, if well-formed. -/
+/-- Name declared by a `cir.alloca "NAME" ...` line, if well-formed.
+    Upstream CIRGen now emits the return slot first with an empty
+    name (`cir.alloca "" ... return_slot`); the empty name is a
+    real local and extracts as `""` (never skip: position matters
+    for source-order pins). -/
 def allocaOn (line : String) : Option String := do
   let k ← findSubstr? line "cir.alloca \"" 0
   let rest := (line.toList.drop (k + 12)).takeWhile (fun c => c != '"')
-  if rest.isEmpty then none else some (String.ofList rest)
+  some (String.ofList rest)
 
 /-- One scan step: record an alloca at the current depth (normalized),
     then apply the line's brace delta. A `cir.alloca` line the

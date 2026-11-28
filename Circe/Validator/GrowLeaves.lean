@@ -460,7 +460,7 @@ def isStdVecMaxShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.if" == 1 &&
     opCount raw.text "cir.cmp" == 1 &&
     containsSubstr raw.text "cir.cmp lt" &&
-    containsSubstr raw.text "%5 = cir.load %0" &&
+    containsSubstr raw.text "%5 = cir.load %1" &&
     opCount raw.text "cir.load" == 8 &&
     opCount raw.text "cir.store" == 4 &&
     opCount raw.text "cir.return" == 2 &&
@@ -487,8 +487,8 @@ def isStdVecMinShape (raw : RawFunc) : Bool :=
     opCount raw.text "cir.if" == 1 &&
     opCount raw.text "cir.cmp" == 1 &&
     containsSubstr raw.text "cir.cmp lt" &&
-    containsSubstr raw.text "%5 = cir.load %1" &&
-    !containsSubstr raw.text "%5 = cir.load %0" &&
+    containsSubstr raw.text "%5 = cir.load %2" &&
+    !containsSubstr raw.text "%5 = cir.load %1" &&
     opCount raw.text "cir.load" == 8 &&
     opCount raw.text "cir.store" == 4 &&
     opCount raw.text "cir.return" == 2 &&
@@ -902,10 +902,10 @@ def isStdVecIterNeShape (raw : RawFunc) : Bool :=
 
 /-- The allocate chain: `_M_allocate` (the `n != 0` ternary kept),
     `traits::allocate` (single delegation), and
-    `new_allocator::allocate` (the `n > maxDiff` throw pair, the dead
-    aligned-new skeleton, operator `new` as fresh storage). The
-    `this` / allocator-ref / hint params drop; `n` stays
-    (`stdVecAllocFunc`). -/
+    `new_allocator::allocate` (the `n > maxDiff` throw pair, plain
+    operator `new` as fresh storage — upstream dropped the
+    aligned-new skeleton). The `this` / allocator-ref / hint
+    params drop; `n` stays (`stdVecAllocFunc`). -/
 def isStdVecAllocShape (raw : RawFunc) : Bool :=
   noBreakContinueSwitch raw.text &&
   !containsSubstr raw.text "realloc" &&
@@ -946,23 +946,23 @@ def isStdVecAllocShape (raw : RawFunc) : Bool :=
     callsFunc raw.text "_ZSt28__throw_bad_array_new_lengthv" &&
     callsFunc raw.text "_ZSt17__throw_bad_allocv" &&
     callsFunc raw.text "_Znwm" &&
-    containsSubstr raw.text "_ZnwmSt11align_val_t" &&
-    opCount raw.text "cir.call @" == 5 &&
+    !containsSubstr raw.text "_ZnwmSt11align_val_t" &&
+    opCount raw.text "cir.call @" == 4 &&
     !callsFunc raw.text raw.name &&
-    opCount raw.text "cir.if" == 3 &&
-    opCount raw.text "cir.cmp" == 3 &&
-    opCount raw.text "cir.const" == 9 &&
-    opCount raw.text "cir.mul" == 2 &&
+    opCount raw.text "cir.if" == 2 &&
+    opCount raw.text "cir.cmp" == 2 &&
+    opCount raw.text "cir.const" == 5 &&
+    opCount raw.text "cir.mul" == 1 &&
     opCount raw.text "cir.div" == 1 &&
     !containsSubstr raw.text "cir.ternary" &&
     !containsSubstr raw.text "cir.for"
   | _ => false
 
 /-- The unconditional consume: `traits::deallocate` (single
-    delegation) and `new_allocator::deallocate` (the dead `4 > 16`
-    aligned-delete skeleton drops, both deletes consume). The
-    allocator ref and freed pointer drop (null-iff-`cap == 0`)
-    (`stdVecDeallocFunc`). -/
+    delegation) and `new_allocator::deallocate` (single sized
+    `operator delete`, no branch — upstream dropped the dead
+    aligned-delete skeleton). The allocator ref and freed
+    pointer drop (null-iff-`cap == 0`) (`stdVecDeallocFunc`). -/
 def isStdVecDeallocShape (raw : RawFunc) : Bool :=
   noBreakContinueSwitch raw.text &&
   !containsSubstr raw.text "realloc" &&
@@ -980,16 +980,15 @@ def isStdVecDeallocShape (raw : RawFunc) : Bool :=
       !containsSubstr raw.text "cir.if" ||
     isVecGrowRef "!cir.ptr<!rec___gnu_cxx3A3Anew_allocator3Cint3E>" al &&
       callsFunc raw.text "_ZdlPvm" &&
-      containsSubstr raw.text "_ZdlPvmSt11align_val_t" &&
-      opCount raw.text "cir.call @" == 2 &&
-      opCount raw.text "cir.if" == 1 &&
-      opCount raw.text "cir.cmp" == 1 &&
-      containsSubstr raw.text "cir.cmp gt" &&
-      opCount raw.text "cir.const" == 5 &&
-      containsSubstr raw.text "#cir.int<16>" &&
-      opCount raw.text "cir.cast" == 2 &&
-      opCount raw.text "cir.mul" == 2 &&
-      opCount raw.text "cir.return" == 2) &&
+      !containsSubstr raw.text "_ZdlPvmSt11align_val_t" &&
+      opCount raw.text "cir.call @" == 1 &&
+      !containsSubstr raw.text "cir.if" &&
+      !containsSubstr raw.text "cir.cmp" &&
+      opCount raw.text "cir.const" == 1 &&
+      containsSubstr raw.text "#cir.int<4>" &&
+      opCount raw.text "cir.cast" == 1 &&
+      opCount raw.text "cir.mul" == 1 &&
+      opCount raw.text "cir.return" == 1) &&
     !containsSubstr raw.text "cir.call @malloc" &&
     !containsSubstr raw.text "cir.call @free(" &&
     !containsSubstr raw.text "cir.ternary" &&
@@ -1067,7 +1066,8 @@ def isStdVecConstructShape (raw : RawFunc) : Bool :=
     `_S_do_relocate` (into `__relocate_a`, dropping the
     `integral_constant` tag), `__relocate_a` (three `__niter_base`
     projections into `__relocate_a_1`), and `__relocate_a_1` (the
-    `count > 0`-guarded `memmove`, unrolled to the copy loop). All
+    `count > 0`-guarded `cir.libc.memmove` intrinsic, unrolled to
+    the copy loop). All
     take erased offsets and fuse to the copy loop
     (`stdVecRelocFunc`; the `result + count` return drops — b2
     recomputes the offset). -/
@@ -1102,8 +1102,8 @@ def isStdVecRelocShape (raw : RawFunc) : Bool :=
       !containsSubstr raw.text "cir.if" &&
       !containsSubstr raw.text "cir.ptr_stride" &&
       !containsSubstr raw.text "cir.ptr_diff" ||
-    callsFunc raw.text "memmove" &&
-      opCount raw.text "cir.call @" == 1 &&
+    containsSubstr raw.text "cir.libc.memmove" &&
+      opCount raw.text "cir.call @" == 0 &&
       opCount raw.text "cir.cmp" == 1 &&
       opCount raw.text "cir.if" == 1 &&
       opCount raw.text "cir.const" == 3 &&
@@ -1125,27 +1125,25 @@ def isStdVecRelocShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.ptr_diff"
   | _ => false
 
-/-- `_M_realloc_insert` (N4d-iv-b2): the 16-site growth composition
+/-- `_M_realloc_insert` (N4d-iv-b2): the 12-site growth composition
     (`check_len` + `begin` + `mi` + `allocate` + `construct`-at-`k` +
-    two `_S_relocate`s + the cap-counted `deallocate`, with the
-    const-folded live `cir.if #true` arm and the const-folded dead
-    destroy/deallocate `cir.if #false` arm). The fused `Func`
-    (`stdVecGrowReallocFunc`) keeps all eight leaf calls
-    (`begin`/`mi` included — the position stays absolute until the
-    `mi` call) and drops only provably-dead code: the `getTp`
-    allocator tokens (no b1 callee takes one), the `base` pointer
-    projections (the erased `u64` iterator param carries the offset),
-    the `.str` message and `s8` hint (unused), the `array_to_ptrdecay`
-    cast, the dead `cir.if #false` arm (pinned here, never executed),
-    and the header pointer stores (the fresh triple already carries
-    the buffer and capacity — see `vgrowSetLen`). The dead-arm
-    destroy/`Destroy`/deallocate calls are pinned by exact site
-    counts below (1 each), so a live destroy would fail loudly. -/
+    two `_S_relocate`s + the cap-counted `deallocate`), straight-line
+    — upstream folds the old const-folded `cir.if #true` live arm
+    away and drops the dead destroy/deallocate `cir.if #false` arm
+    entirely. The fused `Func` (`stdVecGrowReallocFunc`) keeps all
+    eight leaf calls (`begin`/`mi` included — the position stays
+    absolute until the `mi` call) and drops only provably-dead code:
+    the `getTp` allocator tokens (no b1 callee takes one), the `base`
+    pointer projections (the erased `u64` iterator param carries the
+    offset), the `.str` message and `s8` hint (unused), the
+    `array_to_ptrdecay` cast, and the header pointer stores (the
+    fresh triple already carries the buffer and capacity — see
+    `vgrowSetLen`). The destroy/`Destroy` absence is pinned
+    explicitly below, so a live destroy would fail loudly. -/
 def isStdVecReallocInsertShape (raw : RawFunc) : Bool :=
   noBreakContinueSwitch raw.text &&
   raw.ret == "" &&
-  containsSubstr raw.text "cir.const #true" &&
-  containsSubstr raw.text "cir.const #false" &&
+  !containsSubstr raw.text "cir.if" &&
   match raw.params with
   | [this, pos, x] =>
     isVecGrowRef
@@ -1168,25 +1166,21 @@ def isStdVecReallocInsertShape (raw : RawFunc) : Bool :=
     callsFunc raw.text stdVecRelocName &&
     opCount raw.text ("cir.call @" ++ stdVecRelocName ++ "(") == 2 &&
     callsFunc raw.text stdVecDeallocName &&
-    opCount raw.text ("cir.call @" ++ stdVecDeallocName ++ "(") == 2 &&
+    opCount raw.text ("cir.call @" ++ stdVecDeallocName ++ "(") == 1 &&
     callsFunc raw.text stdVecGetTpName &&
-    opCount raw.text ("cir.call @" ++ stdVecGetTpName ++ "(") == 3 &&
+    opCount raw.text ("cir.call @" ++ stdVecGetTpName ++ "(") == 2 &&
     callsFunc raw.text stdVecIterBaseName &&
     opCount raw.text ("cir.call @" ++ stdVecIterBaseName ++ "(") == 2 &&
-    callsFunc raw.text stdVecTraitsDestroyName &&
-    opCount raw.text
-      ("cir.call @" ++ stdVecTraitsDestroyName ++ "(") == 1 &&
-    callsFunc raw.text stdVecDestroyName &&
-    opCount raw.text ("cir.call @" ++ stdVecDestroyName ++ "(") == 1 &&
-    opCount raw.text "cir.call @" == 16 &&
-    opCount raw.text "cir.if" == 3 &&
-    opCount raw.text "cir.const" == 6 &&
-    opCount raw.text "cir.scope" == 5 &&
-    opCount raw.text "cir.ptr_stride" == 4 &&
+    !callsFunc raw.text stdVecTraitsDestroyName &&
+    !callsFunc raw.text stdVecDestroyName &&
+    opCount raw.text "cir.call @" == 12 &&
+    opCount raw.text "cir.const" == 4 &&
+    opCount raw.text "cir.scope" == 4 &&
+    opCount raw.text "cir.ptr_stride" == 3 &&
     opCount raw.text "cir.ptr_diff" == 1 &&
-    opCount raw.text "cir.cast" == 4 &&
-    opCount raw.text "cir.get_member" == 14 &&
-    opCount raw.text "cir.base_class_addr" == 22 &&
+    opCount raw.text "cir.cast" == 3 &&
+    opCount raw.text "cir.get_member" == 13 &&
+    opCount raw.text "cir.base_class_addr" == 18 &&
     opCount raw.text "cir.get_global" == 1 &&
     opCount raw.text "cir.return" == 1 &&
     !containsSubstr raw.text "cir.call @malloc" &&
@@ -1451,8 +1445,8 @@ def isVecReserveSumEntryShape (raw : RawFunc) : Bool :=
     `__miter_base` + `__copy_move_backward_a`), `_a` (triple
     `__niter_base` + `__niter_wrap` + `_a1`), `_a1` / `_a2`
     (single-call forwarders), and `__copy_move_b` (the guarded
-    `memmove` terminal: one `if`, two strides, one diff, one const).
-    All five layers erase to the descending blit
+    `cir.libc.memmove` intrinsic terminal: one `if`, two strides,
+    one diff, one const). All five layers erase to the descending blit
     (`stdVecShiftBackFunc`). -/
 def isStdVecShiftBackShape (raw : RawFunc) : Bool :=
   noBreakContinueSwitch raw.text &&
@@ -1509,9 +1503,8 @@ def isStdVecShiftBackShape (raw : RawFunc) : Bool :=
       !containsSubstr raw.text "cir.if" &&
       !containsSubstr raw.text "cir.const" &&
       !containsSubstr raw.text "cir.ptr_stride") ||
-     (callsFunc raw.text "memmove" &&
-      opCount raw.text "cir.call @memmove(" == 1 &&
-      opCount raw.text "cir.call @" == 1 &&
+     (containsSubstr raw.text "cir.libc.memmove" &&
+      opCount raw.text "cir.call @" == 0 &&
       opCount raw.text "cir.if" == 1 &&
       opCount raw.text "cir.ptr_stride" == 2 &&
       opCount raw.text "cir.ptr_diff" == 1 &&
@@ -1523,9 +1516,10 @@ def isStdVecShiftBackShape (raw : RawFunc) : Bool :=
 /-- N7d forward-shift chain: `std::move` (double `__miter_base` +
     `__copy_move_a`), `_a` (triple `__niter_base` + `__niter_wrap` +
     `_a1`), `_a1` / `_a2` (single-call forwarders), and `__copy_m`
-    (the guarded `memmove` terminal: one `if`, one stride, one
-    diff, one const, no `minus` — the erase `memmove` moves
-    `[first, last)` to `result` directly). All five layers erase to
+    (the guarded `cir.libc.memmove` intrinsic terminal: one `if`,
+    one stride, one diff, one const, no `minus` — the erase
+    intrinsic moves `[first, last)` to `result` directly).
+    All five layers erase to
     the ascending blit (`stdVecShiftDownFunc`). -/
 def isStdVecShiftDownShape (raw : RawFunc) : Bool :=
   noBreakContinueSwitch raw.text &&
@@ -1592,9 +1586,8 @@ def isStdVecShiftDownShape (raw : RawFunc) : Bool :=
       !containsSubstr raw.text "cir.ptr_stride") ||
      (isErasedIntPtr f && isErasedIntPtr l && isErasedIntPtr r &&
       raw.ret == "!cir.ptr<!s32i>" &&
-      callsFunc raw.text "memmove" &&
-      opCount raw.text "cir.call @memmove(" == 1 &&
-      opCount raw.text "cir.call @" == 1 &&
+      containsSubstr raw.text "cir.libc.memmove" &&
+      opCount raw.text "cir.call @" == 0 &&
       opCount raw.text "cir.if" == 1 &&
       opCount raw.text "cir.ptr_stride" == 1 &&
       opCount raw.text "cir.ptr_diff" == 1 &&

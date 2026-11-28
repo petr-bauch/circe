@@ -116,75 +116,75 @@ def checkUnique (cir func : String) : IO Nat := do
 def main : IO Unit := do
   let mut passed := 0
   let c ← checkScopeFile "tests/cir/add.cir"
-    [("add", [("a", 0), ("b", 0), ("__retval", 0)], 0)]
+    [("add", [("", 0), ("a", 0), ("b", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/incr_ptr.cir"
     [("incr", [("p", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/choose_ptr.cir"
-    [("choose", [("b", 0), ("x", 0), ("y", 0), ("__retval", 0)], 0)]
+    [("choose", [("", 0), ("b", 0), ("x", 0), ("y", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/sum_array.cir"
-    [("sum_array", [("a", 0), ("n", 0), ("__retval", 0), ("s", 0), ("i", 1)], 1)]
+    [("sum_array", [("", 0), ("a", 0), ("n", 0), ("s", 0), ("i", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/struct_by_value.cir"
-    [("translate", [("p", 0), ("dx", 0), ("dy", 0), ("__retval", 0)], 0)]
+    [("translate", [("", 0), ("p", 0), ("dx", 0), ("dy", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/vec_alloc.cir"
-    [("vec_alloc", [("n", 0), ("__retval", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
+    [("vec_alloc", [("", 0), ("n", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/vec_alloc_leak.cir"
-    [("vec_alloc_leak", [("n", 0), ("__retval", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
+    [("vec_alloc_leak", [("", 0), ("n", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/vec_alloc_u64.cir"
-    [("vec_alloc_u64", [("n", 0), ("__retval", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
+    [("vec_alloc_u64", [("", 0), ("n", 0), ("v", 0), ("s", 0), ("i", 1), ("j", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/vec_copy_sum.cir"
-    [("vec_copy_sum", [("n", 0), ("__retval", 0), ("a", 0), ("b", 0), ("s", 0), ("i", 1), ("j", 1), ("k", 1)], 1)]
+    [("vec_copy_sum", [("", 0), ("n", 0), ("a", 0), ("b", 0), ("s", 0), ("i", 1), ("j", 1), ("k", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/vec_realloc.cir"
-    [("vec_realloc", [("n", 0), ("__retval", 0), ("v", 0), ("m", 0), ("s", 0), ("i", 1), ("j", 1), ("k", 1)], 1)]
+    [("vec_realloc", [("", 0), ("n", 0), ("v", 0), ("m", 0), ("s", 0), ("i", 1), ("j", 1), ("k", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/add_caller.cir"
-    [("add_caller", [("x", 0), ("y", 0), ("z", 0), ("__retval", 0), ("t", 0)], 0)]
+    [("add_caller", [("", 0), ("x", 0), ("y", 0), ("z", 0), ("t", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/sum_caller.cir"
-    [("sum_caller", [("a", 0), ("n", 0), ("__retval", 0)], 0)]
+    [("sum_caller", [("", 0), ("a", 0), ("n", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/nested_sum.cir"
-    [("nested_sum", [("n", 0), ("m", 0), ("__retval", 0), ("s", 0), ("i", 1), ("j", 4)], 4)]
+    [("nested_sum", [("", 0), ("n", 0), ("m", 0), ("s", 0), ("i", 1), ("j", 4)], 4)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/skip_sum.cir"
-    [("skip_sum", [("n", 0), ("__retval", 0), ("s", 0), ("i", 1)], 1)]
+    [("skip_sum", [("", 0), ("n", 0), ("s", 0), ("i", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/find_eq.cir"
-    [("find_eq", [("a", 0), ("n", 0), ("k", 0), ("__retval", 0), ("i", 1)], 1)]
+    [("find_eq", [("", 0), ("a", 0), ("n", 0), ("k", 0), ("i", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/cls.cir"
-    [("cls", [("x", 0), ("__retval", 0)], 0)]
+    [("cls", [("", 0), ("x", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/add64.cir"
-    [("add64", [("a", 0), ("b", 0), ("__retval", 0)], 0)]
+    [("add64", [("", 0), ("a", 0), ("b", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/addu64.cir"
-    [("addu64", [("a", 0), ("b", 0), ("__retval", 0)], 0)]
+    [("addu64", [("", 0), ("a", 0), ("b", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/sum_norestrict.cir"
-    [("sum_norestrict", [("a", 0), ("n", 0), ("__retval", 0), ("s", 0), ("i", 1)], 1)]
+    [("sum_norestrict", [("", 0), ("a", 0), ("n", 0), ("s", 0), ("i", 1)], 1)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/point_sum_ref.cir"
-    [("_Z13point_sum_refRK5Point", [("p", 0), ("__retval", 0)], 0),
-     ("_ZNK5Point3sumEv", [("this", 0), ("__retval", 0)], 0)]
+    [("_Z13point_sum_refRK5Point", [("", 0), ("p", 0)], 0),
+     ("_ZNK5Point3sumEv", [("", 0), ("this", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/acc_two.cir"
-    [("_Z7acc_twoii", [("a", 0), ("b", 0), ("__retval", 0), ("acc", 0)], 0),
+    [("_Z7acc_twoii", [("", 0), ("a", 0), ("b", 0), ("acc", 0)], 0),
      ("_ZN3AccC2Ev", [("this", 0)], 0),
      ("_ZN3Acc3addEi", [("this", 0), ("v", 0)], 0),
-     ("_ZNK3Acc3getEv", [("this", 0), ("__retval", 0)], 0),
+     ("_ZNK3Acc3getEv", [("", 0), ("this", 0)], 0),
      ("_ZN3AccD2Ev", [("this", 0)], 0)]
   passed := passed + c
   let c ← checkScopeFile "tests/cir/box_through.cir"
-    [("_Z11box_throughi", [("x", 0), ("__retval", 0), ("p", 0), ("r", 0)], 0)]
+    [("_Z11box_throughi", [("", 0), ("x", 0), ("p", 0), ("r", 0)], 0)]
   passed := passed + c
   -- L-track first consumer (report-only): the two alias residues pin
   -- identically — birth-depth evidence cannot separate sequential
@@ -202,7 +202,7 @@ def main : IO Unit := do
   passed := passed + c
   -- Two-reader admission: flat two-reader loop (both arrays depth 0).
   let c ← checkScopeFile "tests/cir/sum_two.cir"
-    [("sum_two", [("a", 0), ("b", 0), ("n", 0), ("__retval", 0), ("s", 0), ("i", 1)], 1)]
+    [("sum_two", [("", 0), ("a", 0), ("b", 0), ("n", 0), ("s", 0), ("i", 1)], 1)]
   passed := passed + c
   -- Writer-pair admission: flat two-writer body (both cells depth 0).
   let c ← checkScopeFile "tests/cir/wr_pair.cir"
@@ -215,20 +215,20 @@ def main : IO Unit := do
   -- Checked read: entry + composers are flat (all depth 0; the
   -- `cir.scope` region in `_M_range_check` nests no allocas).
   let c ← checkScopeFile "tests/cir/vec_at_one.cir"
-    [("_Z10vec_at_oneRKSt6vectorIiSaIiEE", [("v", 0), ("__retval", 0)], 0),
-     ("_ZNKSt6vectorIiSaIiEE2atEm", [("this", 0), ("__n", 0), ("__retval", 0)], 0),
+    [("_Z10vec_at_oneRKSt6vectorIiSaIiEE", [("", 0), ("v", 0)], 0),
+     ("_ZNKSt6vectorIiSaIiEE2atEm", [("", 0), ("this", 0), ("__n", 0)], 0),
      ("_ZNKSt6vectorIiSaIiEE14_M_range_checkEm", [("this", 0), ("__n", 0)], 0),
-     ("_ZNKSt6vectorIiSaIiEEixEm", [("this", 0), ("__n", 0), ("__retval", 0)], 0),
-     ("_ZNKSt6vectorIiSaIiEE4sizeEv", [("this", 0), ("__retval", 0)], 0)]
+     ("_ZNKSt6vectorIiSaIiEEixEm", [("", 0), ("this", 0), ("__n", 0)], 0),
+     ("_ZNKSt6vectorIiSaIiEE4sizeEv", [("", 0), ("this", 0)], 0)]
   passed := passed + c
   -- Checked sum: the loop index lives in the `cir.scope` region
   -- (depth 1, the `sum_two` precedent); everything else is flat.
   let c ← checkScopeFile "tests/cir/vec_at_sum.cir"
-    [("_Z10vec_at_sumRKSt6vectorIiSaIiEE", [("v", 0), ("__retval", 0), ("s", 0), ("i", 1)], 1),
-     ("_ZNKSt6vectorIiSaIiEE4sizeEv", [("this", 0), ("__retval", 0)], 0),
-     ("_ZNKSt6vectorIiSaIiEE2atEm", [("this", 0), ("__n", 0), ("__retval", 0)], 0),
+    [("_Z10vec_at_sumRKSt6vectorIiSaIiEE", [("", 0), ("v", 0), ("s", 0), ("i", 1)], 1),
+     ("_ZNKSt6vectorIiSaIiEE4sizeEv", [("", 0), ("this", 0)], 0),
+     ("_ZNKSt6vectorIiSaIiEE2atEm", [("", 0), ("this", 0), ("__n", 0)], 0),
      ("_ZNKSt6vectorIiSaIiEE14_M_range_checkEm", [("this", 0), ("__n", 0)], 0),
-     ("_ZNKSt6vectorIiSaIiEEixEm", [("this", 0), ("__n", 0), ("__retval", 0)], 0)]
+     ("_ZNKSt6vectorIiSaIiEEixEm", [("", 0), ("this", 0), ("__n", 0)], 0)]
   passed := passed + c
   -- L2 live ranges: sequential reborrows separate (`r` last-use
   -- line 12 precedes `s` first-use line 14 — the admission-enabling
@@ -249,7 +249,7 @@ def main : IO Unit := do
   -- (`n`-copy) never leaks into `a`/`n` ranges).
   let c ← checkScopeUses "tests/cir/sum_two.cir"
     [("sum_two",
-      [("a", 7, 29), ("b", 8, 33), ("n", 9, 21), ("__retval", 49, 51),
+      [("", 49, 51), ("a", 7, 29), ("b", 8, 33), ("n", 9, 21),
        ("s", 12, 49), ("i", 17, 44)])]
   passed := passed + c
   -- F0 content roots: sequential reborrows share one address (`r`/`s`
@@ -273,8 +273,8 @@ def main : IO Unit := do
   -- F0 control: two readers resolve to different params (attribute
   -- disjointness territory); value slots claim no address (`?`).
   let c ← checkSlotRoots "tests/cir/sum_two.cir" "sum_two"
-    [("a", "ref", "param0", "param0"), ("b", "ref", "param1", "param1"),
-     ("n", "val", "param2", "param2"), ("__retval", "val", "?", "?"),
+    [("", "val", "?", "?"), ("a", "ref", "param0", "param0"), ("b", "ref", "param1", "param1"),
+     ("n", "val", "param2", "param2"),
      ("s", "val", "?", "?"), ("i", "val", "?", "?")]
   passed := passed + c
   let c ← checkUnique "tests/cir/sum_two.cir" "sum_two"

@@ -59,6 +59,33 @@ def hasNonHeapCall (text : String) : Bool :=
 def opCount (text needle : String) : Nat :=
   ((text.splitOn needle).length - 1)
 
+/-- Occurrences of `%N[idx]` (an SSA-indexed projection with constant
+    index `idx`, e.g. `%5[1]`): ignores `distinct[idx]` loop-hint
+    clauses, which are not projections. Upstream CIRGen tags every
+    loop with `loop_id distinct[N]<>`, so bare-substring `"[N]"`
+    pins both over-accept (a loop hint satisfies a positive pin)
+    and over-reject (a hint trips a negative pin) — all bracket
+    pins go through here. -/
+def ssaIndexCount (text : String) (idx : Char) : Nat :=
+  go text.toList false false 0
+where
+  /-- `pct`: previous char was `%`; `num`: inside a digit run
+      after `%`. -/
+  go : List Char → Bool → Bool → Nat → Nat
+  | [], _, _, n => n
+  | '%' :: cs, _, _, n => go cs true false n
+  | '[' :: i :: ']' :: cs, _, true, n =>
+    if i == idx then go cs false false (n + 1) else go cs false false n
+  | d :: cs, true, _, n =>
+    if d.isDigit then go cs false true n
+    else if d == '%' then go cs true false n
+    else go cs false false n
+  | d :: cs, _, true, n =>
+    if d.isDigit then go cs false true n
+    else if d == '%' then go cs true false n
+    else go cs false false n
+  | _ :: cs, _, _, n => go cs false false n
+
 /-- Arithmetic-op count for single-op leaf exactness (N6a): a leaf gate
     admits exactly one arithmetic op — a two-op function (e.g.
     `(a + b) + (a * b)`) must not validate to a single-op `Func`
