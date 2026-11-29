@@ -13,6 +13,7 @@ import Circe.Emit.VecMergeInto
 import Circe.Emit.VecMergeRuns
 import Circe.Emit.VecMarkCount
 import Circe.Emit.VecCompose
+import Circe.Emit.IniLookup
 import Circe.Validator.Features
 
 /-! ## S2: struct-by-value shape (`translate`) -/
@@ -1181,6 +1182,77 @@ def isViewEndShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.unreachable"
   | _ => false
 
+/-- The `size` projection leaf: single `const&` with the
+    single-reference triple, `u64` return, the single
+    `get_member` (`_M_len`) projection, no calls, no control
+    flow (the `begin`-shape pin with the length member). -/
+def isViewSizeShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [this] =>
+    noBreakContinueSwitch raw.text &&
+    isPtrType this.ctype && this.singleRef && isViewType this.ctype &&
+    isU64 raw.ret &&
+    opCount raw.text "cir.get_member" == 1 &&
+    containsSubstr raw.text "_M_len" &&
+    opCount raw.text "cir.load" == 3 &&
+    opCount raw.text "cir.call @" == 0 &&
+    !callsFunc raw.text raw.name &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.add nsw" &&
+    !containsSubstr raw.text "cir.cast" &&
+    !containsSubstr raw.text "cir.ternary" &&
+    !containsSubstr raw.text "cir.for" &&
+    !containsSubstr raw.text "cir.if" &&
+    !containsSubstr raw.text "cir.while" &&
+    !containsSubstr raw.text "cir.cond_br" &&
+    !containsSubstr raw.text "cir.do" &&
+    !containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.ptr_stride"
+  | _ => false
+
+/-- The checked `at()` leaf: single `const&` with the
+    single-reference triple plus the `u64` index,
+    pointer-to-`s8` return, the `ge` guard + noreturn throw
+    fused with the `_M_str` projection chain and the single
+    `u64`-stride `ptr_stride` (the vector-`at` precedent fused
+    in one def: size check, then read). -/
+def isViewAtShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [this, idx] =>
+    noBreakContinueSwitch raw.text &&
+    isPtrType this.ctype && this.singleRef && isViewType this.ctype &&
+    isU64 idx.ctype &&
+    (match ptrInner raw.ret with | some inner => isS8 inner | none => false) &&
+    callsFunc raw.text viewSizeName &&
+    opCount raw.text "cir.call @" == 2 &&
+    !callsFunc raw.text raw.name &&
+    opCount raw.text "cir.get_member" == 2 &&
+    containsSubstr raw.text "_M_len" &&
+    containsSubstr raw.text "_M_str" &&
+    opCount raw.text "cir.load" == 7 &&
+    opCount raw.text "cir.cmp" == 1 &&
+    containsSubstr raw.text "cir.cmp ge" &&
+    opCount raw.text "cir.if" == 1 &&
+    opCount raw.text "cir.cast" == 1 &&
+    containsSubstr raw.text "cir.cast array_to_ptrdecay" &&
+    opCount raw.text "cir.ptr_stride" == 1 &&
+    containsSubstr raw.text "(!cir.ptr<!s8i>, !u64i)" &&
+    opCount raw.text "cir.get_global" == 1 &&
+    containsSubstr raw.text "{noreturn}" &&
+    opCount raw.text "cir.return" == 1 &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.add nsw" &&
+    !containsSubstr raw.text "cir.ternary" &&
+    !containsSubstr raw.text "cir.for" &&
+    !containsSubstr raw.text "cir.while" &&
+    !containsSubstr raw.text "cir.cond_br" &&
+    !containsSubstr raw.text "cir.do" &&
+    !containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.switch"
+  | _ => false
+
 /-- The `view_sum` range-for entry: the view **by value** (no
     pointer, no aliasing question on the object itself — the viewed
     bytes are a `sharedBorrow` snapshot downstream), `i32` return,
@@ -1227,13 +1299,115 @@ def isViewSumShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.base_class_addr"
   | _ => false
 
+/-- The `ini_lookup` config-query entry: three views **by
+    value** (no aliasing question on the objects themselves —
+    `sharedBorrow` snapshots downstream) + owned `i32` default,
+    `i32` return, exactly three `size` + three `at()` + twelve
+    `abort` call sites, the single `cir.while` with the `lt`
+    cursor guard, the two `ne` size guards, `eq`-only dispatch
+    (72: state machine + char classes), plain `u64` cursor bumps
+    (no `nsw`), the three `s8i -> s32i` read sexts, eleven
+    returns (ten digit early-returns + the miss), no projections
+    of its own. -/
+def isIniLookupShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [text, sect, key, dflt] =>
+    noBreakContinueSwitch raw.text &&
+    !isPtrType text.ctype && isViewType text.ctype &&
+    !isPtrType sect.ctype && isViewType sect.ctype &&
+    !isPtrType key.ctype && isViewType key.ctype &&
+    isI32 dflt.ctype && isI32 raw.ret &&
+    callsFunc raw.text viewSizeName &&
+    callsFunc raw.text viewAtName &&
+    opCount raw.text "cir.call @" == 18 &&
+    opCount raw.text "cir.call @_ZNKSt17basic_string_viewIcSt11char_traitsIcEE4sizeEv" == 3 &&
+    opCount raw.text "cir.call @_ZNKSt17basic_string_viewIcSt11char_traitsIcEE2atEm" == 3 &&
+    opCount raw.text "cir.call @abort" == 12 &&
+    !callsFunc raw.text raw.name &&
+    opCount raw.text "cir.while" == 1 &&
+    opCount raw.text "cir.condition" == 1 &&
+    opCount raw.text "cir.yield" == 1 &&
+    opCount raw.text "cir.cmp" == 75 &&
+    opCount raw.text "cir.cmp eq" == 72 &&
+    opCount raw.text "cir.cmp ne" == 2 &&
+    opCount raw.text "cir.cmp lt" == 1 &&
+    opCount raw.text "cir.if" == 74 &&
+    opCount raw.text "cir.const" == 160 &&
+    opCount raw.text "cir.load" == 144 &&
+    opCount raw.text "cir.store" == 78 &&
+    opCount raw.text "cir.cast" == 3 &&
+    containsSubstr raw.text "!s8i -> !s32i" &&
+    opCount raw.text "cir.add " == 32 &&
+    !containsSubstr raw.text "cir.add nsw" &&
+    opCount raw.text "cir.return" == 11 &&
+    opCount raw.text "cir.get_global" == 12 &&
+    containsSubstr raw.text "cir.get_global @abort" &&
+    containsSubstr raw.text "nothrow {noreturn}" &&
+    opCount raw.text "cir.alloca" == 14 &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.get_member" &&
+    !containsSubstr raw.text "cir.get_element" &&
+    !containsSubstr raw.text "cir.ternary" &&
+    !containsSubstr raw.text "cir.for" &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.case" &&
+    !containsSubstr raw.text "cir.break" &&
+    !containsSubstr raw.text "cir.continue" &&
+    !containsSubstr raw.text "cir.br " &&
+    !containsSubstr raw.text "cir.do" &&
+    !containsSubstr raw.text "cir.unreachable" &&
+    !containsSubstr raw.text "cir.trap" &&
+    !containsSubstr raw.text "cir.ptr_stride" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "cir.mul" &&
+    !containsSubstr raw.text "cir.div" &&
+    !containsSubstr raw.text "cir.sub" &&
+    !containsSubstr raw.text "cir.derived_class_addr" &&
+    !containsSubstr raw.text "cir.base_class_addr"
+  | _ => false
+
+/-- `string_view::at` guard exemption: the same shape as the
+    vector range-check exemption (format-string global + decay
+    feeding the noreturn throw, `ge` guard + `if`), but fused
+    with the read in one def: exactly one `size` + one throw
+    call. The message bytes are read-only format data consumed
+    by a noreturn abort — no readable or writable global state. -/
+def isViewAtExemptText (text : String) : Bool :=
+  hasNonHeapGlobal text &&
+  containsSubstr text "cir.get_global @\".str\"" &&
+  containsSubstr text "array_to_ptrdecay" &&
+  callsFunc text "_ZSt24__throw_out_of_range_fmtPKcz" &&
+  opCount text "cir.call @" == 2 &&
+  containsSubstr text "cir.cmp ge" &&
+  opCount text "cir.if" == 1 &&
+  !containsSubstr text "cir.call @malloc" &&
+  !containsSubstr text "cir.call @free(" &&
+  !containsSubstr text "cir.try" &&
+  !containsSubstr text "cir.while"
+
+/-- Abort-skeleton exemption: `get_global @abort` materializes
+    the noreturn abort function for loud malformed-input legs —
+    no readable or writable global state (the callee never
+    returns, so nothing is ever read back). Full admission
+    additionally pins the call sites (`isIniLookupShape`:
+    exactly twelve `cir.call @abort`). -/
+def isAbortExemptText (text : String) : Bool :=
+  hasNonHeapGlobal text &&
+  opCount text "cir.get_global" ==
+    opCount text "cir.get_global @abort" &&
+  callsFunc text "abort" &&
+  containsSubstr text "nothrow {noreturn}" &&
+  !containsSubstr text "cir.call @malloc" &&
+  !containsSubstr text "cir.call @free("
+
 /-- Known `std::string_view` leaf callees (mangled): the `begin` /
-    `end` iterator leaves. Entry gates admit calls into the
-    (name, arity, site-count) pairs named in `validate` below; this
-    registry names every known view leaf for the wrong-shape
-    rejection. -/
+    `end` iterator leaves plus the index-kit `size` / `at()` leaves.
+    Entry gates admit calls into the (name, arity, site-count)
+    pairs named in `validate` below; this registry names every
+    known view leaf for the wrong-shape rejection. -/
 def viewLeafCallees : List String :=
-  [viewBeginName, viewEndName]
+  [viewBeginName, viewEndName, viewSizeName, viewAtName]
 
 /-- Calls a known `std::string_view` leaf but not with an admitted
     (name, arity, site-count) shape: dedicated rejection naming the

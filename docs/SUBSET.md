@@ -1353,6 +1353,23 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     logical lengths) are part of each shape's contract;
     short records fail loud. Details per shape in
     `DELIVERED.md` §§ P2-M9..P2-M21.
+44. INI-like config lookup (P5 slice 1): `ini_lookup`
+    (read-only `string_view` text/section/key + `i32` dflt in,
+    `i32` out — single-char section/key, single-digit values;
+    `#`/`;` comments, blank lines, space/tab/CR whitespace
+    skipped). Flat single-`while` char state machine
+    (line-start, comment, section-open/char, after-key,
+    after-`=`, to-EOL) with early return on match (the
+    `vec_find` precedent) and loud abort (`std::abort`) on
+    malformed lines (bad headers, multi-char names, missing
+    `=`, empty/non-digit values, trailing junk) or truncated
+    openers; missing key returns `dflt`. Entry validates under
+    size guards (section/key length 1) with the pure forward
+    scan proved against the independent line-based oracle
+    (`iniLookupFwdEq`, clean inputs only — match-with-trailing-
+    junk is lenient-return in the machine vs reject in the
+    oracle, a documented scope limit). Single translation
+    unit; no manifest, no stubbed inputs.
 
 ## Admitted CIR ops (raw CIRGen shape)
 

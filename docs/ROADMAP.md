@@ -5,7 +5,8 @@ the subset of C++ amenable to Aeneas-style translation to Lean,
 with tactic and spec support for proving properties of the emitted code.
 
 State (2026-11-27): all delivered milestones live in `DELIVERED.md`.
-Work going forward is organized under four pillars; each slice
+Work going forward is organized under four pillars, plus a
+proposed fifth (realistic programs, below, for approval); each slice
 still follows the standing convention below.
 
 ## Pillar 1 — Completeness of C support
@@ -360,6 +361,68 @@ Proposed (toward the platform goal — for approval, in order):
    imports until trigger 1 fires. (The S0 discharge proposed
    item landed as DELIVERED P4: one equation, `h1` of
    `condPost_disjoint_star`; the rest stay hypotheses.)
+
+## Pillar 5 — Realistic programs (proposed, for approval)
+
+Motivation: pillars 1–4 optimize for algorithmic slices —
+one shape, one tricky proof. Real programs are complicated
+the other way: many functions, `main` with `argc`/`argv`,
+IO, strings, and classes whose bulk is irrelevant to any
+given proof. Long-term target is scientific software;
+the first exemplar stands in for it at parser scale.
+
+Decisions (locked 2026-11-28): exemplar is a single-file
+INI-like config parser (sections, `key=value`, comments,
+typed lookup); the pure core is `parse : String → Result
+Config` fed from stdin through a thin monadic IO shell,
+with IO surface added lazily only when an exemplar need
+appears; generics stay monomorphized (the N4c precedent);
+irrelevant code is handled by translate-all /
+prove-selectively — the emitter stays spec-blind, nothing
+is stubbed or erased at translation time, no manifest or
+other new trusted input, and relevance lives only in
+which specs the user writes. Single compilation unit
+only; multi-file programs stay out.
+
+What the exemplar stresses, in hit order: string
+manipulation (split / trim / lookup — a new string kit
+beyond `string_view` sums), multi-function composition
+beyond today's exact caller shapes, a `Config`-style
+class whose boilerplate translates but is never proved
+about, the `main` harness boundary (argv/stdin modeled,
+not admitted as ordinary functions), and error-path specs
+(malformed line → loud error, missing key → default).
+
+Proposed (toward the platform goal — for approval, in order):
+1. (Recommended, DONE 2026-11-29 — see `DELIVERED.md` § P5.1)
+   String kit + pure parse core: admit the
+   string operations the parser needs as exact shapes,
+   prove `parse` against an independent grammar oracle
+   (round-trip / lookup-after-parse properties, loud
+   malformed-line leg).
+2. Multi-function composition: generalize caller
+   admission from exact caller shapes to the parser's
+   call graph (still DAG, still loud on the unknown).
+3. Harness boundary: model `main` reading stdin (and
+   `argc`/`argv` as decoded pure inputs) as a thin
+   modeled shell around the proved core; add IO surface
+   beyond that only on a demonstrated exemplar need.
+4. Selective-proof demonstration: one end-to-end user
+   spec over the parser (e.g. a parsed value lookup)
+   that touches a fraction of the translated program —
+   the pillar's acceptance that breadth without proof
+   burden works.
+
+Non-goals for this pillar: multi-file compilation
+units, file IO beyond the stdin shell until an exemplar
+needs it, generic (non-monomorphized) templates,
+inheritance/vtables (standing non-goal above), and any
+spec-driven erasure at translation time.
+
+Acceptance per slice follows the standing convention
+below (corpus → shape gate → proof → golden diff →
+tamper-checked fuzz → rejection suite → gate), with the
+parser's native C++ binary as the differential oracle.
 
 
 ## Guiding principle (locked)

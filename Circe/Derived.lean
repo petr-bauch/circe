@@ -28,6 +28,7 @@ import Circe.Emit.SumTwo
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
 import Circe.Emit.VecReverse
+import Circe.Transfer.IniLookup
 import Circe.Emit.VecSegReverse
 import Circe.Emit.VecRotate
 import Circe.Emit.Calls
@@ -729,6 +730,17 @@ theorem oracleNoalias_viewSum (l : List (BitVec 8)) :
       [.viewVal l] emptyMem = _
     exact bindMemArgs_viewVal "s" viewObjTy l
   have hn : LayoutNoAlias [("s", 0, 0)] := by simp [LayoutNoAlias, layoutAddrs]
+  exact ⟨_, _, _, hb, hn⟩
+
+/-- `ini_lookup` footprints are three disjoint singletons (Pillar 5
+    slice 1 — the text/section/key views; `dflt` allocates nothing). -/
+theorem oracleNoalias_iniLookup (lt ls lk : List (BitVec 8)) (dflt : BitVec 32) :
+    oracleNoalias iniLookupFunc
+      [.viewVal lt, .viewVal ls, .viewVal lk, .i32 dflt] := by
+  have hb := bindMemArgs_iniLookup lt ls lk dflt
+  have hn : LayoutNoAlias
+      [("text", 2, 2), ("section", 1, 1), ("key", 0, 0)] := by
+    simp [LayoutNoAlias, layoutAddrs]
   exact ⟨_, _, _, hb, hn⟩
 
 /-- Vector binding pins the `(1 + length)`-word

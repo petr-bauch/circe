@@ -718,6 +718,112 @@ def emitViewSumText (name : String) : String :=
   ++ "      let a ← checkedAddI32 acc (x.signExtend 32)\n"
   ++ "      go xs a\n"
 
+/-- Render the `string_view::size` leaf forward definition: the
+    reified length as a `u64` word (the tag-erased `viewSizeFwd`;
+    same value story as `viewEndFwd`, disambiguated by callee). -/
+def emitViewSizeText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (the `_M_len` load fuses to the reified length). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 8)) : BitVec 64 :=\n"
+  ++ "  BitVec.ofNat 64 l.length\n"
+
+/-- Render the checked `string_view::at` leaf forward definition:
+    the byte at the `u64` index, sign-extended, `OOB` off the end
+    (the tag-erased `viewAtFwd`; the guard + throw fuse to the
+    loud leg). -/
+def emitViewAtText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (the fused guarded read; `OOB` past the end). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 8)) (n : BitVec 64) : Result (BitVec 32) :=\n"
+  ++ "  match l[n.toNat]? with\n"
+  ++ "  | some x => .ok (x.signExtend 32)\n"
+  ++ "  | none => .error .OOB\n"
+
+/-- Render the `ini_lookup` entry forward definition: the flat
+    char state machine over the reified text (the tag-erased
+    `iniLookupFwd`; malformed lines abort loud, the first match
+    wins, a miss answers `dflt`). -/
+def emitIniLookupText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (INI query over the reified bytes: sections, `key=value`, comments; malformed aborts loud). -/\n"
+  ++ s!"def {name}_fwd (lt ls lk : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  if ls.length != 1 then .error .AssertFail\n"
+  ++ "  else if lk.length != 1 then .error .AssertFail\n"
+  ++ "  else match ls[0]?, lk[0]? with\n"
+  ++ "  | some sec, some want => loop lt sec.toNat want.toNat dflt 0 0 0 0 0 (lt.length + 1)\n"
+  ++ "  | _, _ => .error .AssertFail\n"
+  ++ "where\n"
+  ++ "  loop : List (BitVec 8) → Nat → Nat → BitVec 32 → Nat → Nat → Nat → Nat → Nat → Nat → Result (BitVec 32)\n"
+  ++ "  | lt, sec, want, dflt, i, st, cur, hv, kch, 0 => epi st dflt i cur hv kch sec want lt\n"
+  ++ "  | lt, sec, want, dflt, i, st, cur, hv, kch, fuel + 1 =>\n"
+  ++ "    match lt[i]? with\n"
+  ++ "    | none => epi st dflt i cur hv kch sec want lt\n"
+  ++ "    | some b =>\n"
+  ++ "      if st == 0 then\n"
+  ++ "        if b.toNat == 32 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 9 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 13 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 10 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 35 then loop lt sec want dflt (i + 1) 1 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 59 then loop lt sec want dflt (i + 1) 1 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 91 then loop lt sec want dflt (i + 1) 2 cur hv kch fuel\n"
+  ++ "        else loop lt sec want dflt (i + 1) 6 cur hv b.toNat fuel\n"
+  ++ "      else if st == 1 then\n"
+  ++ "        if b.toNat == 10 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else loop lt sec want dflt (i + 1) 1 cur hv kch fuel\n"
+  ++ "      else if st == 2 then\n"
+  ++ "        if b.toNat == 10 then .error .AssertFail\n"
+  ++ "        else loop lt sec want dflt (i + 1) 3 b.toNat hv kch fuel\n"
+  ++ "      else if st == 3 then\n"
+  ++ "        if b.toNat == 93 then loop lt sec want dflt (i + 1) 5 cur 1 kch fuel\n"
+  ++ "        else .error .AssertFail\n"
+  ++ "      else if st == 6 then\n"
+  ++ "        if b.toNat == 32 then loop lt sec want dflt (i + 1) 6 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 9 then loop lt sec want dflt (i + 1) 6 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 13 then loop lt sec want dflt (i + 1) 6 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 61 then loop lt sec want dflt (i + 1) 7 cur hv kch fuel\n"
+  ++ "        else .error .AssertFail\n"
+  ++ "      else if st == 7 then\n"
+  ++ "        if b.toNat == 32 then loop lt sec want dflt (i + 1) 7 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 9 then loop lt sec want dflt (i + 1) 7 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 13 then loop lt sec want dflt (i + 1) 7 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 48 then digit hv cur sec kch want 0 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 49 then digit hv cur sec kch want 1 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 50 then digit hv cur sec kch want 2 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 51 then digit hv cur sec kch want 3 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 52 then digit hv cur sec kch want 4 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 53 then digit hv cur sec kch want 5 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 54 then digit hv cur sec kch want 6 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 55 then digit hv cur sec kch want 7 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 56 then digit hv cur sec kch want 8 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else if b.toNat == 57 then digit hv cur sec kch want 9 (loop lt sec want dflt (i + 1) 5 cur hv kch fuel)\n"
+  ++ "        else .error .AssertFail\n"
+  ++ "      else if st == 5 then\n"
+  ++ "        if b.toNat == 10 then loop lt sec want dflt (i + 1) 0 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 32 then loop lt sec want dflt (i + 1) 5 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 9 then loop lt sec want dflt (i + 1) 5 cur hv kch fuel\n"
+  ++ "        else if b.toNat == 13 then loop lt sec want dflt (i + 1) 5 cur hv kch fuel\n"
+  ++ "        else .error .AssertFail\n"
+  ++ "      else .error .AssertFail\n"
+  ++ "  epi : Nat → BitVec 32 → Nat → Nat → Nat → Nat → Nat → Nat → List (BitVec 8) → Result (BitVec 32)\n"
+  ++ "  | st, dflt, _, _, _, _, _, _, _ =>\n"
+  ++ "    if st == 2 then .error .AssertFail\n"
+  ++ "    else if st == 3 then .error .AssertFail\n"
+  ++ "    else if st == 6 then .error .AssertFail\n"
+  ++ "    else if st == 7 then .error .AssertFail\n"
+  ++ "    else .ok dflt\n"
+  ++ "  digit : Nat → Nat → Nat → Nat → Nat → Nat → Result (BitVec 32) → Result (BitVec 32)\n"
+  ++ "  | hv, cur, sec, kch, want, d, k5 =>\n"
+  ++ "    if hv == 1 then\n"
+  ++ "      if cur == sec then\n"
+  ++ "        if kch == want then .ok (BitVec.ofNat 32 d)\n"
+  ++ "        else k5\n"
+  ++ "      else k5\n"
+  ++ "    else k5\n"
+
 /-- Render the vector `size` leaf forward definition: the reified
     length as a `u64` word (the tag-erased `stdVecSizeFwd`). -/
 def emitStdVecSizeText (name : String) : String :=

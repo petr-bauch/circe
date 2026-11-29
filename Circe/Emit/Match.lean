@@ -93,6 +93,7 @@ import Circe.Emit.View
 import Circe.Emit.VecRead
 import Circe.Emit.VecGrow
 import Circe.Emit.VecCompose
+import Circe.Emit.IniLookup
 import Circe.Emit.Box
 import Circe.Emit.Flow
 
@@ -796,10 +797,52 @@ def matchFrag : Func → Option FragKind
          .sharedBorrow⟩], _,
       .return_ (.lit (.u64 z0))⟩ =>
     if z0 == BitVec.ofNat 64 0 then some .viewBegin else none
-  | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+  | ⟨fname, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
          .sharedBorrow⟩], _,
       .return_ (.viewLen "s")⟩ =>
-    some .viewEnd
+    -- `size` and `end` fuse to the same read; the callee name
+    -- disambiguates (the nullary-arm precedent: the name is the
+    -- only field that differs).
+    if fname == viewSizeName then some .viewSize else some .viewEnd
+  | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], _,
+      .return_ (.viewAt "s" (.var "n"))⟩ =>
+    some .viewAt
+  | ⟨_, [⟨"text", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+        ⟨"section", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+        ⟨"key", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+        ⟨"dflt", .i 32, .owned⟩], _, body⟩ =>
+    -- Whole-body guard compared via `beqStmt` against the
+    -- canonical `iniLookupFunc` (the union/difference precedent
+    -- taken whole: the prelude spine binds checkable literals,
+    -- the machine rides one fragment equation).
+    match body with
+    | .seq (.if_ (.une (.viewLen "section") (.lit (.u64 s1))) .fail .skip)
+      (.seq (.if_ (.une (.viewLen "key") (.lit (.u64 s2))) .fail .skip)
+      (.seq (.let_ "sec" (.i 32) (.viewAt "section" (.lit (.u64 z1))))
+      (.seq (.let_ "want" (.i 32) (.viewAt "key" (.lit (.u64 z2))))
+      (.seq (.let_ "n" (.u 64) (.viewLen "text"))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z3)))
+      (.seq (.let_ "state" (.i 32) (.lit (.i32 st0)))
+      (.seq (.let_ "cur" (.i 32) (.lit (.i32 cu0)))
+      (.seq (.let_ "have" (.i 32) (.lit (.i32 hv0)))
+      (.seq (.let_ "kch" (.i 32) (.lit (.i32 kch0)))
+      (.seq (.let_ "ch" (.i 32) (.lit (.i32 ch0)))
+      rest)))))))))) =>
+      if s1 == BitVec.ofNat 64 1 && s2 == BitVec.ofNat 64 1 &&
+          z1 == BitVec.ofNat 64 0 && z2 == BitVec.ofNat 64 0 &&
+          z3 == BitVec.ofNat 64 0 &&
+          st0 == BitVec.ofNat 32 0 && cu0 == BitVec.ofNat 32 0 &&
+          hv0 == BitVec.ofNat 32 0 && kch0 == BitVec.ofNat 32 0 &&
+          ch0 == BitVec.ofNat 32 0 &&
+          beqStmt rest iniLookupRest then
+        some .iniLookup
+      else none
+    | _ => none
   | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
          .sharedBorrow⟩], _, body⟩ =>
     match body with
@@ -2712,6 +2755,12 @@ theorem matchFrag_spanSum : matchFrag spanSumFunc = some .spanSum := rfl
 theorem matchFrag_viewBegin : matchFrag viewBeginFunc = some .viewBegin := rfl
 theorem matchFrag_viewEnd : matchFrag viewEndFunc = some .viewEnd := rfl
 theorem matchFrag_viewSum : matchFrag viewSumFunc = some .viewSum := rfl
+theorem matchFrag_viewSize :
+    matchFrag viewSizeFunc = some .viewSize := rfl
+theorem matchFrag_viewAt :
+    matchFrag viewAtFunc = some .viewAt := rfl
+theorem matchFrag_iniLookup :
+    matchFrag iniLookupFunc = some .iniLookup := rfl
 theorem matchFrag_stdVecSize : matchFrag stdVecSizeFunc = some .vecSize := rfl
 theorem matchFrag_stdVecIndex : matchFrag stdVecIndexFunc = some .vecIndex := rfl
 theorem matchFrag_stdVecReadSum : matchFrag stdVecReadSumFunc = some .vecReadSum := rfl

@@ -127,6 +127,9 @@ inductive FragKind : Type
   | spanSum
   | viewBegin
   | viewEnd
+  | viewSize
+  | viewAt
+  | iniLookup
   | viewSum
   | vecSize
   | vecIndex

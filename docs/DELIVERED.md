@@ -3439,3 +3439,24 @@ migration is pin-level only.
   `GOLDENVECDFSGROW-OK passed=30`, `SCOPEREPORT-OK passed=71`,
   `GOLDENSPAN-OK`, `GOLDENOPTIONAL-OK` green); goldens
   byte-identical; old corpus backed up outside the repo.
+
+## P5.1. Pillar 5 slice 1 — INI config pure core + oracle agreement — DONE (2026-11-29)
+
+Single-file `ini_lookup` exemplar (text/section/key views +
+`dflt`): flat char state machine over `string_view::at()`,
+early return on match, loud abort on malformed. Pure core
+`iniFwd` proved against the independent line-based oracle
+`iniScan` (`iniLookupFwdEq`, clean inputs only — the one
+documented scope limit is match-with-trailing-junk, where
+the machine leniently returns and the oracle rejects).
+Proof: line-step lemmas per shape (blank/comment/section/
+pair-match/pair-miss + unterminated finals), classify
+inversions, signExtend injectivity + match-guard bridge,
+suffix induction, entry wrapper — zero sorrys. Footprint
+twin (`bindMemArgs_iniLookup`, three disjoint singletons)
++ `Derived` noalias entry; differential fuzz vs native
+(`DiffIniLookup`: forward/oracle/native agree on clean
+inputs, edges + random trials).
+- Acceptance: `Circe.Emit.IniLookup` builds clean (zero
+  sorrys), `GOLDENINILOOKUP-OK`, `DIFFINILOOKUP-OK` green,
+  full gate green; single translation unit, no manifest.

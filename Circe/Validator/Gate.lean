@@ -70,6 +70,7 @@ import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
 import Circe.Emit.VecCompose
+import Circe.Emit.IniLookup
 import Circe.Crypto.Block
 import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
@@ -1648,7 +1649,7 @@ def forbiddenOp (text : String) : Option String :=
   else if containsSubstr text "setjmp" then some "`setjmp` (non-local control flow)"
   else if containsSubstr text "longjmp" then some "`longjmp` (non-local control flow)"
   else if hasGlobalDef text then some "global state (`cir.global`: only read-only `const` globals, and none yet in v0.1)"
-  else if hasNonHeapGlobal text && !isVecRangeCheckExemptText text then some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
+  else if hasNonHeapGlobal text && !isVecRangeCheckExemptText text && !isViewAtExemptText text && !isAbortExemptText text then some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
   else if containsSubstr text "call_indirect" then some "function pointer (indirect call: no function pointers in v0.1)"
   else if hasBareFuncPtr text then some "function pointer type (no function pointers in v0.1)"
   else if containsSubstr text "stack_save" then some "variable-length array (`stack_save`: no VLAs in v0.1)"
@@ -1873,11 +1874,17 @@ def validate (raw : RawFunc) (oracle : OracleFact) : Validation :=
         .ok { viewBeginFunc with name := raw.name }
       else if isViewEndShape raw then
         .ok { viewEndFunc with name := raw.name }
+      else if isViewSizeShape raw then
+        .ok { viewSizeFunc with name := raw.name }
+      else if isViewAtShape raw then
+        .ok { viewAtFunc with name := raw.name }
       else if isViewSumShape raw then
         .ok { viewSumFunc with name := raw.name }
+      else if isIniLookupShape raw then
+        .ok { iniLookupFunc with name := raw.name }
       else if callsViewWrongShape raw then
         reject raw.name .outOfSubset
-          s!"out-of-subset: function '{raw.name}' calls a known `std::string_view` leaf but not with an admitted (name, arity, site-count) shape: admitted shapes are the `_M_str` `begin` leaf (`view_begin`), the `_M_str` + `_M_len` `end` leaf (`view_end`), and the 2-site `view_sum` range-for entry (`view_sum`) only (known view leaves `{viewBeginName}` / `{viewEndName}`; see docs/SUBSET.md)"
+          s!"out-of-subset: function '{raw.name}' calls a known `std::string_view` leaf but not with an admitted (name, arity, site-count) shape: admitted shapes are the `_M_str` `begin` leaf (`view_begin`), the `_M_str` + `_M_len` `end` leaf (`view_end`), the `_M_len` `size` leaf (`view_size`), the guarded `at()` leaf (`view_at`), the 2-site `view_sum` range-for entry (`view_sum`), and the `ini_lookup` state-machine entry (`ini_lookup`) only (known view leaves `{viewBeginName}` / `{viewEndName}` / `{viewSizeName}` / `{viewAtName}`; see docs/SUBSET.md)"
       else if isStdVecSizeShape raw then
         .ok { stdVecSizeFunc with name := raw.name }
       else if isStdVecGrowCapacityShape raw then
