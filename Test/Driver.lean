@@ -85,6 +85,7 @@ import GoldenArraySort
 import GoldenArraySort8
 import GoldenBox
 import GoldenCalls
+import GoldenCaller
 import GoldenFlow
 import GoldenFreeDiscipline
 import GoldenM2Setup
@@ -2785,6 +2786,7 @@ def checkSuites : List Job :=
    ("golden-phase6", GoldenPhase6.main),
    ("golden-phase7", GoldenPhase7.main),
    ("golden-calls", GoldenCalls.main),
+   ("golden-caller", GoldenCaller.main),
    ("golden-struct", GoldenStruct.main),
    ("golden-flow", GoldenFlow.main),
    ("golden-width", GoldenWidth.main),
@@ -2895,7 +2897,7 @@ def suiteModules : List String :=
    "DiffTadd",
    "DiffVec", "DiffVec2", "DiffVec64", "DiffVecLeak", "DiffVecRealloc", "DiffVecRead", "DiffVecAt", "DiffVecAtSum", "DiffVecMarkCount", "DiffVecMarkCountC", "DiffVecMatAt", "DiffVecStackPush", "DiffVecDfs", "DiffVecBfs", "DiffVecDfsGrow", "DiffVecKadane", "DiffVecBinarySearch", "DiffVecTwoSum", "DiffVecAtSet", "DiffVecMergeInto", "DiffVecTransformAdd", "DiffVecPartition", "DiffVecSelectionSort", "DiffVecMergeSort", "DiffVecQuicksort", "DiffVecHeapSort", "DiffVecReverse", "DiffVecSegReverse", "DiffVecRotate", "DiffVecListRev",
    "DiffView", "DiffIniLookup", "DiffIniMulti", "DiffReserve", "DiffInsert", "DiffErase", "DiffSort", "DiffWidth", "DiffXorN", "DiffQr", "DiffChacha", "DiffChacha20Encrypt", "DiffSha", "DiffOverload", "DiffArray",
-   "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenFlow",
+   "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenCaller", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
    "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",

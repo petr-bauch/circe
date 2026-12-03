@@ -79,6 +79,7 @@ import Circe.Crypto.Stream
 import Circe.Validator.GrowLeaves
 import Circe.Validator.Gate.Leaves
 import Circe.Validator.Gate.Shapes
+import Circe.Validator.Caller
 
 /-! ## M3b: derived noalias (C only, text-derived, no oracle) -/
 
@@ -1303,14 +1304,18 @@ def validate (raw : RawFunc) (oracle : OracleFact) : Validation :=
     (The M2b int-only entry needs its fact, like every int-only func.)
     Single-pointer entries (exactly one live pointer param, L-ptr
     exemption) likewise validate under a synthetic `unknown` fact:
-    with nothing to alias, `unknown` is the honest verdict. -/
+    with nothing to alias, `unknown` is the honest verdict.
+    Phase 2 (`runGenericPhase`) then admits straight-line generic
+    callers whose callees phase 1 admitted (fixpoint over the DAG). -/
 def validateModule (text : String) (facts : List OracleFact) :
     List (String × Validation) :=
   match parseModule text with
   | none =>
     [("module", reject "module" .outOfSubset
       "out-of-subset: parse failed: no `cir.func` signature found")]
-  | some ir => (ir.funcs.filter isFuncDef).map (fun raw =>
+  | some ir =>
+    let defs := ir.funcs.filter isFuncDef
+    let phase1 := defs.map (fun raw =>
       match lookupOracle facts raw.name with
       | none =>
         if raw.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
@@ -1320,6 +1325,7 @@ def validateModule (text : String) (facts : List OracleFact) :
           (raw.name, reject raw.name .outOfSubset
             s!"out-of-subset: function '{raw.name}' is defined but has no oracle fact (wiring error; refusing to translate)")
       | some fact => (raw.name, validate raw fact))
+    runGenericPhase defs phase1
 
 /-- End-to-end module pipeline: validate every defined function, emit
     each to file bytes. Errors are message strings; success pairs each
