@@ -379,18 +379,6 @@ theorem evalExpr_ueq_u64 (e₁ e₂ : CExpr) (ρ : Env) (x y : BitVec 64)
     evalExpr (.ueq e₁ e₂) ρ = .ok (.b (x == y)) := by
   simp [evalExpr, h₁, h₂]
 
-/-- `break_` signals at program level. -/
-theorem evalProgStmt_break_ok (prog : Prog) (F : Nat) (ρ : Env) :
-    evalProgStmt prog F .break_ ρ = .ok (ρ, .broke) := by
-  simpa [evalProgStmt] using (evalStmtFuel_break F ρ)
-
-/-- `skip` falls through at program level. -/
-theorem evalProgStmt_skip_ok (prog : Prog) (F : Nat) (ρ : Env) :
-    evalProgStmt prog F .skip ρ = .ok (ρ, .fellThrough) := by
-  simpa [evalProgStmt] using
-    (show evalStmtFuel F .skip ρ = .ok (ρ, .fellThrough) by
-      cases F <;> simp [evalStmtFuel, evalStmtZero, evalStmtWith])
-
 /-- `seq` propagates `broke` at program level. -/
 theorem evalProgStmt_seq_broke_ok (prog : Prog) (F : Nat) (a b : CStmt)
     (ρ ρ' : Env)
@@ -628,7 +616,7 @@ theorem searchInnerBump (prog : Prog) (F : Nat) (ρ : Env)
         (.stdVecAt "b" (.var "j")))
         .break_ .skip) ρ = .ok (ρ, .fellThrough) :=
     (evalProgStmt_if_false _ _ _ _ _ _ hune).trans
-      (evalProgStmt_skip_ok prog F ρ)
+      (evalProgStmt_skip prog F ρ)
   have hev1 : evalExpr (.lit (.u64 (BitVec.ofNat 64 1))) ρ =
       .ok (.u64 (BitVec.ofNat 64 1)) := by simp [evalExpr, litVal]
   have hevJ1 : evalExpr (.uadd (.var "j")
@@ -786,7 +774,7 @@ theorem searchHitSkip (prog : Prog) (F : Nat) (ρ : Env)
       (.if_ (.ueq (.var "j") (.stdVecLen "b"))
         (.return_ (.var "i")) .skip) ρ = .ok (ρ, .fellThrough) :=
     (evalProgStmt_if_false _ _ _ _ _ _ hueq).trans
-      (evalProgStmt_skip_ok prog F ρ)
+      (evalProgStmt_skip prog F ρ)
   simp only [vecSearchHit]
   exact hif
 

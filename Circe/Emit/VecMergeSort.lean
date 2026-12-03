@@ -213,13 +213,6 @@ theorem bv64_add_toNat (x y : BitVec 64)
   rw [BitVec.toNat_add]
   exact Nat.mod_eq_of_lt h
 
-/-- Program-level `skip` (leaves delegate). -/
-theorem evalProgStmt_skip (prog : Prog) (F : Nat) (ρ : Env) :
-    evalProgStmt prog F .skip ρ = .ok (ρ, .fellThrough) := by
-  simpa [evalProgStmt] using
-    (show evalStmtFuel F .skip ρ = .ok (ρ, .fellThrough) by
-      cases F <;> simp [evalStmtFuel, evalStmtZero, evalStmtWith])
-
 /-- Invariant preservation across `assign` (one lemma per assigned
     variable; `n`/`a`/`tmp` are never assigned). -/
 theorem sortInv_update_lo (ρ ρ' : Env) (la lt : List (BitVec 32))

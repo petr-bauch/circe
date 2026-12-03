@@ -92,6 +92,22 @@ See `PIPELINE.md` for stages and trust, `SUBSET.md` for the admitted
 subset, `VERIFYING.md` for the user workflow, `ROADMAP.md` for next
 milestones, `PINS.md` for toolchain pins.
 
+## Working conventions (line budget)
+
+Every `Circe/**/*.lean` file stays under ~2,500 lines
+(`tools/check-line-budget.sh`; report-only by default, `--check` to
+fail). Split by existing seams, never by raw line count: one family
+per part (`Circe.Emit.SpecStubs.*`, `Circe.Validator.Shapes.*`,
+`Circe.Specs.*`, …) with the original file kept as a thin
+aggregator that only re-exports the parts, following the
+`VecCompose` / `VecGrow` precedent. Definitions move verbatim —
+same names, same statements and proofs — so goldens, `out/`
+regeneration, and the `Test/Driver.lean` content asserts keep
+passing; only the asserted file paths move with the definitions.
+New fragments are born split: forward + proofs in
+`Circe.Emit/<Frag>.lean`, specs in `Circe.Specs/<Family>.lean`,
+transfer in `Circe.Transfer/<Frag>.lean`.
+
 ## Mid-term goal
 
 A viable verification platform for modern C++: the subset of C++ that

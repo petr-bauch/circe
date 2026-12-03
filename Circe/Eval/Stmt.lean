@@ -1027,6 +1027,22 @@ theorem evalStmtFuel_continue (f : Nat) (ρ : Env) :
     evalStmtFuel f .continue_ ρ = .ok (ρ, .continued) := by
   cases f <;> rfl
 
+/-- `skip` falls through at program level (any program, any fuel).
+    Subsumes the per-file copies in `VecDfsGrow` / `VecMergeSort` /
+    `VecSearch` (all proved the identical statement). -/
+theorem evalProgStmt_skip (prog : Prog) (F : Nat) (ρ : Env) :
+    evalProgStmt prog F .skip ρ = .ok (ρ, .fellThrough) := by
+  simpa [evalProgStmt] using
+    (show evalStmtFuel F .skip ρ = .ok (ρ, .fellThrough) by
+      cases F <;> simp [evalStmtFuel, evalStmtZero, evalStmtWith])
+
+/-- `break_` signals at program level (any program, any fuel).
+    Subsumes the `VecSearch` wrapper over the general
+    `evalStmtFuel_break`. -/
+theorem evalProgStmt_break_ok (prog : Prog) (F : Nat) (ρ : Env) :
+    evalProgStmt prog F .break_ ρ = .ok (ρ, .broke) := by
+  simpa [evalProgStmt] using (evalStmtFuel_break F ρ)
+
 /-- `seq` propagates `broke` (the second component never runs). -/
 theorem evalStmtFuel_seq_broke (f : Nat) (a b : CStmt)
     (ρ ρ' : Env)

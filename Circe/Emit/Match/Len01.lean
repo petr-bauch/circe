@@ -1,0 +1,887 @@
+/-
+Circe.Emit.Match — `matchFrag`: recognition of the admitted `Func`
+shapes.
+
+Sits after all fragment modules (it pattern-matches on every canonical
+shape) with one `rfl` linkage theorem per shape. `emitFunc`/`emitSpec`
+(in `Circe.Emit`) dispatch on exactly this function.
+-/
+/- Arms with 0-1 parameters (split from `matchFrag`, line budget;
+dispatched by `matchFrag` in `Circe.Emit.Match`). -/
+import Circe.Emit.Fragment
+import Circe.Emit.Add
+import Circe.Emit.Choose
+import Circe.Emit.Sum
+import Circe.Emit.SumTwo
+import Circe.Emit.VecAt
+import Circe.Emit.VecAtSum
+import Circe.Emit.VecMarkCount
+import Circe.Emit.VecMatAt
+import Circe.Emit.VecStackPush
+import Circe.Emit.VecKadane
+import Circe.Emit.VecBinarySearch
+import Circe.Emit.VecTwoSum
+import Circe.Emit.VecAtSet
+import Circe.Emit.VecReverse
+import Circe.Emit.VecSegReverse
+import Circe.Emit.VecRotate
+import Circe.Emit.VecListRev
+import Circe.Emit.LinkedReverse
+import Circe.Emit.ListLength
+import Circe.Emit.ListAppend
+import Circe.Emit.ListRotateLeft
+import Circe.Emit.PushFront
+import Circe.Emit.ListErase
+import Circe.Emit.ListFilter
+import Circe.Emit.ListUnique
+import Circe.Emit.ListFind
+import Circe.Emit.BstSearch
+import Circe.Emit.BstInsert
+import Circe.Emit.BstInorder
+import Circe.Emit.ListCopy
+import Circe.Emit.ListMerge
+import Circe.Emit.ListClear
+import Circe.Emit.ListSortedInsert
+import Circe.Emit.VecMergeInto
+import Circe.Emit.VecMergeRuns
+import Circe.Emit.VecMergeSort
+import Circe.Emit.VecDfs
+import Circe.Emit.VecBfs
+import Circe.Emit.VecDfsGrow
+import Circe.Emit.VecQuicksort
+import Circe.Emit.VecHeapSort
+import Circe.Emit.VecTransformAdd
+import Circe.Emit.VecPartition
+import Circe.Emit.VecRemove
+import Circe.Emit.VecPartialSum
+import Circe.Emit.VecIntersect
+import Circe.Emit.VecMismatch
+import Circe.Emit.VecSearch
+import Circe.Emit.VecFind
+import Circe.Emit.VecCopyIf
+import Circe.Emit.VecUnion
+import Circe.Emit.VecDifference
+import Circe.Emit.VecSelectionSort
+import Circe.Emit.VecUnique
+import Circe.Emit.VecUniqueCopy
+import Circe.Emit.VecReverseCopy
+import Circe.Emit.VecPartitionCopy
+import Circe.Emit.Vec
+import Circe.Emit.Vec64
+import Circe.Emit.Vec2
+import Circe.Emit.VecRealloc
+import Circe.Emit.Calls
+import Circe.Emit.Struct
+import Circe.Emit.Method
+import Circe.Emit.Acc
+import Circe.Emit.Bitwise
+import Circe.Emit.XorBuf
+import Circe.Crypto.Block
+import Circe.Crypto.ShaBlock
+import Circe.Crypto.Stream
+import Circe.Emit.Move
+import Circe.Emit.Array
+import Circe.Emit.ArraySort
+import Circe.Emit.ArraySort8
+import Circe.Emit.Optional
+import Circe.Emit.Reborrow
+import Circe.Emit.Reborrow34
+import Circe.Emit.WrPair
+import Circe.Emit.CondPair
+import Circe.Emit.AliasCond
+import Circe.Emit.AliasCond2
+import Circe.Emit.Span
+import Circe.Emit.View
+import Circe.Emit.VecRead
+import Circe.Emit.VecGrow
+import Circe.Emit.VecCompose
+import Circe.Emit.IniLookup
+import Circe.Emit.Box
+import Circe.Emit.Flow
+import Circe.Emit.Match.Eq
+
+-- The structural match is near the compiler heartbeat limit (each arm
+-- splits the equation compilation); F1's arm needs headroom (H3's
+-- heap arm pushed past 400000).
+set_option maxHeartbeats 800000 in
+/-- `matchFrag` arms keyed by parameter-list length (0-1).
+    Disjoint by arity: an input has exactly one length, so only this
+group's arms can match it, in original relative order. -/
+def matchFragLen01 : Func → Option FragKind
+  | ⟨_, [⟨"x", .i 32, .owned⟩], _,
+      .return_ (.neg (.var "x"))⟩ => some .neg
+  | ⟨_, [⟨"p", .i 32, .mutBorrow _⟩], _,
+      .return_ (.add (.var "p") (.lit (.i32 one)))⟩ =>
+    if one == 1 then some .incr else none
+  | ⟨_, [⟨"x", .i 32, .mutBorrow _⟩], _,
+      .seq (.let_ "t" _ e1) e2⟩ =>
+    if isReborrowBody e1 e2 then some .reborrow
+    else if isReborrow34Body e1 e2 then some .reborrow34 else none
+  | ⟨_, [⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "v" _ (.vnew (.var "n")))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "j" _ (.lit (.u32 j0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.vset "v" (.var "i") (.var "i"))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one1))))))
+      (.seq (.while_ (.ult (.var "j") (.var "n"))
+              (.seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "j"))))
+                    (.assign "j" (.uadd (.var "j") (.lit (.u32 one2))))))
+      (.seq (.vfree "v")
+            (.return_ (.var "s"))))))))⟩ =>
+    if i0 == 0 && s0 == 0 && j0 == 0 && one1 == 1 && one2 == 1 then
+      some .vec
+    else none
+  | ⟨_, [⟨"n", .u 64, .owned⟩], _,
+      .seq (.let_ "v" _ (.vnew (.var "n")))
+      (.seq (.let_ "i" _ (.lit (.u64 i0)))
+      (.seq (.let_ "s" _ (.lit (.u64 s0)))
+      (.seq (.let_ "j" _ (.lit (.u64 j0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.vset "v" (.var "i") (.var "i"))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u64 one1))))))
+      (.seq (.while_ (.ult (.var "j") (.var "n"))
+              (.seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "j"))))
+                    (.assign "j" (.uadd (.var "j") (.lit (.u64 one2))))))
+      (.seq (.vfree "v")
+            (.return_ (.var "s"))))))))⟩ =>
+    if i0 == 0 && s0 == 0 && j0 == 0 && one1 == 1 && one2 == 1 then
+      some .vec64
+    else none
+  | ⟨_, [⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "a" _ (.vnew (.var "n")))
+      (.seq (.let_ "b" _ (.vnew (.var "n")))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.let_ "j" _ (.lit (.u32 j0)))
+      (.seq (.let_ "k" _ (.lit (.u32 k0)))
+      (.seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.vset "a" (.var "i") (.var "i"))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one1))))))
+      (.seq (.while_ (.ult (.var "j") (.var "n"))
+              (.seq (.vset "b" (.var "j") (.vget "a" (.var "j")))
+                    (.assign "j" (.uadd (.var "j") (.lit (.u32 one2))))))
+      (.seq (.while_ (.ult (.var "k") (.var "n"))
+              (.seq (.assign "s" (.uadd (.var "s") (.vget "b" (.var "k"))))
+                    (.assign "k" (.uadd (.var "k") (.lit (.u32 one3))))))
+      (.seq (.vfree "a")
+      (.seq (.vfree "b")
+            (.return_ (.var "s"))))))))))))⟩ =>
+    if i0 == 0 && j0 == 0 && k0 == 0 && s0 == 0 &&
+        one1 == 1 && one2 == 1 && one3 == 1 then
+      some .vec2
+    else none
+  | ⟨_, [⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "v" _ (.vnew (.var "n")))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.let_ "m" _ (.uadd (.var "n") (.var "n")))
+      (.seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "j" _ (.var "n"))
+      (.seq (.let_ "k" _ (.lit (.u32 k0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.vset "v" (.var "i") (.var "i"))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one1))))))
+      (.seq (.vrealloc "v" (.var "m"))
+      (.seq (.while_ (.ult (.var "j") (.var "m"))
+              (.seq (.vset "v" (.var "j") (.var "j"))
+                    (.assign "j" (.uadd (.var "j") (.lit (.u32 one2))))))
+      (.seq (.while_ (.ult (.var "k") (.var "m"))
+              (.seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "k"))))
+                    (.assign "k" (.uadd (.var "k") (.lit (.u32 one3))))))
+      (.seq (.vfree "v")
+            (.return_ (.var "s"))))))))))))⟩ =>
+    if i0 == 0 && s0 == 0 && k0 == 0 &&
+        one1 == 1 && one2 == 1 && one3 == 1 then
+      some .vecRealloc
+    else none
+  | ⟨_, [⟨"state", .array (.u 32) _, .mutBorrow _⟩], _, body⟩ =>
+    -- K4 block kernel: copy `state` to `x`, ten double-rounds, add-back,
+    -- returning the state buffer (counter inits pinned; the loop bodies
+    -- are exact constants, compared structurally — `CType` nests
+    -- `List CType`, which defeats `deriving DecidableEq`, so the
+    -- comparison is a manual boolean recursion).
+    match body with
+    | .seq (.let_ "x" _ (.var "state"))
+        (.seq (.let_ "r" _ (.lit (.u64 rzero)))
+        (.seq rw
+        (.seq (.let_ "i" _ (.lit (.u64 izero)))
+        (.seq aw (.return_ (.var "state")))))) =>
+      if rzero.toNat == 0 && izero.toNat == 0 && beqStmt rw roundWhile &&
+          beqStmt aw addWhile then some .chachaBlock
+      else none
+    | _ => none
+  | ⟨_, [⟨"st", .array (.u 32) _, .mutBorrow _⟩], _, body⟩ =>
+    -- K5c block kernel: five fixed loops in fixed order (`init`,
+    -- `sched`, `vinit`, `compress`, `add`), separated by buffer/counter
+    -- lets with exact names (`w`, `t`, `u`, `v`, `i`, `K`, `r`, `j`),
+    -- returning the state buffer. The loop bodies are exact constants,
+    -- compared via `beqStmt` against `Circe.Crypto.ShaBlock`.
+    match body with
+    | .seq (.let_ "w" _ _)
+      (.seq (.let_ "t" _ _)
+      (.seq iw
+      (.seq (.let_ "u" _ _)
+      (.seq sw
+      (.seq (.let_ "v" _ _)
+      (.seq (.let_ "i" _ _)
+      (.seq vw
+      (.seq (.let_ "K" _ _)
+      (.seq (.let_ "r" _ _)
+      (.seq cw
+      (.seq (.let_ "j" _ _)
+      (.seq aw (.return_ (.var "st")))))))))))))) =>
+      if beqStmt iw initWhile && beqStmt sw schedWhile &&
+          beqStmt vw vinitWhile && beqStmt cw compressWhile &&
+          beqStmt aw shaAddWhile then some .sha256Compress
+      else none
+    | _ => none
+  | ⟨_, [⟨"this", .struct "Point" _, .owned⟩], _,
+      .return_ (.add (.fget "this" "x") (.fget "this" "y"))⟩ =>
+    some .methodSum
+  | ⟨_, [⟨"p", .struct "Point" _, .owned⟩], _, body⟩ =>
+    -- Mangled callee + list literal: body matched separately (cf.
+    -- `addCall` note).
+    match body with
+    | .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
+        (.return_ (.var "s")) => some .pointSumRef
+    | _ => none
+  | ⟨fname, [], _, .return_ (.lit (.i32 z))⟩ =>
+    -- Two structurally identical fragments share this shape (nullary,
+    -- `i32 0`): the `Acc` value ctor and the vector empty-effect
+    -- leaves. The name disambiguates (the only field that differs);
+    -- semantics are identical either way, only the rendering differs.
+    if z == 0 then
+      if isVecUnitName fname then some .vecUnit else some .accCtor
+    else none
+  | ⟨_, [⟨"s", .i 32, .owned⟩], _, .return_ (.var "s")⟩ =>
+    some .accGet
+  | ⟨_, [⟨"t", .i 32, .owned⟩], _, .return_ (.var "t")⟩ =>
+    some .accDtor
+  | ⟨_, [⟨"x", .i 32, .owned⟩], _, body⟩ =>
+    -- `let_`/`boxFree` chain: body matched separately (nested `.seq`
+    -- patterns inside `⟨⟩` hit the parser quirk, cf. `addCall` note).
+    match body with
+    | .seq (.let_ "p" _ (.boxNew (.var "x")))
+      (.seq (.let_ "r" _ (.boxGet "p"))
+      (.seq (.boxFree "p")
+            (.return_ (.var "r")))) => some .boxThrough
+    | _ => none
+  | ⟨_, [⟨"n", .u 32, .owned⟩], _, body⟩ =>
+    match body with
+    | .seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.if_ (.ueq (.var "i") (.lit (.u32 c2)))
+                      (.seq (.assign "i" (.uadd (.var "i")
+                              (.lit (.u32 one1)))) .continue_) .skip)
+                    (.seq (.if_ (.ueq (.var "i") (.lit (.u32 c8)))
+                              .break_ .skip)
+                          (.seq (.assign "s" (.uadd (.var "s") (.var "i")))
+                                (.assign "i" (.uadd (.var "i")
+                                  (.lit (.u32 one2))))))))
+            (.return_ (.var "s")))) =>
+      if s0 == 0 && i0 == 0 && c2 == 2 && c8 == 8 && one1 == 1 && one2 == 1 then
+        some .skip
+      else none
+    | _ => none
+  | ⟨_, [⟨"x", .u 32, .owned⟩], _, body⟩ =>
+    match body with
+    | .if_ (.ueq (.var "x") (.lit (.u32 c0)))
+        (.return_ (.lit (.u32 r0)))
+        (.if_ (.ueq (.var "x") (.lit (.u32 c1)))
+              (.return_ (.lit (.u32 r1)))
+              (.return_ (.lit (.u32 r2)))) =>
+      if c0 == 0 && c1 == 1 && r0 == 10 && r1 == 20 && r2 == 30 then
+        some .cls
+      else if c0 == 0 && c1 == 1 && r0 == 10 && r1 == 10 && r2 == 30 then
+        some .clsFall
+      else none
+    | .seq (.let_ "r" (.u 32) (.lit (.u32 v99)))
+        (.seq (.if_ (.ueq (.var "x") (.lit (.u32 c0)))
+                  (.assign "r" (.lit (.u32 r0)))
+                  .skip)
+        (.seq (.if_ (.ueq (.var "x") (.lit (.u32 c1)))
+                  (.assign "r" (.lit (.u32 r1)))
+                  .skip)
+              (.return_ (.var "r")))) =>
+      if v99 == 99 && c0 == 0 && r0 == 10 && c1 == 1 && r1 == 20 then
+        some .clsBreak
+      else none
+    | .if_ (.ueq (.var "x") (.lit (.u32 c0)))
+        (.return_ (.lit (.u32 r0)))
+        (.if_ (.ueq (.var "x") (.lit (.u32 c1)))
+              (.return_ (.lit (.u32 r1)))
+              (.if_ (.ueq (.var "x") (.lit (.u32 c2)))
+                    (.return_ (.lit (.u32 r2)))
+                    (.if_ (.ueq (.var "x") (.lit (.u32 c3)))
+                          (.return_ (.lit (.u32 r3)))
+                          (.if_ (.ueq (.var "x") (.lit (.u32 c4)))
+                                (.return_ (.lit (.u32 r4)))
+                                (.if_ (.ueq (.var "x") (.lit (.u32 c5)))
+                                      (.return_ (.lit (.u32 r5)))
+                                      (.if_ (.ueq (.var "x") (.lit (.u32 c6)))
+                                            (.return_ (.lit (.u32 r6)))
+                                            (.if_ (.ueq (.var "x") (.lit (.u32 c7)))
+                                                  (.return_ (.lit (.u32 r7)))
+                                                  (.return_ (.lit (.u32 r8)))))))))) =>
+      if c0 == 0 && c1 == 1 && c2 == 2 && c3 == 3 && c4 == 4 &&
+          c5 == 5 && c6 == 6 && c7 == 7 &&
+          r0 == 0 && r1 == 10 && r2 == 20 && r3 == 30 && r4 == 40 &&
+          r5 == 50 && r6 == 60 && r7 == 70 && r8 == 80 then
+        some .clsDense
+      else none
+    | _ => none
+  | ⟨_, [⟨"a", .array (.i 32) 4, .sharedBorrow⟩], _, body⟩ =>
+    -- 8-deep `.seq` chain: body matched separately (nested `.seq`
+    -- patterns inside `⟨⟩` hit the parser quirk, cf. `addCall` note).
+    match body with
+    | .seq (.let_ "i0" _ (.lit (.u64 l0)))
+      (.seq (.callRet "e0" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i0"])
+      (.seq (.let_ "i1" _ (.lit (.u64 l1)))
+      (.seq (.callRet "e1" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i1"])
+      (.seq (.let_ "i2" _ (.lit (.u64 l2)))
+      (.seq (.callRet "e2" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i2"])
+      (.seq (.let_ "i3" _ (.lit (.u64 l3)))
+      (.seq (.callRet "e3" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i3"])
+             (.return_ (.add (.add (.add (.var "e0") (.var "e1"))
+               (.var "e2")) (.var "e3")))))))))) =>
+      if l0 == 0 && l1 == 1 && l2 == 2 && l3 == 3 then
+        some .arraySum
+      else none
+    | _ => none
+  | ⟨_, [⟨"a", .array (.u 32) sz, .mutBorrow 0⟩], _, body⟩ =>
+    -- Sort loop: body matched separately (nested `.seq`/`.while_`
+    -- patterns inside `⟨⟩` hit the parser quirk, cf. `arraySum`).
+    -- Size-generic arm: the bound must equal the array size, and the
+    -- size must be admitted (4 | 8 — the gate stays authoritative;
+    -- this is defense in depth).
+    match body with
+    | .seq (.let_ "i" _ (.lit (.u64 one)))
+      (.seq (.while_ (.ult (.var "i") (.lit (.u64 four))) _)
+        (.return_ (.var "a"))) =>
+      if one == 1 && four.toNat == sz && (sz == 4 || sz == 8) then
+        some .insertionSort
+      else none
+    | _ => none
+  | ⟨_, [], _, .seq (.let_ "a" _ (.lit (.arr32 init))) rest⟩ =>
+    -- One `.seq` level in the outer pattern (deeper nesting inside
+    -- `⟨⟩` hits the parser quirk); the tail matches at `CStmt` level.
+    match rest with
+    | .seq (.callProg "s" "_Z14insertion_sortRSt5arrayIjLm4EE" ["a"])
+      (.seq (.let_ "i0" _ (.lit (.u64 l0)))
+      (.seq (.callRet "e0" "_ZNSt5arrayIjLm4EEixEm" ["s", "i0"])
+      (.seq (.let_ "i1" _ (.lit (.u64 l1)))
+      (.seq (.callRet "e1" "_ZNSt5arrayIjLm4EEixEm" ["s", "i1"])
+      (.seq (.let_ "i2" _ (.lit (.u64 l2)))
+      (.seq (.callRet "e2" "_ZNSt5arrayIjLm4EEixEm" ["s", "i2"])
+      (.seq (.let_ "i3" _ (.lit (.u64 l3)))
+      (.seq (.callRet "e3" "_ZNSt5arrayIjLm4EEixEm" ["s", "i3"])
+             (.return_ (.uadd (.uadd (.uadd (.var "e0") (.var "e1"))
+               (.var "e2")) (.var "e3"))))))))))) =>
+      if l0 == 0 && l1 == 1 && l2 == 2 && l3 == 3 &&
+        init == [BitVec.ofNat 32 3, BitVec.ofNat 32 1,
+          BitVec.ofNat 32 2, BitVec.ofNat 32 0] then
+        some .arraySortSum
+      else none
+    | .seq (.callProg "s" "_Z15insertion_sort8RSt5arrayIjLm8EE" ["a"])
+      (.seq (.let_ "i0" _ (.lit (.u64 l0)))
+      (.seq (.callRet "e0" "_ZNSt5arrayIjLm8EEixEm" ["s", "i0"])
+      (.seq (.let_ "i1" _ (.lit (.u64 l1)))
+      (.seq (.callRet "e1" "_ZNSt5arrayIjLm8EEixEm" ["s", "i1"])
+      (.seq (.let_ "i2" _ (.lit (.u64 l2)))
+      (.seq (.callRet "e2" "_ZNSt5arrayIjLm8EEixEm" ["s", "i2"])
+      (.seq (.let_ "i3" _ (.lit (.u64 l3)))
+      (.seq (.callRet "e3" "_ZNSt5arrayIjLm8EEixEm" ["s", "i3"])
+      (.seq (.let_ "i4" _ (.lit (.u64 l4)))
+      (.seq (.callRet "e4" "_ZNSt5arrayIjLm8EEixEm" ["s", "i4"])
+      (.seq (.let_ "i5" _ (.lit (.u64 l5)))
+      (.seq (.callRet "e5" "_ZNSt5arrayIjLm8EEixEm" ["s", "i5"])
+      (.seq (.let_ "i6" _ (.lit (.u64 l6)))
+      (.seq (.callRet "e6" "_ZNSt5arrayIjLm8EEixEm" ["s", "i6"])
+      (.seq (.let_ "i7" _ (.lit (.u64 l7)))
+      (.seq (.callRet "e7" "_ZNSt5arrayIjLm8EEixEm" ["s", "i7"])
+             (.return_ (.uadd (.uadd (.uadd (.uadd (.uadd (.uadd
+               (.uadd (.var "e0") (.var "e1")) (.var "e2")) (.var "e3"))
+               (.var "e4")) (.var "e5")) (.var "e6")) (.var "e7"))))))))))))))))))) =>
+      if l0 == 0 && l1 == 1 && l2 == 2 && l3 == 3 &&
+        l4 == 4 && l5 == 5 && l6 == 6 && l7 == 7 &&
+        init == [BitVec.ofNat 32 3, BitVec.ofNat 32 1,
+          BitVec.ofNat 32 2, BitVec.ofNat 32 0, BitVec.ofNat 32 7,
+          BitVec.ofNat 32 5, BitVec.ofNat 32 6, BitVec.ofNat 32 4] then
+        some .arraySortSum
+      else none
+    | _ => none
+  | ⟨_, [⟨"b", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _,
+      .return_ (.optHas "b")⟩ =>
+    some .optHas
+  | ⟨_, [⟨"o", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _,
+      .return_ (.optHas "o")⟩ =>
+    some .optHasValue
+  | ⟨_, [⟨"p", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _,
+      .return_ (.optGet "p")⟩ =>
+    some .optGet
+  | ⟨_, [⟨"o", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _,
+      .return_ (.optGet "o")⟩ =>
+    some .optDerefOp
+  | ⟨_, [⟨"o", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _,
+      .if_ (.optHas "o") (.return_ (.optGet "o")) .fail⟩ =>
+    some .optValueOp
+  | ⟨_, [], _, .fail⟩ =>
+    some .optThrow
+  | ⟨_, [⟨"o", .struct "std::optional<int>" [.i 32, .bool],
+         .sharedBorrow⟩], _, body⟩ =>
+    -- Two prog shapes share the `[o]` params: matched on the body
+    -- (nested `.seq`/`.if_` patterns inside `⟨⟩` hit the parser
+    -- quirk, cf. the `arraySum` note above).
+    match body with
+    | .seq (.callRet "r"
+        "_ZNKSt22_Optional_payload_baseIiE6_M_getEv" ["o"])
+        (.return_ (.var "r")) =>
+      some .optImplGet
+    | .seq (.callRet "h" "_ZNKSt8optionalIiE9has_valueEv" ["o"])
+        (.if_ (.var "h")
+          (.seq (.callRet "v" "_ZNKRSt8optionalIiEdeEv" ["o"])
+                (.return_ (.var "v")))
+          (.return_ (.lit (.i32 neg1)))) =>
+      if neg1 == (-1 : BitVec 32) then some .optDeref else none
+    | .seq (.callRet "h" "_ZNKSt8optionalIiE9has_valueEv" ["o"])
+        (.if_ (.var "h")
+          (.seq (.callRet "v" "_ZNKRSt8optionalIiE5valueEv" ["o"])
+                (.return_ (.var "v")))
+          (.return_ (.lit (.i32 neg1)))) =>
+      if neg1 == (-1 : BitVec 32) then some .optValue else none
+    | _ => none
+  | ⟨_, [⟨"e", .struct "std::__detail::__extent_storage" [.u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.spanLen "e")⟩ =>
+    some .spanExtent
+  | ⟨_, [⟨"s", .struct "std::span<const int>" [.u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.spanLen "s")⟩ =>
+    some .spanSize
+  | ⟨_, [⟨"s", .struct "std::span<const int>" [.u 64, .u 64],
+         .sharedBorrow⟩], _, body⟩ =>
+    -- The entry body nests three `.seq` plus the `while_` loop:
+    -- matched on the body outside `⟨⟩` (cf. the `optDeref` quirk
+    -- note above).
+    match body with
+    | .seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.spanLen "s"))
+              (.seq (.assign "t"
+                      (.add (.var "t") (.spanAt "s" (.var "i"))))
+                (.assign "i"
+                  (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "t")))) =>
+      if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
+          one == BitVec.ofNat 64 1 then some .spanSum else none
+    | _ => none
+  | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.lit (.u64 z0))⟩ =>
+    if z0 == BitVec.ofNat 64 0 then some .viewBegin else none
+  | ⟨fname, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.viewLen "s")⟩ =>
+    -- `size` and `end` fuse to the same read; the callee name
+    -- disambiguates (the nullary-arm precedent: the name is the
+    -- only field that differs).
+    if fname == viewSizeName then some .viewSize else some .viewEnd
+  | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩], _, body⟩ =>
+    match body with
+    | .seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.viewLen "s"))
+              (.seq (.assign "t"
+                      (.add (.var "t") (.viewAt "s" (.var "i"))))
+                (.assign "i"
+                  (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "t")))) =>
+      if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
+          one == BitVec.ofNat 64 1 then some .viewSum else none
+    | _ => none
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.stdVecLen "s")⟩ =>
+    some .vecSize
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.callRet "m" "_ZNKSt6vectorIiSaIiEE4sizeEv" ["v"])
+        (.seq (.let_ "i" (.u 64) (.lit (.u64 0)))
+          (.seq (.let_ "j" (.u 64) (.var "m"))
+            (.seq (.let_ "t" (.i 32) (.lit (.i32 0)))
+              (.seq (.while_ (.ult (.var "i") (.var "j"))
+                (.seq (.assign "j" (.usub (.var "j") (.lit (.u64 1))))
+                  (.seq (.callRet "a" "_ZNSt6vectorIiSaIiEE2atEm" ["v", "i"])
+                    (.seq (.callRet "b" "_ZNSt6vectorIiSaIiEE2atEm" ["v", "j"])
+                      (.seq (.vecSet "v" (.var "i") (.var "b"))
+                        (.seq (.vecSet "v" (.var "j") (.var "a"))
+                          (.assign "i"
+                            (.uadd (.var "i") (.lit (.u64 1))))))))))
+                (.return_ (.var "v")))))))⟩ =>
+    some .vecReverse
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.seq (.let_ "prev" (.struct "Node" [.i 32, .u 32])
+                (.lit .nullptr))
+              (.seq (.let_ "cur" (.struct "Node" [.i 32, .u 32])
+                (.var "head"))
+                (.let_ "nxt" (.struct "Node" [.i 32, .u 32])
+                  (.lit .nullptr))))
+        (.seq (.while_ (.une (.var "cur") (.lit .nullptr))
+                (.seq (.assign "nxt" (.pgetNext (.var "cur")))
+                (.seq (.psetNext (.var "cur") (.var "prev"))
+                (.seq (.assign "prev" (.var "cur"))
+                  (.assign "cur" (.var "nxt"))))))
+          (.return_ (.var "prev"))))⟩ =>
+    some .linkedReverse
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .u 64,
+      (.seq (.seq (.let_ "n" (.u 64) (.lit (.u64 z0)))
+              (.let_ "cur" (.struct "Node" [.i 32, .u 32])
+                (.var "head")))
+        (.seq (.while_ (.une (.var "cur") (.lit .nullptr))
+                (.seq (.assign "cur" (.pgetNext (.var "cur")))
+                  (.assign "n" (.uadd (.var "n")
+                    (.lit (.u64 one))))))
+          (.return_ (.var "n"))))⟩ =>
+    if z0 == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 then
+      some .listLength
+    else none
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+        (.seq (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+          (.seq (.let_ "next" (.struct "Node" [.i 32, .u 32])
+                  (.lit .nullptr))
+            (.seq (.while_ (.une (.var "cur") (.lit .nullptr))
+                    (.if_ (.tif (.une (.var "prev") (.lit .nullptr))
+                              (.ueq (.pgetVal (.var "cur"))
+                                (.pgetVal (.var "prev")))
+                              (.lit (.b false)))
+                      (.seq (.assign "next" (.pgetNext (.var "cur")))
+                        (.seq (.psetNext (.var "prev") (.var "next"))
+                          (.seq (.nfree (.var "cur"))
+                            (.assign "cur" (.var "next")))))
+                      (.seq (.assign "prev" (.var "cur"))
+                        (.assign "cur" (.pgetNext (.var "cur"))))))
+              (.return_ (.var "head"))))))⟩ =>
+    some .listUnique
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.let_ "new_head" (.struct "Node" [.i 32, .u 32])
+              (.lit .nullptr))
+        (.seq (.let_ "tail" (.struct "Node" [.i 32, .u 32])
+                (.lit .nullptr))
+          (.seq (.let_ "cur" (.struct "Node" [.i 32, .u 32])
+                  (.var "head"))
+            (.seq (.while_ (.une (.var "cur") (.lit .nullptr))
+                    (.seq (.let_ "nd"
+                            (.struct "Node" [.i 32, .u 32]) .nnew)
+                      (.seq (.psetVal (.var "nd")
+                              (.pgetVal (.var "cur")))
+                        (.seq (.psetNext (.var "nd")
+                                (.lit .nullptr))
+                          (.seq (.if_ (.ueq (.var "tail")
+                                        (.lit .nullptr))
+                                  (.assign "new_head" (.var "nd"))
+                                  (.psetNext (.var "tail")
+                                    (.var "nd")))
+                            (.seq (.assign "tail" (.var "nd"))
+                              (.assign "cur"
+                                (.pgetNext (.var "cur")))))))))
+              (.return_ (.var "new_head"))))))⟩ =>
+    some .listCopy
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+        (.seq (.let_ "next" (.struct "Node" [.i 32, .u 32])
+                (.lit .nullptr))
+          (.seq (.while_ (.une (.var "cur") (.lit .nullptr))
+                  (.seq (.assign "next" (.pgetNext (.var "cur")))
+                    (.seq (.nfree (.var "cur"))
+                      (.assign "cur" (.var "next")))))
+            (.return_ (.lit .nullptr)))))⟩ =>
+    some .listClear
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩],
+      .u 64,
+      (.seq (.if_ (.ueq (.stdVecLen "v")
+                        (.lit (.u64 z0)))
+                  (.return_ (.lit (.u64 z1)))
+                  .skip)
+        (.seq (.let_ "w" (.u 64) (.lit (.u64 o0)))
+          (.seq (.let_ "r" (.u 64) (.lit (.u64 o1)))
+            (.seq (.while_ (.ult (.var "r") (.stdVecLen "v"))
+                    (.seq (.if_ (.une (.stdVecAt "v" (.var "r"))
+                                      (.stdVecAt "v" (.usub (.var "w")
+                                        (.lit (.u64 s0)))))
+                              (.seq (.vecSet "v" (.var "w")
+                                          (.stdVecAt "v" (.var "r")))
+                                (.assign "w" (.uadd (.var "w")
+                                      (.lit (.u64 v0)))))
+                              .skip)
+                      (.assign "r" (.uadd (.var "r")
+                        (.lit (.u64 v1))))))
+              (.return_ (.var "w"))))))⟩ =>
+    some .vecUnique
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+        (.seq (.while_ (.ult (.var "i") (.stdVecLen "v"))
+                  (.seq (.vecSet "v" (.var "i")
+                            (.add (.stdVecAt "v" (.var "i"))
+                              (.stdVecAt "v" (.usub (.var "i")
+                                (.lit (.u64 z1))))))
+                    (.assign "i" (.uadd (.var "i")
+                      (.lit (.u64 v0))))))
+          (.return_ (.var "v"))))⟩ =>
+    some .vecPartialSum
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.let_ "n" (.u 64) (.stdVecLen "v"))
+        (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+          (.seq (.while_ (.ult (.var "i") (.var "n"))
+                  (.seq (.callRet "m"
+                          "_Z9min_indexRKSt6vectorIiSaIiEEm" ["v", "i"])
+                    (.seq (.let_ "t" (.i 32)
+                              (.stdVecAt "v" (.var "i")))
+                      (.seq (.vecSet "v" (.var "i")
+                                (.stdVecAt "v" (.var "m")))
+                        (.seq (.vecSet "v" (.var "m") (.var "t"))
+                          (.assign "i" (.uadd (.var "i")
+                            (.lit (.u64 v0)))))))))
+            (.return_ (.var "v")))))⟩ =>
+    some .vecSelectionSort
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .if_ (.ult (.lit (.u64 zero)) (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (.lit (.u64 zero'))))
+        .fail⟩ =>
+    if zero == BitVec.ofNat 64 0 && zero' == BitVec.ofNat 64 0 then
+      some .vecAtOne
+    else none
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩], _, body⟩ =>
+    match body with
+    | .seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.stdVecLen "s"))
+              (.if_ (.ult (.var "i") (.stdVecLen "s"))
+                (.seq (.assign "t"
+                        (.add (.var "t") (.stdVecAt "s" (.var "i"))))
+                  (.assign "i"
+                    (.uadd (.var "i") (.lit (.u64 one)))))
+                .fail))
+            (.return_ (.var "t")))) =>
+      if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
+          one == BitVec.ofNat 64 1 then
+        some .vecAtSum
+      else none
+    | .seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.stdVecLen "s"))
+              (.seq (.assign "t"
+                      (.add (.var "t") (.stdVecAt "s" (.var "i"))))
+                (.assign "i"
+                  (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "t")))) =>
+      if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
+          one == BitVec.ofNat 64 1 then some .vecReadSum else none
+    | .seq (.if_ (.ult (.lit (.u64 z0)) (.stdVecLen "s"))
+        (.seq (.let_ "cur" (.i 32) (.stdVecAt "s" (.lit (.u64 z1))))
+          (.let_ "best" (.i 32) (.stdVecAt "s" (.lit (.u64 z2)))))
+        .fail)
+      (.seq (.let_ "x" (.i 32) (.lit (.i32 x0)))
+      (.seq (.let_ "sum" (.i 32) (.lit (.i32 s0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.stdVecLen "s"))
+          (.seq (.assign "x" (.stdVecAt "s" (.var "i")))
+          (.seq (.assign "sum" (.add (.var "cur") (.var "x")))
+          (.seq (.if_ (.slt (.var "sum") (.var "x"))
+                  (.assign "sum" (.var "x")) .skip)
+          (.seq (.assign "cur" (.var "sum"))
+          (.seq (.if_ (.slt (.var "best") (.var "cur"))
+                  (.assign "best" (.var "cur")) .skip)
+            (.assign "i" (.uadd (.var "i") (.lit (.u64 one))))))))))
+        (.return_ (.var "best")))))) =>
+      if z0 == BitVec.ofNat 64 0 && z1 == BitVec.ofNat 64 0 &&
+          z2 == BitVec.ofNat 64 0 && x0 == BitVec.ofNat 32 0 &&
+          s0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 1 &&
+          one == BitVec.ofNat 64 1 then some .vecKadane
+      else none
+    | _ => none
+  | ⟨_, [], _,
+      .return_ (.vgrowNew (.lit (.u64 zero)))⟩ =>
+    if zero == BitVec.ofNat 64 0 then some .vecEmptyCtor else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .if_ (.ult (.lit (.u64 zero)) (.vgrowCap "t"))
+        (.seq (.vgrowFree "t") (.return_ (.var "t")))
+        (.return_ (.var "t"))⟩ =>
+    if zero == BitVec.ofNat 64 0 then some .vecDtor else none
+  | ⟨_, [⟨"p", .u 64, .owned⟩], _,
+      .return_ (.lit (.i32 zero))⟩ =>
+    if zero == BitVec.ofNat 32 0 then some .vecDestroyPtr else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .return_ (.lit (.i32 zero))⟩ =>
+    if zero == BitVec.ofNat 32 0 then some .vecGetTp else none
+  | ⟨_, [], _,
+      .return_ (.lit (.u64 diffmax))⟩ =>
+    if diffmax == stdVecMaxDiffBV then some .vecDiffMax else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .return_ (.lit (.u64 zero))⟩ =>
+    if zero == BitVec.ofNat 64 0 then some .vecBegin else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .return_ (.vgrowLen "t")⟩ =>
+    some .vecEnd
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .return_ (.vgrowCap "t")⟩ =>
+    some .vecCapacity
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .return_ (.usub (.vgrowLen "t") (.lit (.u64 one)))⟩ =>
+    if one == BitVec.ofNat 64 1 then some .vecBack else none
+  | ⟨_, [⟨"p", .u 64, .owned⟩], _,
+      .return_ (.var "p")⟩ =>
+    some .vecIterId
+  | ⟨_, [⟨"n", .u 64, .owned⟩], _, body⟩ =>
+    match body with
+    | .if_ (.ult (.lit (.u64 zero)) (.var "n"))
+        (.if_ (.ult (.lit (.u64 maxdiff)) (.var "n"))
+          .fail
+          (.return_ (.vgrowNew (.var "n"))))
+        (.return_ (.vgrowNew (.lit (.u64 z0)))) =>
+      if zero == BitVec.ofNat 64 0 && maxdiff == stdVecMaxDiffBV &&
+          z0 == BitVec.ofNat 64 0 then some .vecAlloc else none
+    | _ => none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩], _,
+      .seq (.vgrowFree "t") (.return_ (.var "t"))⟩ =>
+    some .vecDealloc
+  | ⟨_, [], .i 32,
+      .seq (.callRet "v0" "_ZNSt6vectorIiSaIiEEC2Ev" [])
+      (.seq (.let_ "c0" (.i 32) (.lit (.i32 c0v)))
+      (.seq (.callProg "v1" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v0", "c0"])
+      (.seq (.let_ "c1" (.i 32) (.lit (.i32 c1v)))
+      (.seq (.callProg "v2" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v1", "c1"])
+      (.seq (.let_ "c2" (.i 32) (.lit (.i32 c2v)))
+      (.seq (.callProg "v3" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v2", "c2"])
+      (.seq (.let_ "n0" (.u 64) (.lit (.u64 n0v)))
+      (.seq (.callRet "e0" "_ZNSt6vectorIiSaIiEEixEm" ["v3", "n0"])
+      (.seq (.let_ "n1" (.u 64) (.lit (.u64 n1v)))
+      (.seq (.callRet "e1" "_ZNSt6vectorIiSaIiEEixEm" ["v3", "n1"])
+      (.seq (.let_ "n2" (.u 64) (.lit (.u64 n2v)))
+      (.seq (.callRet "e2" "_ZNSt6vectorIiSaIiEEixEm" ["v3", "n2"])
+      (.seq (.let_ "s1" (.i 32) (.add (.var "e0") (.var "e1")))
+      (.seq (.let_ "s2" (.i 32) (.add (.var "s1") (.var "e2")))
+      (.seq (.callRet "v4" "_ZNSt6vectorIiSaIiEED2Ev" ["v3"])
+        (.return_ (.var "s2")))))))))))))))))⟩ =>
+    -- Closed `vec_push_sum` script: the six element/index words are
+    -- pinned (`1, 2, 3` pushed; `0, 1, 2` read).
+    if c0v == BitVec.ofNat 32 1 && c1v == BitVec.ofNat 32 2 &&
+        c2v == BitVec.ofNat 32 3 && n0v == BitVec.ofNat 64 0 &&
+        n1v == BitVec.ofNat 64 1 && n2v == BitVec.ofNat 64 2 then
+      some .vecPushSumEntry
+    else none
+  | ⟨_, [], .i 32,
+      .seq (.callRet "v0" "_ZNSt6vectorIiSaIiEEC2Ev" [])
+      (.seq (.let_ "n" (.u 64) (.lit (.u64 nv)))
+      (.seq (.callProg "v1" "_ZNSt6vectorIiSaIiEE7reserveEm" ["v0", "n"])
+      (.seq (.let_ "c0" (.i 32) (.lit (.i32 c0v)))
+      (.seq (.callProg "v2" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v1", "c0"])
+      (.seq (.let_ "c1" (.i 32) (.lit (.i32 c1v)))
+      (.seq (.callProg "v3" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v2", "c1"])
+      (.seq (.let_ "n0" (.u 64) (.lit (.u64 n0v)))
+      (.seq (.callRet "e0" "_ZNSt6vectorIiSaIiEEixEm" ["v3", "n0"])
+      (.seq (.let_ "n1" (.u 64) (.lit (.u64 n1v)))
+      (.seq (.callRet "e1" "_ZNSt6vectorIiSaIiEEixEm" ["v3", "n1"])
+      (.seq (.let_ "s" (.i 32) (.add (.var "e0") (.var "e1")))
+      (.seq (.callRet "v4" "_ZNSt6vectorIiSaIiEED2Ev" ["v3"])
+        (.return_ (.var "s"))))))))))))))⟩ =>
+    -- Closed `vec_reserve_sum` script: `reserve(10)`, the two pushed
+    -- words (`1, 2`), and the two read indices (`0, 1`) are pinned.
+    if nv == BitVec.ofNat 64 10 && c0v == BitVec.ofNat 32 1 &&
+        c1v == BitVec.ofNat 32 2 && n0v == BitVec.ofNat 64 0 &&
+        n1v == BitVec.ofNat 64 1 then
+      some .vecReserveSumEntry
+    else none
+  | ⟨_, [], .i 32,
+      .seq (.callRet "v0" "_ZNSt6vectorIiSaIiEEC2Ev" [])
+      (.seq (.let_ "n" (.u 64) (.lit (.u64 nv)))
+      (.seq (.callProg "v1" "_ZNSt6vectorIiSaIiEE7reserveEm" ["v0", "n"])
+      (.seq (.let_ "c0" (.i 32) (.lit (.i32 c0v)))
+      (.seq (.callProg "v2" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v1", "c0"])
+      (.seq (.let_ "c1" (.i 32) (.lit (.i32 c1v)))
+      (.seq (.callProg "v3" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v2", "c1"])
+      (.seq (.callRet "bpos" "_ZNSt6vectorIiSaIiEE5beginEv" ["v3"])
+      (.seq (.let_ "one" (.u 64) (.lit (.u64 onev)))
+      (.seq (.callRet "p1"
+              "_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEplEl"
+              ["bpos", "one"])
+      (.seq (.let_ "c2" (.i 32) (.lit (.i32 c2v)))
+      (.seq (.callProg "v4"
+              "_ZNSt6vectorIiSaIiEE6insertEN9__gnu_cxx17__normal_iteratorIPKiS1_EEOi"
+              ["v3", "p1", "c2"])
+      (.seq (.let_ "n0" (.u 64) (.lit (.u64 n0v)))
+      (.seq (.callRet "e0" "_ZNSt6vectorIiSaIiEEixEm" ["v4", "n0"])
+      (.seq (.let_ "n1" (.u 64) (.lit (.u64 n1v)))
+      (.seq (.callRet "e1" "_ZNSt6vectorIiSaIiEEixEm" ["v4", "n1"])
+      (.seq (.let_ "s01" (.i 32) (.add (.var "e0") (.var "e1")))
+      (.seq (.let_ "n2" (.u 64) (.lit (.u64 n2v)))
+      (.seq (.callRet "e2" "_ZNSt6vectorIiSaIiEEixEm" ["v4", "n2"])
+      (.seq (.let_ "s" (.i 32) (.add (.var "s01") (.var "e2")))
+      (.seq (.callRet "v5" "_ZNSt6vectorIiSaIiEED2Ev" ["v4"])
+        (.return_ (.var "s"))))))))))))))))))))))⟩ =>
+    -- Closed `vec_insert_sum` script: `reserve(10)`, the two pushed
+    -- words (`1, 3`), `begin` + one step, the `insert` (`2` at
+    -- position `1`), and the three read indices (`0, 1, 2`) are
+    -- pinned.
+    if nv == BitVec.ofNat 64 10 && c0v == BitVec.ofNat 32 1 &&
+        c1v == BitVec.ofNat 32 3 && onev == BitVec.ofNat 64 1 &&
+        c2v == BitVec.ofNat 32 2 && n0v == BitVec.ofNat 64 0 &&
+        n1v == BitVec.ofNat 64 1 && n2v == BitVec.ofNat 64 2 then
+      some .vecInsertSumEntry
+    else none
+  | ⟨_, [], .i 32,
+      .seq (.callRet "v0" "_ZNSt6vectorIiSaIiEEC2Ev" [])
+      (.seq (.let_ "n" (.u 64) (.lit (.u64 nv)))
+      (.seq (.callProg "v1" "_ZNSt6vectorIiSaIiEE7reserveEm" ["v0", "n"])
+      (.seq (.let_ "c0" (.i 32) (.lit (.i32 c0v)))
+      (.seq (.callProg "v2" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v1", "c0"])
+      (.seq (.let_ "c1" (.i 32) (.lit (.i32 c1v)))
+      (.seq (.callProg "v3" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v2", "c1"])
+      (.seq (.let_ "c2" (.i 32) (.lit (.i32 c2v)))
+      (.seq (.callProg "v4" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["v3", "c2"])
+      (.seq (.callRet "bpos" "_ZNSt6vectorIiSaIiEE5beginEv" ["v4"])
+      (.seq (.let_ "one" (.u 64) (.lit (.u64 onev)))
+      (.seq (.callRet "p1"
+              "_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEplEl"
+              ["bpos", "one"])
+      (.seq (.callProg "v5"
+              "_ZNSt6vectorIiSaIiEE5eraseEN9__gnu_cxx17__normal_iteratorIPKiS1_EE"
+              ["v4", "p1"])
+      (.seq (.let_ "n0" (.u 64) (.lit (.u64 n0v)))
+      (.seq (.callRet "e0" "_ZNSt6vectorIiSaIiEEixEm" ["v5", "n0"])
+      (.seq (.let_ "n1" (.u 64) (.lit (.u64 n1v)))
+      (.seq (.callRet "e1" "_ZNSt6vectorIiSaIiEEixEm" ["v5", "n1"])
+      (.seq (.let_ "s" (.i 32) (.add (.var "e0") (.var "e1")))
+      (.seq (.callRet "v6" "_ZNSt6vectorIiSaIiEED2Ev" ["v5"])
+        (.return_ (.var "s"))))))))))))))))))))⟩ =>
+    -- Closed `vec_erase_sum` script: `reserve(10)`, the three pushed
+    -- words (`1, 2, 3`), `begin` + one step, the `erase` (at
+    -- position `1`), and the two read indices (`0, 1`) are pinned.
+    if nv == BitVec.ofNat 64 10 && c0v == BitVec.ofNat 32 1 &&
+        c1v == BitVec.ofNat 32 2 && c2v == BitVec.ofNat 32 3 &&
+        onev == BitVec.ofNat 64 1 && n0v == BitVec.ofNat 64 0 &&
+        n1v == BitVec.ofNat 64 1 then
+      some .vecEraseSumEntry
+    else none
+  | _ => none
