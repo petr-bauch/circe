@@ -385,6 +385,22 @@ theorem memEvalStmtFuel_return_err (f : Nat) (e : CExpr) (ρ : Env)
     simp only [memEvalStmtFuel] at h ⊢
     simp only [memEvalStmtWith, h]
 
+/-- `seq` propagates a first-statement `returned` (any fuel;
+    the loud-leg threading for early `-1` legs). -/
+theorem memEvalStmtFuel_seq_returned_first (f : Nat) (a b : CStmt)
+    (ρ : Env) (m : Mem) (π : Layout)
+    (ρ' : Env) (m' : Mem) (π' : Layout) (v : Value)
+    (ha : memEvalStmtFuel f a ρ m π = .ok ((ρ', m', π'), .returned v)) :
+    memEvalStmtFuel f (.seq a b) ρ m π =
+      .ok ((ρ', m', π'), .returned v) := by
+  cases f with
+  | zero =>
+    simp only [memEvalStmtFuel, memEvalStmtZero] at ha ⊢
+    simp only [memEvalStmtWith, ha]
+  | succ n =>
+    simp only [memEvalStmtFuel] at ha ⊢
+    simp only [memEvalStmtWith, ha]
+
 /-- `assign` agrees when the assigned expression does. -/
 theorem memEvalStmtFuel_assign (f : Nat) (x : String) (e : CExpr)
     (ρ : Env) (m : Mem) (π : Layout) (v : Value) (ρ' : Env)

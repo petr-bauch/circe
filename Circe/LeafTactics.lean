@@ -12,6 +12,15 @@ re-exports this module (via import), so `import Circe.Tactics`
 users see these tactics too. `cir_fold_end` names no `Emit`
 constants (both equations arrive as arguments), so it lives here
 for the same reason.
+
+Deliberate non-tactic: no `cir_transfer` wrapper exists for the
+`memTransfer_*` one-liners (`by rw [memEvalX ..., evalX ...]`,
+124/147 transfer proofs). Both lemma identities must appear
+somewhere, so a wrapper naming them (`cir_transfer (m, e)`)
+is textually longer than the `rw` it wraps; argument-list
+dedup saves at most a line on ~30 proofs at the cost of a new
+`elab` plus per-site adoption churn. Revisit only if transfer
+proofs grow a shared second step.
 -/
 import Circe.Eval.Stmt
 import Circe.Mem.Agree

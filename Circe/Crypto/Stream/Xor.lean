@@ -1558,6 +1558,15 @@ theorem encLoopFwd_eq_list (F : Nat)
         | .viewVal _ => rfl
         | .stdVecVal _ => rfl
         | .stdVecOwned _ _ _ => rfl
+    -- `rw` alone does NOT close this goal: both sides reduce to the
+    -- same `have`-bound tail, but through *different* generated match
+    -- applications (`encLoopFwd_eq_list.match_1_2` on the `e1` side vs
+    -- `chacha20EncryptFwd.encLoopFwd.match_1` on the `eq_def` side),
+    -- which `rw`'s reducible-transparency auto-close cannot identify.
+    -- The trailing `; rfl` closes at default transparency instead.
+    -- Keep it: dropping the `; rfl` (or restating `e1` with `let`
+    -- instead of the equation lemma's `have`) reopens unsolved goals
+    -- (pinned by the `k6-stream-rfl` gate assert).
     · rw [ite_eq_right hguard, ite_eq_right hguard]; rfl
 
 /-- Top-level forward equals the list model modulo the `arr32` wrap. -/

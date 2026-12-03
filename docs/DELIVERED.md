@@ -3460,3 +3460,36 @@ inputs, edges + random trials).
 - Acceptance: `Circe.Emit.IniLookup` builds clean (zero
   sorrys), `GOLDENINILOOKUP-OK`, `DIFFINILOOKUP-OK` green,
   full gate green; single translation unit, no manifest.
+
+## R1. Line-budget refactoring round — DONE (2026-12-03)
+
+All `Circe/**/*.lean` files under ~2.5k lines (was: 20 over,
+largest 9,674): every oversized file split into an aggregator +
+family-part modules following the `VecCompose`/`VecGrow`
+precedent, with definitions moved verbatim (same names,
+statements, proofs; only `Test/Driver.lean` content-assert paths
+moved with them). Two files needed statement-preserving
+refactors instead of pure moves: `matchFrag` became an
+arity-keyed `orElse` dispatcher over `Match/Len*` parts (exact:
+an input has exactly one parameter-list length, so only one
+group's arms can match, in original order — all 182 `rfl`
+linkage proofs still close), and `iniLoopOk`'s state-7 subtree
+became standalone `iniLoopOk_state7` (full ambient context as
+binders). Proof reuse banked along the way:
+`evalProgStmt_skip` / `evalProgStmt_break_ok` /
+`envLookup_extend_hit` hoisted to general homes (3 + 1 + 4
+call sites unified) and the duplicate BitVec-specific
+`take_set_succ` deleted in favor of the general `List α`
+version. Deliberate non-change, recorded in
+`Circe/LeafTactics.lean`: no `cir_transfer` tactic — 124/147
+transfer proofs are already minimal one-line `rw`s naming both
+lemmas, so a wrapper would be longer than what it wraps.
+Enforcement: `tools/check-line-budget.sh` (fail-by-default at
+a 2,400-line working threshold, wired into the gate as the
+`line-budget` job) plus the `k6-stream-rfl` assert pinning the
+`encLoopFwd_eq_list` closing `; rfl` (the two sides reduce
+through different generated matchers, which `rw` alone cannot
+identify — see the comment there).
+- Acceptance: `tools/check-line-budget.sh --check` clean (max
+  file 2,293 lines), `lake build` clean, full gate 664/664
+  `TEST-OK` (663 prior + the new `line-budget` job).

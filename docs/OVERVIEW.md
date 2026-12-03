@@ -95,8 +95,10 @@ milestones, `PINS.md` for toolchain pins.
 ## Working conventions (line budget)
 
 Every `Circe/**/*.lean` file stays under ~2,500 lines
-(`tools/check-line-budget.sh`; report-only by default, `--check` to
-fail). Split by existing seams, never by raw line count: one family
+(`tools/check-line-budget.sh`, wired into the gate as the
+`line-budget` job; fails above the 2,400-line working threshold,
+`--report` for report-only output, `LIMIT=` to override). Split by
+existing seams, never by raw line count: one family
 per part (`Circe.Emit.SpecStubs.*`, `Circe.Validator.Shapes.*`,
 `Circe.Specs.*`, …) with the original file kept as a thin
 aggregator that only re-exports the parts, following the
