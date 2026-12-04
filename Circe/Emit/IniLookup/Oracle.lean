@@ -96,3 +96,23 @@ def iniLookupOracle (lt ls lk : List (BitVec 8))
     | .ok (some v) => .ok (BitVec.ofNat 32 v)
   | _, _ => .error .AssertFail
 
+/-- `or` oracle: same shape as `iniLookupOrFwd`, over the core oracle
+    (sentinel as a literal, keeping this second implementation
+    independent of the `Callers` forward). -/
+def iniLookupOrOracle (lt ls k1 k2 : List (BitVec 8))
+    (dflt : BitVec 32) : Result (BitVec 32) :=
+  match iniLookupOracle lt ls k1 (BitVec.ofNat 32 2147483648) with
+  | .error e => .error e
+  | .ok v =>
+    if v == BitVec.ofNat 32 2147483648 then
+      iniLookupOracle lt ls k2 dflt
+    else .ok v
+
+/-- `get2` oracle: same shape as `iniGet2Fwd`, over the `or` oracle. -/
+def iniGet2Oracle (lt ls k1 k2 : List (BitVec 8))
+    (dflt : BitVec 32) : Result (BitVec 32) :=
+  match iniLookupOrOracle lt ls k1 k2 (BitVec.ofNat 32 2147483648) with
+  | .error e => .error e
+  | .ok v =>
+    if v == BitVec.ofNat 32 2147483648 then .ok dflt else .ok v
+
