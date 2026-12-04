@@ -71,3 +71,21 @@ def beqStmt : CStmt → CStmt → Bool
   | .return_ v, .return_ v' => decide (v = v')
   | _, _ => false
 
+/-- Boolean `Param` equality over `beqCType` (`BorrowRole` carries
+    `DecidableEq`). -/
+def beqParam : Param → Param → Bool
+  | ⟨n, t, r⟩, ⟨n', t', r'⟩ =>
+    n == n' && beqCType t t' && decide (r = r')
+
+def beqParamList : List Param → List Param → Bool
+  | [], [] => true
+  | p :: ps, p' :: ps' => beqParam p p' && beqParamList ps ps'
+  | _, _ => false
+
+/-- Boolean `Func` equality: name, params, return type, body. Used
+    by the generic-caller bridge (`CallerBridge`): the validated
+    artifact must be exactly the canonical `Func`. -/
+def beqFunc : Func → Func → Bool
+  | ⟨n, ps, r, b⟩, ⟨n', ps', r', b'⟩ =>
+    n == n' && beqParamList ps ps' && beqCType r r' && beqStmt b b'
+

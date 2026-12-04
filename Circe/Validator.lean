@@ -58,3 +58,4 @@ import Circe.Validator.Features
 import Circe.Validator.Shapes
 import Circe.Validator.GrowLeaves
 import Circe.Validator.Gate
+import Circe.Validator.CallerBridge

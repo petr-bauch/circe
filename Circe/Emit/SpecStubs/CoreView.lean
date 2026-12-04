@@ -987,3 +987,43 @@ def emitIniLookupSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1.1.1.1 t.1.1.1.2 t.1.1.2 t.1.2)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `ini_lookup_or` wrapper shape. -/
+def emitIniLookupOrSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Fwd\nimport Circe.Emit.IniLookup.Callers\n\n"
+  ++ s!"/-- C++ signature: `{name}(text, section, k1, k2, dflt)` tries `k1` with the miss sentinel; on a hit answers it, else retries with `k2`. -/\n"
+  ++ s!"def {name}_spec_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  match iniLookupFwd lt ls k1 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then iniLookupFwd lt ls k2 dflt else .ok v\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty text, single-key hit, miss-then-hit, double miss. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × BitVec 32) :=\n"
+  ++ "  [([], [], [], [], 0), ([10], [97], [107], [120], 5), ([91, 93, 10], [97], [107], [107], 7)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the inlined wrapper agrees with the reference forward on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
+  ++ s!"      == (repr (IniCallers.iniLookupOrFwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
+
+/-- Spec stub for the `ini_get2` wrapper shape. -/
+def emitIniGet2SpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Callers\n\n"
+  ++ s!"/-- C++ signature: `{name}(text, section, k1, k2, dflt)` calls `or` with the sentinel default; a double miss answers `dflt`. -/\n"
+  ++ s!"def {name}_spec_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  match IniCallers.iniLookupOrFwd lt ls k1 k2 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then .ok dflt else .ok v\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty text, single-key hit, miss-then-hit, double miss. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × BitVec 32) :=\n"
+  ++ "  [([], [], [], [], 0), ([10], [97], [107], [120], 5), ([91, 93, 10], [97], [107], [107], 7)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the inlined wrapper agrees with the reference forward on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
+  ++ s!"      == (repr (IniCallers.iniGet2Fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
+

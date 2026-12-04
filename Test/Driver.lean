@@ -703,6 +703,10 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/ViewAt_Spec.lean", "out/ViewAt_Spec.lean"),
    ("tests/golden/IniLookup.lean", "out/IniLookup.lean"),
    ("tests/golden/IniLookup_Spec.lean", "out/IniLookup_Spec.lean"),
+   ("tests/golden/IniLookupOr.lean", "out/IniLookupOr.lean"),
+   ("tests/golden/IniLookupOr_Spec.lean", "out/IniLookupOr_Spec.lean"),
+   ("tests/golden/IniLookupGet2.lean", "out/IniLookupGet2.lean"),
+   ("tests/golden/IniLookupGet2_Spec.lean", "out/IniLookupGet2_Spec.lean"),
    ("tests/golden/ViewSum.lean", "out/ViewSum.lean"),
    ("tests/golden/ViewSum_Spec.lean", "out/ViewSum_Spec.lean"),
    ("tests/golden/VecSize.lean", "out/VecSize.lean"),
@@ -2692,8 +2696,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 187 then
-    throw (IO.userError s!"expected 187 spec stubs, found {stubs.length}")
+  if stubs.length != 189 then
+    throw (IO.userError s!"expected 189 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with

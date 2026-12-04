@@ -230,6 +230,8 @@ inductive FragKind : Type
   | vecEraseCore
   | vecErase
   | vecEraseSumEntry
+  | iniLookupOr
+  | iniGet2
   deriving DecidableEq, Repr
 
 

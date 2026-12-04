@@ -22,6 +22,7 @@ typechecks the rendered files.
 import Circe.Emit.Match
 import Circe.Emit.Render
 import Circe.Emit.SpecStubs
+import Circe.Emit.IniLookup.Callers
 
 /-- Project the array size from a sort func's params. Total: `none`
     when the shape is unexpected — unreachable after `matchFrag`
@@ -122,6 +123,8 @@ def emitSpec (f : Func) : Except EmitError String :=
   | some .viewSize => .ok (emitViewSizeSpecText f.name)
   | some .viewAt => .ok (emitViewAtSpecText f.name)
   | some .iniLookup => .ok (emitIniLookupSpecText f.name)
+  | some .iniLookupOr => .ok (emitIniLookupOrSpecText f.name)
+  | some .iniGet2 => .ok (emitIniGet2SpecText f.name)
   | some .viewSum => .ok (emitViewSumSpecText f.name)
   | some .vecSize => .ok (emitStdVecSizeSpecText f.name)
   | some .vecIndex => .ok (emitStdVecIndexSpecText f.name)
@@ -316,6 +319,8 @@ def emitFunc (f : Func) : Except EmitError EmittedFunc :=
   | some .viewSize => .ok ⟨emitViewSizeText f.name, none⟩
   | some .viewAt => .ok ⟨emitViewAtText f.name, none⟩
   | some .iniLookup => .ok ⟨emitIniLookupText f.name, none⟩
+  | some .iniLookupOr => .ok ⟨emitIniLookupOrText f.name, none⟩
+  | some .iniGet2 => .ok ⟨emitIniGet2Text f.name, none⟩
   | some .viewSum => .ok ⟨emitViewSumText f.name, none⟩
   | some .vecSize => .ok ⟨emitStdVecSizeText f.name, none⟩
   | some .vecIndex => .ok ⟨emitStdVecIndexText f.name, none⟩
@@ -497,6 +502,16 @@ example : emitFileText (emitFunc addCallerFunc) =
     checked-in golden. -/
 example : emitFileText (emitFunc sumCallerFunc) =
     include_str "../tests/golden/SumCaller.lean" := by native_decide
+
+/-- The emitter output for `orFunc` is byte-identical to the
+    checked-in golden. -/
+example : emitFileText (emitFunc IniCallers.orFunc) =
+    include_str "../tests/golden/IniLookupOr.lean" := by native_decide
+
+/-- The emitter output for `get2Func` is byte-identical to the
+    checked-in golden. -/
+example : emitFileText (emitFunc IniCallers.get2Func) =
+    include_str "../tests/golden/IniLookupGet2.lean" := by native_decide
 
 /-- The emitter output for the renamed `add` leaf is byte-identical to
     the checked-in overload golden (same body as `Add.lean`, mangled

@@ -91,6 +91,7 @@ import Circe.Emit.VecRead
 import Circe.Emit.VecGrow
 import Circe.Emit.VecCompose
 import Circe.Emit.IniLookup
+import Circe.Emit.IniLookup.Callers
 import Circe.Emit.Box
 import Circe.Emit.Flow
 import Circe.Emit.Match
@@ -185,6 +186,10 @@ theorem matchFrag_viewAt :
     matchFrag viewAtFunc = some .viewAt := rfl
 theorem matchFrag_iniLookup :
     matchFrag iniLookupFunc = some .iniLookup := rfl
+theorem matchFrag_iniLookupOr :
+    matchFrag IniCallers.orFunc = some .iniLookupOr := rfl
+theorem matchFrag_iniGet2 :
+    matchFrag IniCallers.get2Func = some .iniGet2 := rfl
 theorem matchFrag_stdVecSize : matchFrag stdVecSizeFunc = some .vecSize := rfl
 theorem matchFrag_stdVecIndex : matchFrag stdVecIndexFunc = some .vecIndex := rfl
 theorem matchFrag_stdVecReadSum : matchFrag stdVecReadSumFunc = some .vecReadSum := rfl

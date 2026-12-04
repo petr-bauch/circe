@@ -799,6 +799,30 @@ def emitIniLookupText (name : String) : String :=
   ++ "      else k5\n"
   ++ "    else k5\n"
 
+/-- Render the `ini_lookup_or` wrapper forward definition: try `k1`
+    with the miss sentinel; on a hit answer it, otherwise retry with
+    `k2` and the real default (the tag-erased `iniLookupOrFwd`). -/
+def emitIniLookupOrText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Fwd\n\n"
+  ++ s!"/-- Pure translation of `{name}` (try `k1` with the miss sentinel; on a hit answer it, else retry with `k2`). -/\n"
+  ++ s!"def {name}_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  match iniLookupFwd lt ls k1 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then iniLookupFwd lt ls k2 dflt else .ok v\n"
+
+/-- Render the `ini_get2` wrapper forward definition: call `or` with
+    the sentinel default; a double miss answers `dflt` (the tag-erased
+    `iniGet2Fwd`). -/
+def emitIniGet2Text (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Callers\n\n"
+  ++ s!"/-- Pure translation of `{name}` (call `or` with the sentinel default; a double miss answers `dflt`). -/\n"
+  ++ s!"def {name}_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  match IniCallers.iniLookupOrFwd lt ls k1 k2 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then .ok dflt else .ok v\n"
+
 /-- Render the vector `size` leaf forward definition: the reified
     length as a `u64` word (the tag-erased `stdVecSizeFwd`). -/
 def emitStdVecSizeText (name : String) : String :=

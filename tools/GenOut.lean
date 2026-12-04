@@ -63,6 +63,7 @@ import Circe.Emit.ListMerge
 import Circe.Emit.ListClear
 import Circe.Emit.ListSortedInsert
 import Circe.Emit.IniLookup
+import Circe.Emit.IniLookup.Callers
 import Circe.Emit.Reborrow
 import Circe.Emit.Reborrow34
 import Circe.Emit.WrPair
@@ -176,6 +177,8 @@ def main : IO Unit := do
   let viewSize ← emitOrDie viewSizeFunc
   let viewAt ← emitOrDie viewAtFunc
   let iniLookup ← emitOrDie iniLookupFunc
+  let iniLookupOr ← emitOrDie IniCallers.orFunc
+  let iniLookupGet2 ← emitOrDie IniCallers.get2Func
   let viewSum ← emitOrDie viewSumFunc
   let vecSize ← emitOrDie stdVecSizeFunc
   let vecIndex ← emitOrDie stdVecIndexFunc
@@ -363,6 +366,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ViewSize.lean" (emitFileText (.ok viewSize))
   IO.FS.writeFile "out/ViewAt.lean" (emitFileText (.ok viewAt))
   IO.FS.writeFile "out/IniLookup.lean" (emitFileText (.ok iniLookup))
+  IO.FS.writeFile "out/IniLookupOr.lean" (emitFileText (.ok iniLookupOr))
+  IO.FS.writeFile "out/IniLookupGet2.lean" (emitFileText (.ok iniLookupGet2))
   IO.FS.writeFile "out/ViewSum.lean" (emitFileText (.ok viewSum))
   IO.FS.writeFile "out/VecSize.lean" (emitFileText (.ok vecSize))
   IO.FS.writeFile "out/VecIndex.lean" (emitFileText (.ok vecIndex))
@@ -550,6 +555,8 @@ def main : IO Unit := do
   let viewSizeSpec ← specOrDie viewSizeFunc
   let viewAtSpec ← specOrDie viewAtFunc
   let iniLookupSpec ← specOrDie iniLookupFunc
+  let iniLookupOrSpec ← specOrDie IniCallers.orFunc
+  let iniLookupGet2Spec ← specOrDie IniCallers.get2Func
   let viewSumSpec ← specOrDie viewSumFunc
   let vecSizeSpec ← specOrDie stdVecSizeFunc
   let vecIndexSpec ← specOrDie stdVecIndexFunc
@@ -737,6 +744,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ViewSize_Spec.lean" viewSizeSpec
   IO.FS.writeFile "out/ViewAt_Spec.lean" viewAtSpec
   IO.FS.writeFile "out/IniLookup_Spec.lean" iniLookupSpec
+  IO.FS.writeFile "out/IniLookupOr_Spec.lean" iniLookupOrSpec
+  IO.FS.writeFile "out/IniLookupGet2_Spec.lean" iniLookupGet2Spec
   IO.FS.writeFile "out/ViewSum_Spec.lean" viewSumSpec
   IO.FS.writeFile "out/VecSize_Spec.lean" vecSizeSpec
   IO.FS.writeFile "out/VecIndex_Spec.lean" vecIndexSpec
@@ -979,4 +988,4 @@ def main : IO Unit := do
     throw (IO.userError "vecGrowPushBack must not have a backward definition")
   if vecGrowEntry.backward.isSome then
     throw (IO.userError "vecGrowEntry must not have a backward definition")
-  IO.println "wrote out/Add.lean out/Incr.lean out/Choose.lean out/SumArray.lean out/SumNorestrict.lean out/SumTwo.lean out/VecAlloc.lean out/VecAllocU64.lean out/VecCopySum.lean out/VecRealloc.lean out/AddCaller.lean out/SumCaller.lean out/StructByValue.lean out/MethodSum.lean out/PointSumRef.lean out/AccCtor.lean out/AccAdd.lean out/AccGet.lean out/AccDtor.lean out/AccTwo.lean out/BoxThrough.lean out/NestedSum.lean out/SkipSum.lean out/FindEq.lean out/Cls.lean out/ClsFall.lean out/ClsDense.lean out/ClsBreak.lean out/ClsAdd.lean out/Add64.lean out/Addu64.lean out/OverloadAdd.lean out/Add3.lean out/UseAdd.lean out/NsAdd.lean out/UseNsAdd.lean out/MoveInt.lean out/MoveCtor.lean out/MoveAcc.lean out/ScopeEarly.lean out/Tadd32.lean out/Tadd64.lean out/UseTadd32.lean out/UseTadd64.lean out/ArrayRef.lean out/ArrayAt.lean out/ArraySum.lean out/ArrayRefU32.lean out/ArrayAtU32.lean out/InsertionSort.lean out/ArraySortSum.lean out/ArrayRefU328.lean out/ArrayAtU328.lean out/InsertionSort8.lean out/ArraySortSum8.lean out/OptHas.lean out/OptHasValue.lean out/OptGet.lean out/OptImplGet.lean out/OptDerefOp.lean out/OptDeref.lean out/OptValueOp.lean out/OptThrow.lean out/OptValue.lean out/SpanExtent.lean out/SpanSize.lean out/SpanIndex.lean out/SpanSum.lean out/ViewBegin.lean out/ViewEnd.lean out/ViewSize.lean out/ViewAt.lean out/IniLookup.lean out/ViewSum.lean out/VecSize.lean out/VecIndex.lean out/VecReadSum.lean out/VecGrowEmptyCtor.lean out/VecGrowUnit.lean out/VecGrowDtor.lean out/VecGrowDestroyNoop.lean out/VecGrowDestroyPtr.lean out/VecGrowGetTp.lean out/VecGrowDiffMax.lean out/VecGrowMax.lean out/VecGrowMin.lean out/VecGrowCheckLen.lean out/VecGrowBegin.lean out/VecGrowEnd.lean out/VecGrowBack.lean out/VecGrowIterId.lean out/VecGrowMinusEl.lean out/VecGrowMinus.lean out/VecGrowAlloc.lean out/VecGrowDealloc.lean out/VecGrowDeallocGuard.lean out/VecGrowConstruct.lean out/VecGrowReloc.lean out/VecGrowComposerRealloc.lean out/VecGrowComposerEmplace.lean out/VecGrowComposerPushBack.lean out/VecGrowComposerEntry.lean out/VecGrowCapacity.lean out/VecGrowComposerReserve.lean out/VecGrowComposerReserveEntry.lean out/XorU32.lean out/AndU32.lean out/OrU32.lean out/ShlU32.lean out/ShrU32.lean out/XorN.lean out/ChachaBlock.lean out/Sha256Compress.lean + 135 *_Spec.lean stubs"
+  IO.println "wrote out/Add.lean out/Incr.lean out/Choose.lean out/SumArray.lean out/SumNorestrict.lean out/SumTwo.lean out/VecAlloc.lean out/VecAllocU64.lean out/VecCopySum.lean out/VecRealloc.lean out/AddCaller.lean out/SumCaller.lean out/StructByValue.lean out/MethodSum.lean out/PointSumRef.lean out/AccCtor.lean out/AccAdd.lean out/AccGet.lean out/AccDtor.lean out/AccTwo.lean out/BoxThrough.lean out/NestedSum.lean out/SkipSum.lean out/FindEq.lean out/Cls.lean out/ClsFall.lean out/ClsDense.lean out/ClsBreak.lean out/ClsAdd.lean out/Add64.lean out/Addu64.lean out/OverloadAdd.lean out/Add3.lean out/UseAdd.lean out/NsAdd.lean out/UseNsAdd.lean out/MoveInt.lean out/MoveCtor.lean out/MoveAcc.lean out/ScopeEarly.lean out/Tadd32.lean out/Tadd64.lean out/UseTadd32.lean out/UseTadd64.lean out/ArrayRef.lean out/ArrayAt.lean out/ArraySum.lean out/ArrayRefU32.lean out/ArrayAtU32.lean out/InsertionSort.lean out/ArraySortSum.lean out/ArrayRefU328.lean out/ArrayAtU328.lean out/InsertionSort8.lean out/ArraySortSum8.lean out/OptHas.lean out/OptHasValue.lean out/OptGet.lean out/OptImplGet.lean out/OptDerefOp.lean out/OptDeref.lean out/OptValueOp.lean out/OptThrow.lean out/OptValue.lean out/SpanExtent.lean out/SpanSize.lean out/SpanIndex.lean out/SpanSum.lean out/ViewBegin.lean out/ViewEnd.lean out/ViewSize.lean out/ViewAt.lean out/IniLookup.lean out/IniLookupOr.lean out/IniLookupGet2.lean out/ViewSum.lean out/VecSize.lean out/VecIndex.lean out/VecReadSum.lean out/VecGrowEmptyCtor.lean out/VecGrowUnit.lean out/VecGrowDtor.lean out/VecGrowDestroyNoop.lean out/VecGrowDestroyPtr.lean out/VecGrowGetTp.lean out/VecGrowDiffMax.lean out/VecGrowMax.lean out/VecGrowMin.lean out/VecGrowCheckLen.lean out/VecGrowBegin.lean out/VecGrowEnd.lean out/VecGrowBack.lean out/VecGrowIterId.lean out/VecGrowMinusEl.lean out/VecGrowMinus.lean out/VecGrowAlloc.lean out/VecGrowDealloc.lean out/VecGrowDeallocGuard.lean out/VecGrowConstruct.lean out/VecGrowReloc.lean out/VecGrowComposerRealloc.lean out/VecGrowComposerEmplace.lean out/VecGrowComposerPushBack.lean out/VecGrowComposerEntry.lean out/VecGrowCapacity.lean out/VecGrowComposerReserve.lean out/VecGrowComposerReserveEntry.lean out/XorU32.lean out/AndU32.lean out/OrU32.lean out/ShlU32.lean out/ShrU32.lean out/XorN.lean out/ChachaBlock.lean out/Sha256Compress.lean + 137 *_Spec.lean stubs"

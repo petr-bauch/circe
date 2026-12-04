@@ -1,0 +1,62 @@
+/-
+Circe.Validator.CallerBridge — Pillar 5 step 4: the validated
+generic-caller artifacts are exactly the canonical `Func`s.
+
+Kernel `rfl` cannot cross `parseModule` (recursion depth), so the
+bridge evaluates natively: `beqFunc` is a total boolean equality
+and `native_decide` runs the whole pipeline (parse the real
+corpus, build, compare) in compiled code. A mismatch fails loudly
+at build time; success carries the composition theorems (stated
+about the canonicals) to the real admitted artifacts.
+-/
+import Circe.Parser
+import Circe.Validator.Caller
+import Circe.Emit.IniLookup.Callers
+import Circe.Emit.Match.Eq
+
+namespace CallerBridge
+
+open IniCallers
+
+/-- The real corpus text (compile-time embedded). -/
+def corpusText : String :=
+  include_str "../../tests/cir/ini_multi.cir"
+
+/-- One defined `RawFunc` by name (total: a loud empty fallback the
+    builder rejects, never a silent default). -/
+def findRaw (nm : String) : RawFunc :=
+  match parseModule corpusText with
+  | none => ⟨nm, [], "", ""⟩
+  | some ir =>
+    match ir.funcs.find? (fun r => r.name == nm) with
+    | some raw => raw
+    | none => ⟨nm, [], "", ""⟩
+
+/-- The admitted callee for `or`: exactly what phase 1 returns for
+    the core (canonical `Func`, validated name). -/
+def admCore : List (String × Func) :=
+  [(coreName, { iniLookupFunc with name := coreName })]
+
+/-- The admitted callees for `get2`: `or` first (fixpoint order),
+    then the core. -/
+def admOr : List (String × Func) :=
+  [(orName, orFunc),
+   (coreName, { iniLookupFunc with name := coreName })]
+
+/-- Boolean bridge: the builder returns the canonical `Func`. -/
+def bridgeOk (r : Except String Func) (f : Func) : Bool :=
+  match r with
+  | .ok g => beqFunc g f
+  | .error _ => false
+
+/-- The validated `or` artifact is exactly `orFunc`. -/
+theorem buildCaller_or_bridge :
+    bridgeOk (buildCallerFunc (findRaw orName) admCore) orFunc = true := by
+  native_decide
+
+/-- The validated `get2` artifact is exactly `get2Func`. -/
+theorem buildCaller_get2_bridge :
+    bridgeOk (buildCallerFunc (findRaw get2Name) admOr) get2Func = true := by
+  native_decide
+
+end CallerBridge

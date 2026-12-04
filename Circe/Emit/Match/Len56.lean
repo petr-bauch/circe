@@ -390,4 +390,46 @@ def matchFragLen56 : Func → Option FragKind
         else none
       | _ => none
     | _ => none
+  | ⟨_, [⟨"text", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩,
+         ⟨"section", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+         ⟨"k1", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+         ⟨"k2", .struct "std::string_view<char>" [.u 64, .u 64],
+           .sharedBorrow⟩,
+         ⟨"dflt", .i 32, .owned⟩], _, body⟩ =>
+    -- `ini_lookup_or` / `ini_get2` share the 5-param entry shape;
+    -- bodies distinguished below (matched separately, cf. `addCall`
+    -- note). Callee names are the exact mangled strings.
+    match body with
+    | .seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 s0)))
+        (.callRet "call0"
+          "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i"
+          ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 s1)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1"
+          "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i"
+          ["text", "section", "k2", "dflt"]))
+        (.return_ (.var "call1")) =>
+      -- `or`: sentinel `let`, core call on `k1`, early return on a
+      -- hit, core call on `k2`, return.
+      if s0 == BitVec.ofNat 32 2147483648 &&
+          s1 == BitVec.ofNat 32 2147483648 then
+        some .iniLookupOr
+      else none
+    | .seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 s0)))
+        (.callRet "call0"
+          "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i"
+          ["text", "section", "k1", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call0") (.lit (.i32 s1)))
+          (.return_ (.var "dflt")) .skip))
+        (.return_ (.var "call0")) =>
+      -- `get2`: sentinel `let`, `or` call, default on a miss, return.
+      if s0 == BitVec.ofNat 32 2147483648 &&
+          s1 == BitVec.ofNat 32 2147483648 then
+        some .iniGet2
+      else none
+    | _ => none
   | _ => none
