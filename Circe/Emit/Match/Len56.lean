@@ -419,16 +419,24 @@ def matchFragLen56 : Func → Option FragKind
           s1 == BitVec.ofNat 32 2147483648 then
         some .iniLookupOr
       else none
-    | .seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 s0)))
+    | .seq (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 s0)))
         (.callRet "call0"
-          "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i"
-          ["text", "section", "k1", "k2", "cl0"]))
-        (.if_ (.ueq (.var "call0") (.lit (.i32 s1)))
+          "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i"
+          ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 s1)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1"
+          "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i"
+          ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 s2)))
           (.return_ (.var "dflt")) .skip))
-        (.return_ (.var "call0")) =>
-      -- `get2`: sentinel `let`, `or` call, default on a miss, return.
+        (.return_ (.var "call1")) =>
+      -- `get2` (inlined `or`): sentinel `let`, core call on `k1`,
+      -- early return on a hit, core call on `k2`, default on a miss,
+      -- return.
       if s0 == BitVec.ofNat 32 2147483648 &&
-          s1 == BitVec.ofNat 32 2147483648 then
+          s1 == BitVec.ofNat 32 2147483648 &&
+          s2 == BitVec.ofNat 32 2147483648 then
         some .iniGet2
       else none
     | _ => none

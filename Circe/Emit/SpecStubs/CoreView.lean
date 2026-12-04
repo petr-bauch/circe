@@ -1007,15 +1007,19 @@ def emitIniLookupOrSpecText (name : String) : String :=
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
   ++ s!"      == (repr (IniCallers.iniLookupOrFwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2)).pretty\n"
 
-/-- Spec stub for the `ini_get2` wrapper shape. -/
+/-- Spec stub for the `ini_get2` wrapper shape (inlined `or`). -/
 def emitIniGet2SpecText (name : String) : String :=
   emitSpecHeader
-  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Callers\n\n"
-  ++ s!"/-- C++ signature: `{name}(text, section, k1, k2, dflt)` calls `or` with the sentinel default; a double miss answers `dflt`. -/\n"
+  ++ "\nimport Circe.Base\nimport Circe.Emit.IniLookup.Fwd\nimport Circe.Emit.IniLookup.Callers\n\n"
+  ++ s!"/-- C++ signature: `{name}(text, section, k1, k2, dflt)` tries `k1`, then `k2`; a double miss answers `dflt`. -/\n"
   ++ s!"def {name}_spec_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=\n"
-  ++ "  match IniCallers.iniLookupOrFwd lt ls k1 k2 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "  match iniLookupFwd lt ls k1 (BitVec.ofNat 32 2147483648) with\n"
   ++ "  | .error e => .error e\n"
-  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then .ok dflt else .ok v\n"
+  ++ "  | .ok v => if v == BitVec.ofNat 32 2147483648 then\n"
+  ++ "      match iniLookupFwd lt ls k2 (BitVec.ofNat 32 2147483648) with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok w => if w == BitVec.ofNat 32 2147483648 then .ok dflt else .ok w\n"
+  ++ "    else .ok v\n"
   ++ "\n"
   ++ s!"/-- Edge cases: empty text, single-key hit, miss-then-hit, double miss. -/\n"
   ++ s!"def {name}_spec_edges : List (List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × BitVec 32) :=\n"

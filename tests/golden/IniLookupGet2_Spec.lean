@@ -5,13 +5,18 @@
 -- transfer verbatim by body identity (see docs/VERIFYING.md).
 
 import Circe.Base
+import Circe.Emit.IniLookup.Fwd
 import Circe.Emit.IniLookup.Callers
 
-/-- C++ signature: `_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i(text, section, k1, k2, dflt)` calls `or` with the sentinel default; a double miss answers `dflt`. -/
+/-- C++ signature: `_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i(text, section, k1, k2, dflt)` tries `k1`, then `k2`; a double miss answers `dflt`. -/
 def _Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i_spec_fwd (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) : Result (BitVec 32) :=
-  match IniCallers.iniLookupOrFwd lt ls k1 k2 (BitVec.ofNat 32 2147483648) with
+  match iniLookupFwd lt ls k1 (BitVec.ofNat 32 2147483648) with
   | .error e => .error e
-  | .ok v => if v == BitVec.ofNat 32 2147483648 then .ok dflt else .ok v
+  | .ok v => if v == BitVec.ofNat 32 2147483648 then
+      match iniLookupFwd lt ls k2 (BitVec.ofNat 32 2147483648) with
+      | .error e => .error e
+      | .ok w => if w == BitVec.ofNat 32 2147483648 then .ok dflt else .ok w
+    else .ok v
 
 /-- Edge cases: empty text, single-key hit, miss-then-hit, double miss. -/
 def _Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i_spec_edges : List (List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × List (BitVec 8) × BitVec 32) :=
