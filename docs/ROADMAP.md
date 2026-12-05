@@ -187,6 +187,16 @@ proof fails as an ordinary unproved goal, full standing
 convention on the sliced corpus, and the stub list asserted by
 the gate so no assumption is silent.
 
+Status 2026-12-05 (S verdict, see `DELIVERED.md` § S): delivered.
+Entry `ini_get2` with stub `ini_lookup` over `tests/cir/ini_multi.cir`:
+cone `[get2, or]` admitted through the existing generic-caller
+fixpoint with a signature-only stub `Func`; the sliced file is 30
+emitted lines against 115 full (or + get2 + core goldens, 26%) with
+both cone forwards byte-identical to their checked-in goldens; the
+end-to-end `iniGet2Sliced_clean` spec discharges both stub equations
+via `iniLookupFwdEq`; the miss-only contract demonstrably leaves the
+hit goal unproved; `GOLDENSLICE-OK passed=18`, gate green.
+
 ### Milestone P5-close — Harness boundary (pillar 5 items 3–4)
 
 Model `main` reading stdin (and `argc`/`argv` as decoded pure

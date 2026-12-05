@@ -127,9 +127,12 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
    and unadmitted callees reject with dedicated messages
    (`GoldenCaller`, 18). The first generic consumers are the
    `ini_multi` depth-2 DAG (`ini_lookup_or` / `ini_get2` over the
-   P5.1 core). Stubbed (untranslated) callees are *not* admitted
-   today — that is milestone S in `docs/ROADMAP.md`, gated on the
-   trust rule in `docs/SPIKES-2026-12.md` D3.
+   P5.1 core). Stubbed (untranslated) callees are admitted since
+   milestone S in `docs/ROADMAP.md` (`Circe.Validator.Slice`:
+   explicit entry + stub cut-set, signature-only stub `Func`s over
+   the generic-caller sorts, dedicated rejections for unknown /
+   entry-is-stub / self-call / cycle / unsupported stub
+   signatures), under the trust rule in `docs/SPIKES-2026-12.md` D3.
    All other self-calls (recursion), mutual recursion, unknown
    callees, calls in loop bodies outside this exact shape, and
    misshapen callers are rejected. Semantics:

@@ -3563,3 +3563,42 @@ shape-exactness directions), content asserts
   chase with a reversal equation) is recorded, but no new
   admission was needed to close the milestone's measurement
   question.
+
+## S. Milestone S — selective translation v1 — DONE (2026-12-05)
+
+Call-graph slicing over the `ini_multi` DAG with the P5.1 core
+stubbed. `Circe/Validator/Slice.lean` (132 lines): `sliceCone`
+(BFS from the entry, stubs are boundary nodes, never expanded),
+`stubFuncOfRaw` (signature-only stub `Func`s over the
+generic-caller sorts — scalar ints and whole `string_view`s in,
+scalar int out; anything else is a loud `unsupported` error), and
+`validateSlice` (phase-1 `validate` for the cone plus the
+`runGenericPhase` fixpoint with stub `Func`s pre-admitted;
+dedicated rejections for undefined stub, stub-is-entry, self-call,
+unknown callee, call cycle, and unsupported stub signature).
+`Circe/Emit/Slice.lean` (40 lines): `emitSlicedFile` (one shared
+header with the stub list and entry name, one deduped import
+block, then the cone bodies — the stub comment is the auditable
+assumption). `Circe/Emit/IniLookup/Sliced.lean` (49 lines):
+`iniGet2Sliced_agree` (the slice-correctness bridge: two stub
+forward/oracle equations imply the entry forward equals the entry
+oracle) and `iniGet2Sliced_clean` (both equations discharge via
+`iniLookupFwdEq` on clean inputs). `tests/lean/GoldenSlice.lean`
+(270 lines, `GOLDENSLICE-OK passed=18`): cone admission over the
+real corpus (`[get2, or]` with the expected call shapes), six
+rejection rows, cone forwards byte-identical to the checked-in
+`IniLookupOr` / `IniLookupGet2` goldens (the validated `get2`
+normalizes via `CallerBridge.inlineOrCalls`), header coverage plus
+a redacted-list tamper row, a weak-contract file that fails with
+`unsolved goals`, and a trust audit (no `axiom` declaration, no
+`sorry`, `#print axioms` reports).
+- Measurement (the roadmap's acceptance leg): the sliced file is
+  30 emitted lines against 115 full (or + get2 + core goldens) —
+  26%, with zero new kernel proof lines (the cone reuses the P5.2
+  forwards and goldens verbatim). Caller-side cost per sliced
+  caller is the bridge tier (~50 lines), matching the G recipe's
+  restatement tier.
+- Acceptance: `lake build` clean, `golden-slice` job green
+  (`GOLDENSLICE-OK passed=18`), line-budget clean, roster
+  tripwires green (suite + `s-bodies` asserts), prior goldens
+  byte-identical.
