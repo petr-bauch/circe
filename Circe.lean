@@ -19,4 +19,8 @@ import Circe.Contracts.VecUnique
 import Circe.Contracts.VecUniqueCopy
 import Circe.Contracts.VecRemove
 import Circe.Contracts.VecCopyIf
+import Circe.Contracts.VecReverseCopy
+import Circe.Contracts.VecIntersect
+import Circe.Contracts.VecUnion
+import Circe.Contracts.VecDifference
 import Circe.Specs

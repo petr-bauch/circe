@@ -462,10 +462,11 @@ are delivered; the rest are the G worklist (G2–G6).
 |---|---|---|---|
 | two-cursor squeeze | `VecUnique` (done) | `TwoCursor` (`squeeze_length_eq`) | `caller_truncate_length` |
 | caller-record squeeze | `VecUniqueCopy` (done) | `TwoCursor` (`take_length_of_le`, `take_set_succ_self`) | `caller_copy_prefix_length` |
-| two-cursor erase-compress | `VecRemove` (G2) | `TwoCursor` (`squeeze_length_eq`) | TBD |
-| two-cursor out-of-place filter | `VecCopyIf` (G2) | `TwoCursor` + prefix chains | TBD |
-| caller-record reverse/partition | `VecReverseCopy`, `VecPartitionCopy` (G3) | `TwoCursor` lineage, new pack only on third verbatim use | TBD |
-| sorted-range union/intersect/difference | TBD (G3) | shared two-cursor lineage | TBD |
+| two-cursor erase-compress | `VecRemove` (done, G2) | `TwoCursor` (`squeeze_length_eq`) | `caller_remove_prefix_length` |
+| two-cursor out-of-place filter | `VecCopyIf` (done, G2) | `TwoCursor` + prefix chains | `caller_copyIf_prefix_length` |
+| caller-record reverse | `VecReverseCopy` (done, G3) | `TwoCursor` (`take_length_of_le`) | `caller_reverseCopy_prefix_length` |
+| caller-record partition | deferred — `Circe/Transfer/VecPartitionCopy.lean` has no closing spec yet; facade waits on kernel work, not a restatement | — | — |
+| sorted-range union/intersect/difference | `VecUnion`, `VecIntersect`, `VecDifference` (done, G3) | `TwoCursor` (`take_length_of_le`); shared concat-conservation invariant lineage | `caller_*_prefix_length` |
 | list chase (read-only first) | `ListLength`, `ListFind` (G4) | `LinkedList` kit (`ListSeg`/`chaseN`) behind the facade | TBD |
 | list chase (allocating) | `ListCopy` (G4) | `Mark`/`BoundedSeg` kit | TBD |
 | tree search | `BstSearch` (G5, bounded) | `BinaryTree` kit | TBD |
