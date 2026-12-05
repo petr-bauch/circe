@@ -183,6 +183,8 @@ import HoareGallery
 import LoopOobGallery
 import ContractVecUnique
 import ContractVecUniqueCopy
+import ContractVecRemove
+import ContractVecCopyIf
 import Circe.CondFrame
 import Circe.Parser
 
@@ -2891,7 +2893,9 @@ def checkSuites : List Job :=
    ("hoare-gallery", HoareGallery.main),
    ("loopoob-gallery", LoopOobGallery.main),
    ("contract-vecunique", ContractVecUnique.main),
-   ("contract-vecuniquecopy", ContractVecUniqueCopy.main)]
+   ("contract-vecuniquecopy", ContractVecUniqueCopy.main),
+   ("contract-vecremove", ContractVecRemove.main),
+   ("contract-veccopyif", ContractVecCopyIf.main)]
 
 /-- Registered suite module names (mirrors the `Suites` roots: a new
     `tests/lean` runner without registration fails loudly here). -/
@@ -2914,7 +2918,9 @@ def suiteModules : List String :=
    "HoareGallery",
    "LoopOobGallery",
    "ContractVecUnique",
-   "ContractVecUniqueCopy"]
+   "ContractVecUniqueCopy",
+   "ContractVecRemove",
+   "ContractVecCopyIf"]
 
 def stem (f : String) : String :=
   String.ofList (f.toList.take (f.length - 5))

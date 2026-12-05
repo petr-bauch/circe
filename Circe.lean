@@ -17,4 +17,6 @@ import Circe.Hoare.Vec
 import Circe.Contracts.Tactics
 import Circe.Contracts.VecUnique
 import Circe.Contracts.VecUniqueCopy
+import Circe.Contracts.VecRemove
+import Circe.Contracts.VecCopyIf
 import Circe.Specs
