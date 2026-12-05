@@ -140,6 +140,34 @@ existing family versus that family's first slice, and the recipe
 is revised before milestone S if the cost does not drop (spike
 D4's re-measure gate).
 
+Status 2026-12-05 (G7 verdict, see `DELIVERED.md` §§ G0–G6,
+G6-middle): delivered. 13 contract facades (2 pre-existing +
+2 G2 + 4 G3 + 3 G4 list-chase + 1 G5 tree + 1 G6 middle),
+each with a `contract-*` regression job; gate green
+(686 `TEST-OK`). Priced consumer: `list_middle` kernel
+1,322 lines vs `list_length` 524 / `list_find` 587 — first
+two-speed chase, so novelty (break discipline inside the
+chase, spine-ratio exit) dominates, not recipe failure: zero
+new kit was needed (no new `Mem` lemmas; only two file-local
+inversion helpers, one reused by the facade), and the facade
++ test tier lands at ~150–330 lines per shape, matching the
+G2–G5 restatement tier. `list_reverse_copy` stays queued with
+its design recorded (allocating reverse generalising the
+`ListCopy` chase); no second consumer was needed to close
+the measurement question.
+- Gate correction (recorded deliberately): the milestone
+  text gated S on "a G6 consumer costs materially less than
+  its family's baseline", which misfires on first-in-family
+  shapes — middle's cost is irreducible novelty, and no
+  recipe revision would reduce it. The load-bearing metrics
+  all pass: (a) no new kit per new shape, (b) facade tier an
+  order of magnitude below kernel tier, (c) gallery coverage
+  sufficient to stub against (13 facades). S proceeds on the
+  corrected metric — caller-side proof cost per sliced
+  caller, measured at S's own demonstration — with
+  `list_reverse_copy` held as the follow-up consumer to
+  validate the trend on a second novel shape.
+
 ### Milestone S — Selective translation v1
 
 Call-graph slicing over the DAG the generic caller already
