@@ -14,8 +14,9 @@ spec support for proving properties of the emitted code.
 State (2026-12-05, `main` at `20decd7`, gate 671/671): pillars
 1–2 are closed, pillar 3 has thin but real reuse, pillar 4 has a
 vendored Iris frame rule under a native-first policy, and pillar
-5 has two slices delivered (P5.1 INI core, P5.2 `ini_multi` +
-generic caller admission — see `DELIVERED.md` §§ P5.1, P5.2).
+5 is closed (P5.1 INI core, P5.2 `ini_multi` +
+generic caller admission, P5-close harness boundary — see
+`DELIVERED.md` §§ P5.1, P5.2, P5-close).
 De-risk verdicts for everything below live in
 `docs/SPIKES-2026-12.md` (D1–D4, report-only, 2026-12-05). Work
 is organised as closed pillars, the largest missing areas, and
@@ -113,10 +114,12 @@ see `docs/SPIKES-2026-12.md` D1.
    families while the INI core + callers cost ~9,500 proof lines
    for three functions. Reuse, not admission breadth, is the
    binding constraint. (Spike D4.)
-5. **Realistic surface.** Single compilation unit only; no
-   `main`/`argc`/`argv`/IO harness yet; no float, no multi-file
-   linkage, no inheritance/vtables/exceptions (standing
-   non-goals), templates monomorphized only. (Pillar 5 below.)
+5. **Realistic surface.** Single compilation unit only;
+   `main`/`argc`/`argv`/stdin covered by the modeled shell +
+   native oracle (P5-close) rather than admitted IO; no float, no
+   multi-file linkage, no inheritance/vtables/exceptions
+   (standing non-goals), templates monomorphized only.
+   (Pillar 5 below.)
 
 ## Milestones (dependency order)
 
@@ -210,6 +213,25 @@ to end (stdin in, lookup result out); malformed-input and
 missing-key legs are spec'd (loud error, default); multi-file
 programs, file IO beyond the stdin shell, and spec-driven
 erasure at translation time stay non-goals.
+
+Status 2026-12-05 (P5-close verdict, see `DELIVERED.md`
+§ P5-close): delivered. Thin modeled shell
+(`Circe/Emit/IniLookup/Shell.lean`: `shellFwd`/`shellOracle` over
+the proved `ini_get2` forward, `argv` decoded by `shellDecodeArg`,
+exit class by `shellExitCode`) with `shellClean` discharging via
+`iniLookupFwdEq` and the miss/malformed/`argv` legs as decided
+examples — zero new kernel proof lines. Native oracle
+(`tests/diff/driver_ini_main.cpp` + `circe_ini_main_native` build
+row): real `main` over the `ini_multi.cpp` core, query on `argv`
+as text, INI text on stdin, result on stdout; malformed aborts
+loudly, bad `argv` exits nonzero. `tests/lean/DiffIniMain.lean`
+(`DIFFINIMAIN-OK`): 7 stdin end-to-end edges, 6 malformed edges
+(never sent to native), 3 `argv`-boundary rejections, random
+clean trials; whole-program measurement re-reported (sliced cone
+30 vs 115 full lines, 26%; shell tier at restatement cost). Gate
+green (`TEST-OK`, 689 jobs, 0 failed); prior goldens
+byte-identical; line-budget and roster tripwires green. Pillar 5
+is closed as originally proposed.
 
 ### Milestone U — Unsafe expansion, first idiom only
 

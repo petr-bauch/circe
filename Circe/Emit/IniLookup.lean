@@ -13,3 +13,5 @@ import Circe.Emit.IniLookup.Loop
 import Circe.Emit.IniLookup.Prelude
 import Circe.Emit.IniLookup.Agree
 import Circe.Emit.IniLookup.Callers
+import Circe.Emit.IniLookup.Sliced
+import Circe.Emit.IniLookup.Shell

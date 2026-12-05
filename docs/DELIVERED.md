@@ -3602,3 +3602,50 @@ a redacted-list tamper row, a weak-contract file that fails with
   (`GOLDENSLICE-OK passed=18`), line-budget clean, roster
   tripwires green (suite + `s-bodies` asserts), prior goldens
   byte-identical.
+
+## P5-close. Milestone P5-close — harness boundary — DONE (2026-12-05)
+
+Thin modeled shell around the proved INI core: `main` reading
+stdin (and `argc`/`argv` decoded as pure inputs) is modeled as a
+pure Lean function delegating to the proved `ini_get2` forward,
+with the native INI binary as the end-to-end differential oracle
+(stdin in, lookup result out). `Eval`/`Mem`, `validate`, and `Emit`
+are untouched — the `read`/print syscalls live only in the native
+oracle and are covered differentially, never by proof.
+`Circe/Emit/IniLookup/Shell.lean` (109 lines): `shellFwd` /
+`shellOracle` over `iniGet2Fwd` / `iniGet2Oracle`,
+`shellDecodeArg` (single-byte query args; anything else is a loud
+error, never a silent default), `shellExitCode` (answers print,
+exit 0; loud errors abort, nonzero exit). Theorems: `shellAgree`
+(the S bridge restated), `shellClean` (stub equations discharge
+via `iniLookupFwdEq`), plus decided legs — `shellEmptyMiss`
+(miss answers the default), `shellTruncatedHeader` (truncated
+header aborts loudly), `shellDecodeEmpty` / `shellDecodeMulti` /
+`shellDecodeOk`, `shellExitOk` / `shellExitErr`. Zero new kernel
+proof lines. `tests/diff/driver_ini_main.cpp` (43 lines): the real
+whole-program `main` over the `ini_multi.cpp` core — `argv` carries
+section/k1/k2 as single-char text plus the integer default, the
+whole INI text arrives on stdin, the result prints on one line;
+malformed input aborts loudly (`SIGABRT`, nothing to compare),
+bad `argv` exits 2/3. New native build row
+`circe_ini_main_native`. `tests/lean/DiffIniMain.lean` (161 lines,
+`DIFFINIMAIN-OK`): 7 end-to-end edges through real stdin (empty
+miss, k1 hit, k1-miss/k2-hit, double miss, hit answering exactly
+the default, comments + multi-line, missing trailing newline),
+6 malformed edges (forward and oracle agree on failure, never
+sent to native), 3 `argv`-boundary rejections (missing args,
+multi-char section, non-numeric default — all exit nonzero), and
+random clean trials.
+- Measurement (the roadmap's acceptance leg, re-reported at
+  whole-program level): the entry still rides the sliced cone
+  verbatim (or + get2 goldens, 30 emitted lines against 115 full —
+  26%); the shell tier is ~110 definition lines plus decided
+  examples with zero new kernel proof lines, matching the G/S
+  restatement tier.
+- Acceptance: `lake build` clean (zero sorrys, no new axioms),
+  `diff-inimain` green, line-budget clean, roster tripwires green
+  (suite roster + `p5-ini` asserts), prior goldens byte-identical,
+  full gate `TEST-OK` (689 jobs, 0 failed). Multi-file programs,
+  file IO beyond the stdin shell, and spec-driven erasure at
+  translation time stay non-goals, restated unchanged. This closes
+  pillar 5 as originally proposed.
