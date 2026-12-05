@@ -1009,6 +1009,26 @@ theorem iniGet2Fwd_hit_of_ne_dflt
         · exact Or.inr ⟨v2, rfl, hv2⟩
     · exact Or.inl ⟨v1, rfl, hv⟩
 
+/-- The `or` forward is literally a core call on `k1`, then a core
+    call on `k2` on a miss (caller analogue of
+    `addCallerFwd_as_calls`). -/
+theorem iniLookupOrFwd_eq (lt ls k1 k2 : List (BitVec 8))
+    (dflt : BitVec 32) :
+    iniLookupOrFwd lt ls k1 k2 dflt =
+      match iniLookupFwd lt ls k1 minI32 with
+      | .error e => .error e
+      | .ok v =>
+        if v == minI32 then iniLookupFwd lt ls k2 dflt else .ok v := rfl
+
+/-- The `get2` forward is literally an `or` call on the sentinel
+    default, answering `dflt` on a miss. -/
+theorem iniGet2Fwd_eq (lt ls k1 k2 : List (BitVec 8))
+    (dflt : BitVec 32) :
+    iniGet2Fwd lt ls k1 k2 dflt =
+      match iniLookupOrFwd lt ls k1 k2 minI32 with
+      | .error e => .error e
+      | .ok v => if v == minI32 then .ok dflt else .ok v := rfl
+
 /-- Program-level composition for the inlined `get2`: six straight-line
     statements over two core calls (the `or` call inlined, so every
     `callRet` targets the call-free core and the fuel evaluator runs). -/
@@ -1720,5 +1740,30 @@ theorem evalProgFunc_get2_err2 (prog : Prog) (F : Nat)
       (callerEnv lt ls k1 k2 dflt) = .error e :=
     evalProgStmt_seq_err prog F _ _ _ _ hD
   simp [evalProgFunc, hbind, hbody, hBody]
+
+/-- `or` evaluates to its forward (caller analogue of `emit_correct`;
+    stated via `evalProgFunc`, the only evaluator that runs wrappers —
+    the fuel evaluator rejects `callRet` by design). -/
+theorem emit_correct_or (prog : Prog) (F : Nat)
+    (lt ls k1 k2 : List (BitVec 8)) (dflt v : BitVec 32)
+    (hF : lt.length + 1 ≤ F) (hlt64 : lt.length < 2 ^ 64)
+    (hfind : findFunc prog coreName = some iniLookupFunc)
+    (hfwd : iniLookupOrFwd lt ls k1 k2 dflt = .ok v) :
+    evalProgFunc prog F orFunc
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      .ok (.i32 v) :=
+  evalProgFunc_or_ok prog F lt ls k1 k2 dflt v hF hlt64 hfind hfwd
+
+/-- `get2` evaluates to its forward (same caller-analogue caveat as
+    `emit_correct_or`). -/
+theorem emit_correct_get2 (prog : Prog) (F : Nat)
+    (lt ls k1 k2 : List (BitVec 8)) (dflt v : BitVec 32)
+    (hF : lt.length + 1 ≤ F) (hlt64 : lt.length < 2 ^ 64)
+    (hfind : findFunc prog coreName = some iniLookupFunc)
+    (hfwd : iniGet2Fwd lt ls k1 k2 dflt = .ok v) :
+    evalProgFunc prog F get2Func
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      .ok (.i32 v) :=
+  evalProgFunc_get2_ok prog F lt ls k1 k2 dflt v hF hlt64 hfind hfwd
 
 end IniCallers
