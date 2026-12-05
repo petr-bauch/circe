@@ -189,6 +189,9 @@ import ContractVecReverseCopy
 import ContractVecIntersect
 import ContractVecUnion
 import ContractVecDifference
+import ContractListLength
+import ContractListFind
+import ContractListCopy
 import Circe.CondFrame
 import Circe.Parser
 
@@ -2903,7 +2906,10 @@ def checkSuites : List Job :=
    ("contract-vecreversecopy", ContractVecReverseCopy.main),
    ("contract-vecintersect", ContractVecIntersect.main),
    ("contract-vecunion", ContractVecUnion.main),
-   ("contract-vecdifference", ContractVecDifference.main)]
+   ("contract-vecdifference", ContractVecDifference.main),
+   ("contract-listlength", ContractListLength.main),
+   ("contract-listfind", ContractListFind.main),
+   ("contract-listcopy", ContractListCopy.main)]
 
 /-- Registered suite module names (mirrors the `Suites` roots: a new
     `tests/lean` runner without registration fails loudly here). -/
@@ -2932,7 +2938,10 @@ def suiteModules : List String :=
    "ContractVecReverseCopy",
    "ContractVecIntersect",
    "ContractVecUnion",
-   "ContractVecDifference"]
+   "ContractVecDifference",
+   "ContractListLength",
+   "ContractListFind",
+   "ContractListCopy"]
 
 def stem (f : String) : String :=
   String.ofList (f.toList.take (f.length - 5))

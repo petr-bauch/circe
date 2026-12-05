@@ -23,4 +23,7 @@ import Circe.Contracts.VecReverseCopy
 import Circe.Contracts.VecIntersect
 import Circe.Contracts.VecUnion
 import Circe.Contracts.VecDifference
+import Circe.Contracts.ListLength
+import Circe.Contracts.ListFind
+import Circe.Contracts.ListCopy
 import Circe.Specs
