@@ -469,7 +469,7 @@ are delivered; the rest are the G worklist (G2–G6).
 | sorted-range union/intersect/difference | `VecUnion`, `VecIntersect`, `VecDifference` (done, G3) | `TwoCursor` (`take_length_of_le`); shared concat-conservation invariant lineage | `caller_*_prefix_length` |
 | list chase (read-only first) | `ListLength`, `ListFind` (done, G4) | `LinkedList` kit (`ListSeg`/`chaseN`); one new termination helper (`listLengthOuterFwd_ok`, sole consumer local) | `lengthChaseInv_exit`, `findChaseInv_exit` |
 | list chase (allocating) | `ListCopy` (done, G4) | `Mark`/`BoundedSeg` kit; invariant is `CopyInv` itself (documented bend — allocation state is irreducible) | `caller_copy_head_fresh` |
-| tree search | `BstSearch` (G5, bounded) | `BinaryTree` kit | TBD |
+| tree search | `BstSearch` (done, G5, bounded) | `BinaryTree` kit (`TreeSeg`/`Bst`); descent invariant, exit-leaf demo | `searchDescInv_exit_leaf` |
 | string scan | deferred to P5-close | INI kit | TBD |
 
 Baseline proof-line costs (first-in-family slices, `main` at

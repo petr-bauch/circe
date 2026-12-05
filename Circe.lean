@@ -26,4 +26,5 @@ import Circe.Contracts.VecDifference
 import Circe.Contracts.ListLength
 import Circe.Contracts.ListFind
 import Circe.Contracts.ListCopy
+import Circe.Contracts.BstSearch
 import Circe.Specs
