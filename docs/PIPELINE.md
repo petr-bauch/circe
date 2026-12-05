@@ -90,6 +90,16 @@ the emitter's verified output — and every stubbed name is listed in
 the emitted file header and asserted by the gate, so no assumption is
 silent (see `docs/SPIKES-2026-12.md` D3). No `axiom` may carry
 admitted behaviour.
+Concurrent admission (roadmap milestone C, delivered —
+`Circe.Validator.Conc`, `Circe.Conc`, `Circe.Iris.Conc`,
+`tests/lean/GoldenConc.lean`, `tests/lean/DiffConc.lean`) runs
+beside `validate`, not through it: `validateConc` admits the exact
+guarded-increment shape to a per-thread `ConcAction` list (never a
+`Func`, so no `Emit`/transfer leg is owed), the two-thread program
+is assembled at the `Circe.Conc` layer, and the DRF spec is proved
+over the schedule enumerator with the invariant preserved per
+step. The sequential gate keeps rejecting the same corpus
+(`alias-reject`), so the two paths never admit the same text.
 
 ## E2E harness
 

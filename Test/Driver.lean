@@ -75,6 +75,7 @@ import DiffCondPair
 import DiffAliasCond
 import DiffAliasCond2
 import DiffAliasBoth
+import DiffConc
 import DiffWrPair
 import DiffXorN
 import DiffQr
@@ -185,6 +186,7 @@ import CondPairGate
 import AliasCondGate
 import AliasCond2Gate
 import AliasBothGate
+import GoldenConc
 import HoareGallery
 import LoopOobGallery
 import ContractVecUnique
@@ -464,7 +466,8 @@ def nativeBuilds : List (String × List String × String) :=
    ("cc", ["tests/c/cond_pair.c", "tests/diff/driver_cond_pair.c"], bin "circe_cond_pair_native"),
    ("c++", ["tests/cpp/alias_cond.cpp", "tests/diff/driver_alias_cond.cpp"], bin "circe_alias_cond_native"),
    ("c++", ["tests/cpp/alias_cond2.cpp", "tests/diff/driver_alias_cond2.cpp"], bin "circe_alias_cond2_native"),
-   ("c++", ["tests/cpp/alias_both.cpp", "tests/diff/driver_alias_both.cpp"], bin "circe_alias_both_native")]
+   ("c++", ["tests/cpp/alias_both.cpp", "tests/diff/driver_alias_both.cpp"], bin "circe_alias_both_native"),
+   ("cc", ["tests/c/conc_incr_guarded.c", "tests/c/conc_incr_racy.c", "tests/diff/driver_conc_counter.c"], bin "circe_conc_native")]
 
 /-- Golden pairs `(tests/golden/X, out/X)`: every `diff -u` in `check.sh`. -/
 def goldenPairs : List (String × String) :=
@@ -2861,6 +2864,7 @@ def diffSuites (trials : String) : List Job :=
    ("diff-aliascond", DiffAliasCond.main [bin "circe_alias_cond_native", trials]),
    ("diff-aliascond2", DiffAliasCond2.main [bin "circe_alias_cond2_native", trials]),
    ("diff-aliasboth", DiffAliasBoth.main [bin "circe_alias_both_native", trials]),
+   ("diff-conc", DiffConc.main [bin "circe_conc_native", trials]),
    ("diff-reserve", DiffReserve.main [bin "circe_vec_reserve_native", trials]),
    ("diff-insert", DiffInsert.main [bin "circe_vec_insert_native", trials]),
    ("diff-erase", DiffErase.main [bin "circe_vec_erase_native", trials]),
@@ -2966,6 +2970,7 @@ def checkSuites : List Job :=
    ("golden-aliascond", GoldenAliasCond.main),
    ("golden-aliascond2", GoldenAliasCond2.main),
    ("golden-aliasboth", GoldenAliasBoth.main),
+   ("golden-conc", GoldenConc.main),
    ("golden-vecgrow", GoldenVecGrow.main),
    ("golden-readonly", GoldenReadOnly.main),
    ("golden-sum-two", GoldenSumTwo.main),
@@ -3012,7 +3017,8 @@ def suiteModules : List String :=
    "CondPairGate", "GoldenCondPair", "DiffCondPair",
    "AliasCondGate", "GoldenAliasCond", "DiffAliasCond",
    "AliasCond2Gate", "GoldenAliasCond2", "DiffAliasCond2",
-   "AliasBothGate", "GoldenAliasBoth", "DiffAliasBoth",
+   "AliasBothGate", "GoldenAliasBoth", "DiffAliasBoth", "DiffConc",
+   "GoldenConc",
    "HoareGallery",
    "LoopOobGallery",
    "ContractVecUnique",

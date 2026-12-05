@@ -1421,6 +1421,25 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     oracle, a documented scope limit). Single translation
     unit; no manifest, no stubbed inputs.
 
+45. Mutex-guarded single-cell increment (C slice 1):
+    `conc_incr_guarded` (bare `int *p` cell + bare
+    `pthread_mutex_t *mu`, void return: one `pthread_mutex_lock` +
+    one `pthread_mutex_unlock` (lock before unlock) bracketing one
+    `nsw` load-add-store of `1`, five loads + three stores, flat
+    body, SC only). Admits through the parallel `validateConc` path
+    (not `validate`: the sequential gate rejects with
+    `alias-reject`, two bare live pointers) to exactly
+    `guardedBody` (`lock; aload; aincr; astore` over cell `(0, 0)`);
+    the two-thread program binds it onto a fresh 1-word `Mem`.
+    Lock discipline replaces disjointness, so the oracle verdict is
+    irrelevant beyond name wiring. The racy twin (`conc_incr_racy`:
+    bare cell param, no lock/unlock) is rejected with the
+    racy-discipline message; missing lock/unlock, swapped order,
+    and relaxed orderings (`atomic` text) reject with dedicated
+    messages; `volatile` and fences stay out. Single translation
+    unit; no thread creation (the two-thread program is assembled
+    at the `Circe.Conc` layer, not admitted pthread code).
+
 ## Admitted CIR ops (raw CIRGen shape)
 
 `cir.func`, `cir.alloca`/`load`/`store` (functionalizable shape),
@@ -1458,7 +1477,9 @@ mutating `operator[]` shape only (1 site);
 shape only (6 sites) and in the exact N9 `array_sort_sum` entry
 shape only (4 sites);
 `@_Z14insertion_sortRSt5arrayIjLm4EE` in the exact N9
-`array_sort_sum` entry shape only (1 site)),
+`array_sort_sum` entry shape only (1 site);
+`@pthread_mutex_lock` / `@pthread_mutex_unlock` in the exact C
+`conc_incr_guarded` shape only (1 + 1 sites, lock before unlock)),
 `cir.const`, `cir.get_member` (S2 `translate`
 shape only: `Point` field reads with `nsw` adds; M2a method-leaf shape
 only: single-`this` field reads with one `nsw` add; M2b `Acc` leaf

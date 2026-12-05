@@ -29,3 +29,4 @@ import Circe.Contracts.ListCopy
 import Circe.Contracts.ListMiddle
 import Circe.Contracts.BstSearch
 import Circe.Specs
+import Circe.Conc

@@ -287,6 +287,23 @@ the standing non-goals below amended explicitly in the same
 change. Until C starts, concurrency remains a non-goal and the
 gate keeps rejecting atomics/`volatile` loudly.
 
+Status 2026-12-05 (C verdict, see `DELIVERED.md` § C): delivered.
+C-a SC decision (spike C2, recorded): C-b interleaving over one
+shared `Mem` (`Circe/Conc/Model`, step-granularity litmus
+`[2, 1]` vs function-layer `[2]`, singleton bridge
+`conc_singleton`); C-c Iris `IProp` instance beside the classical
+one (`Circe/Iris/Conc/Counter`: points-to, frame rule, allocation,
+per-action preservation, two-body serial end-to-end —
+`guarded_twice_preserves`); C-d parallel admission
+(`Circe.Validator.Conc.validateConc` → `guardedBody`, racy and
+misshapen variants rejected with dedicated messages) plus
+end-to-end DRF (`conc_guarded_drf`: every schedule outcome reads
+`2`) and the differential leg (`DiffConc`: Lean SC sets +
+pthread native oracle). Gate green (697 jobs, 0 failed).
+The two-thread SC flag protocol stays queued as the stretch
+consumer; relaxed atomics, `volatile`, fences, and
+byte-level memory stay out (see amended non-goals below).
+
 ## Guiding principle (locked)
 
 Admit exactly the C++ that is amenable to Aeneas-style
@@ -304,10 +321,13 @@ rejection suite → `check.sh` stage → `CHECK-OK`.
 Inheritance/vtables, exceptions, RTTI, allocators, iterator
 invalidation reasoning beyond length-paired discipline.
 Proof-search, SMT backends, and `validate`/`emit` semantics
-changes stay out. Concurrency, float, multi-file compilation,
-and byte-level memory stay out until their milestone or spike
-above says otherwise — each re-enters only through a D-style
-spike with a named exemplar, never by silent admission.
+changes stay out. Concurrency (except the admitted C v1 subset:
+SC lock-bracketed single-cell increment via `validateConc`,
+`docs/SUBSET.md` item 45 — general thread creation, relaxed
+atomics, `volatile`, and fences stay out), float, multi-file
+compilation, and byte-level memory stay out until their milestone
+or spike above says otherwise — each re-enters only through a
+D-style spike with a named exemplar, never by silent admission.
 
 ## Delivered reports (moved to `DELIVERED.md`)
 

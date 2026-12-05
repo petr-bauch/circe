@@ -3760,3 +3760,89 @@ legs state posts over the already-proved kit. Verified:
 `git diff --numstat` (no deletions in library files),
 `#print axioms` on all seven new theorems, full gate green
 with prior goldens byte-identical.
+
+### C. Concurrency v1 (milestone C) — DONE (2026-12-05)
+
+Admits the minimal SC subset — one mutex-guarded single-cell
+increment — with a proved end-to-end data-race-free spec, the racy
+variant rejected plus unprovable with the failure shown, and the
+standing non-goals amended in `docs/ROADMAP.md`. All three D1
+prerequisites discharge per the committed C-spike
+(`docs/SPIKES-C-2026-12.md`): (i) SC decided there; (ii) a
+step-granularity interleaving layer over one shared `Mem`
+(function-granularity ruled out by exhibit); (iii) an Iris `IProp`
+instance beside the classical one (sources confirmed in-tree at
+`v4.36.0`, no vendoring step — but the workspace `.lake` was
+version-mixed at spike time, so C-c1 rebuilt the vendored Iris
+(612 jobs) and the workspace under the pinned toolchain before any
+proof work).
+
+C-b — Concurrent layer (`Circe/Conc/Model.lean`, new, 170 lines):
+`ConcAction` (atomic load/store, local increment, one mutex),
+`ConcState` (shared `Mem`, holder, thread table), `concStepThread`,
+fuel-bounded schedule enumeration. Litmus on a real `Mem` cell:
+step layer reaches `{1, 2}`, function-atomic layer predicts only
+`{2}` (`racy_reaches_one/two`, `sequential_spec_falsified` —
+the native-first failure, exhibited). `Circe/Conc/Bridge.lean`
+(new, 109 lines): `runActions` over the shared `concHeadStep`
+plus `conc_singleton` (singleton table collapses to the atomic
+run — the precise sense the sequential core survives).
+
+C-c — Iris core (`Circe/Iris/Conc/Counter.lean`, new, 210 lines):
+full-ownership ghosts (`γc` value, `γl` lock bit, no fractions),
+`counterInv`, `cellI` points-to with frame rule (`cellI_frame`),
+allocation (`counter_alloc`), per-action preservation
+(`conc_load_inv`, `conc_store_inv`, `conc_lock_inv`,
+`conc_unlock_inv` — each open/update/close through `iinv` with
+`>`-stripped timeless ghosts), and the two-body serial end-to-end
+(`guarded_twice_preserves`, native `memLoad`/`cellAt`/`memStore`
+legs as pure premises, coupled read-back as conclusion). All
+`#print axioms` clean (propext/Classical.choice/Quot.sound only).
+The classical `Circe/Iris/` instance survives untouched beside
+the new one (no shared definitions). Deliberately NOT built: a
+`Language`/`StateInterp` WP layer and the schedule-level Iris
+lifting — adequacy runs through the coupled pure facts instead,
+and both are priced below as remainder.
+
+C-d1 — Admission (`Circe/Validator/Conc.lean`, new, 175 lines):
+`validateConc` (parallel path returning the per-thread body, not
+a `Func`) admits exactly the guarded shape to `guardedBody`
+(cell + mutex params, lock-before-unlock, one `nsw` add of `1`,
+5 loads + 3 stores, SC only); racy, missing lock/unlock, swapped
+order, and `atomic` text reject with dedicated messages.
+Corpus `tests/c/conc_incr_{guarded,racy}.c` + real CIRGen
+`tests/cir/` (lock/unlock call sites pinned). `GoldenConc`
+(13 checks: admission under all three verdicts, racy rejection,
+sequential-gate `alias-reject` cross-check, five string-surgery
+adversaries, both-direction shape-exactness). The sequential
+`validate` is untouched and still rejects the guarded corpus.
+
+C-d2 — End-to-end (`Circe/Conc/Program.lean`, new, 237 lines):
+`conc_step_cellsAt` (every schedule step preserves the live
+1-word cell — general over actions, error legs contradict),
+`conc_reachable_cellsAt` (fuel induction), `conc_guarded_drf`
+(every outcome of the two-thread program loads `2`: invariant
+rules out silent failures, `guarded_only_two` fixes the value),
+plus `run_guarded_body`/`run_guarded_twice` (serial composition).
+Differential leg: `tests/diff/driver_conc_counter.c` (pthread,
+guarded + racy modes) + `DiffConc` (Lean SC sets re-checked at
+runtime, 3 guarded natives at exactly `init+2`, 1000 racy trials
+inside `{init+1, init+2}`).
+Gate green: 697 jobs, 0 failed (`GOLDENCONC-OK passed=13`,
+`DIFFCONC-OK passed=1004`); prior goldens byte-identical.
+
+Transfer-survival statement: no existing theorem changed meaning
+— the working-tree diff on code is new files plus wiring-only
+edits (`Circe.lean` +1, `Circe/Validator.lean` +1, `Test/Driver.lean`
+roster + native build + module list, `lakefile.toml` suite roots);
+`validate`/`Emit`/`Mem`/transfer untouched, classical Iris
+untouched. New proof lines ≈ 1,150 Lean (layer + bridge + program
++ Iris core + gate + suites) against the spike's 8–12k estimate:
+no CMRA encoding was needed (full-ownership ghosts), no
+`Language`/`StateInterp` (adequacy via coupled pure facts), no
+tree-wide `CStmt` churn (separate IR), no per-shape transfer (no
+`Func` produced). Remainder (priced, not scheduled): the
+two-thread SC flag protocol as stretch consumer; lifting the
+per-step Iris preservation to a schedule induction over
+`concOutcomes`; relaxed atomics/`volatile`/fences/byte-level
+memory (each needs its own D-style spike).
