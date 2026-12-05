@@ -86,6 +86,7 @@ import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
+import Circe.Emit.AliasBoth
 import Circe.Emit.Span
 import Circe.Emit.View
 import Circe.Emit.VecRead
@@ -110,6 +111,7 @@ theorem matchFrag_wrPair : matchFrag wrPairFunc = some .wrPair := rfl
 theorem matchFrag_condPair : matchFrag condPairFunc = some .condPair := rfl
 theorem matchFrag_aliasCond : matchFrag aliasCondFunc = some .aliasCond := rfl
 theorem matchFrag_aliasCond2 : matchFrag aliasCond2Func = some .aliasCond2 := rfl
+theorem matchFrag_aliasBoth : matchFrag aliasBothFunc = some .aliasBoth := rfl
 theorem matchFrag_add64 : matchFrag add64Func = some .add64 := rfl
 theorem matchFrag_addu64 : matchFrag addu64Func = some .addu64 := rfl
 theorem matchFrag_neg : matchFrag negFunc = some .neg := rfl

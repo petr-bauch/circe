@@ -250,6 +250,24 @@ are explicitly out: if an exemplar forces one, a byte-addressable
 `Mem` lands as its own preceding milestone with transfer
 re-proofs scoped first.
 
+Status 2026-12-05 (U verdict, see `DELIVERED.md` § U): delivered.
+U1 `alias_both` (`*p += 1; *q += 2`, no guards — the missing
+guard combination) through the full standing convention: a new
+verdict-independent open contract (`unknown`/`mayAlias`
+byte-identical), 12-pass golden, 18-pass gate, 1007-trial
+tamper-checked diff. Zero new `Mem`
+lemmas needed (kit composes). The three-way escalation probe
+closes natively in `CondFrame` (NO ESCALATION, Iris non-firing;
+roadmap U2 stays reserved for interior arithmetic). U3
+aliased-caller leg: `alias_caller` corpus rejects loudly
+through the dedicated call-shape rejection; both verdicts
+proved Mem-direct (`aliasCaller_both_split`, pinned entry vs
+shared-cell `Mem`). Transfer-survival statement recorded in
+`DELIVERED.md` § U (library diff purely additive,
+`Writers.lean` byte-identical). Full gate green (695 jobs, 0
+failed). Byte-level idioms and interior arithmetic stay out —
+no exemplar forced them.
+
 ### Milestone C — Concurrency v1 (gated on spike D1's three prerequisites)
 
 Prerequisites, in order: (i) memory-model decision —

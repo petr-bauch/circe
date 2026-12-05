@@ -1078,6 +1078,38 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     direct `operator[]` / `_M_range_check` / throw calls; the
     promotion needle (`!s8i -> !s32i` twice) keeps cast-free
     entries out. Verdict honestly `unknown` (single-ref).
+28y. Unconditional-writer admission (U1, the missing guard
+    combination): `alias_both` (`int &` × 2 in, `void` out,
+    `*p += 1` then `*q += 2` always — beside `alias_cond` (28m,
+    one conditional arm) and `alias_cond2` (two conditional
+    arms, N15), with no branch to hide behind, so the `q`
+    re-read observes `p`'s write exactly when the pair
+    aliases). Admission is an open-contract `Func`: two
+    `pinnedCell` `i32` params, `void` return modeled as a zero
+    word, body `mstore p` then `mstore q` then return (S1
+    `mstore` / S3 `mload` through the pins, re-reading `q`
+    after the first store). Exact shape: `void`,
+    triple-bearing params, 2 allocas / 4 loads (C++ refs fuse
+    the deref chain) / 4 stores / 2 consts / 2 `nsw` adds, no
+    `cir.if` / `cir.scope`, plus the in-order dataflow pin
+    (rejects wrong-const, wrapping-add, same-cell, and
+    cross-read shapes). No pure translation is sound (G2);
+    the rendered `_spec` takes a caller-supplied `aliased`
+    flag — the aliased run threads the second add on the
+    stored value with second-store-wins, both words reading
+    back the stored result. Callers threading caller-aliased
+    addresses (the `alias_caller` corpus: disjoint forward
+    vs same-variable-twice forward) stay out of the fragment
+    with the dedicated call-shape rejection; both verdicts
+    discharge Mem-direct (`aliasCaller_both_split` in
+    `Circe.CondFrame`, pinned entry vs shared-cell caller
+    `Mem` in the Diff harness), never assumed. Verdict
+    independence is gated (`unknown` and `mayAlias` admit
+    byte-identical text). Dedicated rejections: missing
+    triple (rule 1), wrapping adds, triple-less shapes;
+    triple-param near-misses fall to the generic fragment
+    tail (`oracleParams` excludes the triple, so the verdict
+    gate never sees them).
 29. `std::string_view` range-for sum (N7a): the `begin` iterator
     leaf (single `const&` with the single-reference triple,
     pointer-to-`s8` return, one `_M_str` projection, no stride) +

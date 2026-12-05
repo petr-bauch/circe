@@ -3649,3 +3649,114 @@ random clean trials.
   file IO beyond the stdin shell, and spec-driven erasure at
   translation time stay non-goals, restated unchanged. This closes
   pillar 5 as originally proposed.
+
+### U. Unsafe expansion, first idiom only (milestone U) — DONE (2026-12-05)
+
+Admits may-alias mutable pointers with a proved case split,
+generalising the N15 `alias_cond2` native framing; native-first
+per pillar-4 policy, Iris held as escalation-only and non-firing.
+
+U0 — Inventory + caller-composition probe (report-only). Exact-pin
+inventory of `isAliasCondShape`/`isAliasCond2Shape` (op counts,
+triple params, dataflow pins) plus the `memEvalProgStmt` dispatch
+reading: `callRet`/`callProg` run callees on fresh entry blocks
+(`bindMemArgs` over `emptyMem`, "no aliasing is introduced"),
+`callShare`/`memEvalProgFuncOn` allocates fresh addresses too —
+none of them can carry caller aliasing (values cross, addresses
+do not). Verdict: open-contract callees cannot compose at
+caller level through the generic caller (scalar-int params/returns
+only, pointers forbidden); the caller leg is Mem-direct (caller
+built shared vs disjoint `Mem`, callee body run in place), which
+is exactly what the `Diff*` shared-cell construction and the U3
+caller theorems do. Recorded here, no semantics changed.
+
+U1 — Unconditional pair (`alias_both`: `*p += 1; *q += 2`, no
+guards). The missing guard combination beside `alias_cond` (one
+conditional arm, G3) and `alias_cond2` (two conditional arms,
+N15): aliasing is the only variable (increments pinned at
+`1`/`2`, scalar `i32` cells). Corpus `tests/cpp/alias_both.cpp`
+(12 lines) + real CIRGen `tests/cir/alias_both.cir` (`_Z10alias_bothRiS_`,
+two single-reference-triple params, no `cir.if`/`cir.scope`,
+2 allocas / 4 loads / 4 stores / 2 consts / 2 `nsw` adds;
+`cir-opt` VERIFY-OK). `structuralAliasBoth` pins exactly that;
+`aliasBothDataflow` is the in-order add→store→cell linkage minus
+the branch pins; `isAliasBothShape` is the conjunction, verdict
+independent (`unknown` and `mayAlias` admit byte-identical
+text). `Circe/Emit/AliasBoth.lean` (new): `aliasBothFunc`,
+`isAliasBothBody`, `aliasBothSpec` (aliased run threads the
+second add on the stored value, second-store-wins); `FragKind.aliasBoth`
++ Len2 arm + `matchFrag_aliasBoth` (`rfl`) + `emitAliasBothText` /
+`emitAliasBothSpecText` + `Emit.lean` arms + `GenOut` writable +
+spec-emit arms. Goldens byte-identical (`spec_check` true on 8
+edges). Transfer: `memEvalStmt_aliasBoth_disjoint` (pinned entry,
+closes through `condExec_disjoint_true` — the existing kit) +
+`memEvalStmt_aliasBoth_aliased` (shared-cell caller `Mem`,
+closes through `condPost_aliasCond2_aliased` — read-back only).
+Zero new `Mem` lemmas were needed for the slice itself (the
+G6-middle precedent); the new `condExecBoth` inversions in
+`Circe.CondFrame` restate the kit composition as closed program
+inversions. Suites ride the roster with a `u1-aliasboth` content
+suite (30 pins): `GoldenAliasBoth` (pipeline + spec + verdict
+independence + 4 adversarials — wrong const, wrapping adds,
+same-cell, cross-read — + 5 shape-exactness rows; 12 passes),
+`AliasBothGate` (9 corpus rows + 4 adversarial + 2 admissions +
+message + 2 caller rows; 18 passes), `DiffAliasBoth`
+(7 edges covering disjoint/aliased runs plus first/second-add
+overflow + 1000 LCG trials, spec mirror vs `Mem` evaluation of
+the emitted body vs native C++; 1007 passes, tamper-checked:
+`q+5` driver fails at the first edge with the exact delta,
+restored green); spec stubs grow 190 → 191.
+- Acceptance: full gate green (695 jobs, 0 failed, `TEST-OK`),
+  `LINE-BUDGET-OK` (new transfer part file
+  `Circe/Transfer/Slice/WritersBoth.lean`; `Writers.lean`
+  byte-identical to before), prior goldens byte-identical.
+
+U-esc — Three-way escalation gate (report-only checkpoint in
+`Circe.CondFrame`, no gate/emit — the probe the milestone's
+escalation clause asks for; not roadmap "U2", which names the
+conditional interior-arithmetic milestone). `condExec3` (three unconditional
+writes `+= 1/2/3`) + `condPost_both3_disjoint` (pairwise-distinct
+triple: two intermediate frames per leg, read-backs plus
+`memFind_memStore_other`) + `condPost_both3_aliased` (fully
+aliased: sequential read-backs) + both inversions. Verdict: NO
+ESCALATION — every leg closes natively; the Iris
+`store_frame_cellAtI` write leg is non-firing, recorded per
+policy, not forced. Partial-alias sub-cases (exactly one pair
+equal) reduce to the two-writer inversions plus one frame and
+were not spelled out (no new combinatorics beyond the
+disjoint/aliased extremes). Byte-level idioms (casts, `void*`,
+unions, `memcpy`) and block-relative pointer arithmetic stay
+out per the milestone: no exemplar forced them, so no `Mem`
+redesign lands.
+
+U3 — Aliased-caller leg. Corpus `tests/cpp/alias_caller.cpp`
+(declared callee + `alias_caller_dis` disjoint forward +
+`alias_caller_same` same-variable-twice forward) + real CIRGen
+`tests/cir/alias_caller.cir` (`cir-opt` VERIFY-OK). Both callers
+reject loudly through the dedicated call-shape rejection
+(`outside the admitted call shapes` — pinned by the two
+`checkCallerMsg` rows in `AliasBothGate`, 18 passes total):
+caller-side aliasing stays out of the fragment. Both verdicts
+are proved, not assumed: `aliasCaller_both_split` (the
+`decide (a = b)` case split over `condExecBoth`, disjoint leg
+via `condExecBoth_invert_disjoint`, aliased leg via
+`condExecBoth_invert_aliased`) plus the executable legs
+(disjoint pinned entry vs shared-cell caller `Mem` in every
+`DiffAliasBoth` trial). All seven new theorems depend only on
+the standard Lean axioms (`propext`, `Classical.choice`,
+`Quot.sound` — `#print axioms`, no `sorry`, no new `axiom`).
+
+Transfer-survival statement (the milestone's acceptance leg):
+every existing transfer theorem survives unchanged — the
+working-tree diff on `Circe/` is purely additive (per-file
+`+N/−0` on every touched library file; `Writers.lean`
+byte-identical, the U1 legs living in the new part file
+`WritersBoth.lean`; `Test/Driver.lean` `+46/−4` is the roster
+plus the `190 → 191` stub-count tripwire; `lakefile.toml`
+`+1/−1` is the suite-roots line). In particular all pure
+`memTransfer_*` equalities and `emit_correct` are untouched:
+open contracts owe cell posts, not pure equalities, and the new
+legs state posts over the already-proved kit. Verified:
+`git diff --numstat` (no deletions in library files),
+`#print axioms` on all seven new theorems, full gate green
+with prior goldens byte-identical.

@@ -90,6 +90,7 @@ import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
+import Circe.Emit.AliasBoth
 import Circe.Emit.Span
 import Circe.Emit.View
 import Circe.Emit.VecRead
@@ -137,6 +138,9 @@ def matchFragLen2 : Func → Option FragKind
   | ⟨_, [⟨"p", .i 32, .mutBorrow _⟩, ⟨"q", .i 32, .mutBorrow _⟩], _,
       .seq (.let_ "a" _ e1) rest⟩ =>
     if isWrPairBody e1 rest then some .wrPair else none
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩], _,
+      .seq first rest⟩ =>
+    if isAliasBothBody first rest then some .aliasBoth else none
   | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
          ⟨"n", .u 32, .owned⟩], _,
       .seq (.let_ "s" _ (.lit (.u32 s0)))

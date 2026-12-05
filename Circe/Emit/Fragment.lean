@@ -76,6 +76,7 @@ inductive FragKind : Type
   | condPair
   | aliasCond
   | aliasCond2
+  | aliasBoth
   | choose
   | sum
   | sumTwo

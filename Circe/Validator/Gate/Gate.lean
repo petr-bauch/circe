@@ -72,6 +72,7 @@ import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
+import Circe.Emit.AliasBoth
 import Circe.Emit.VecCompose
 import Circe.Emit.IniLookup
 import Circe.Crypto.Block
@@ -871,6 +872,8 @@ def validate (raw : RawFunc) (oracle : OracleFact) : Validation :=
         .ok { aliasCondFunc with name := raw.name }
       else if isAliasCond2Shape raw then
         .ok { aliasCond2Func with name := raw.name }
+      else if isAliasBothShape raw then
+        .ok { aliasBothFunc with name := raw.name }
       else if isVecShape raw then
         .ok { vecFunc with name := raw.name }
       else if isVec2Shape raw then

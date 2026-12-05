@@ -412,3 +412,308 @@ theorem condExec2_invert_aliased_TT (m : Mem) (a b t₁ t₂ : Nat)
     dsimp only at heqE
     rw [heq] at heqE
     exact memFind_cell_store m₁ a t₁ r₁ r₂ hcell m' heqE
+
+/-! ## Two unconditional writers (`alias_both`, U1): the missing guard
+    combination.
+
+Beside `alias_cond` (second arm unconditional) and `alias_cond2`
+(two conditional arms): both arms always fire, so the `q` re-read
+after the first store observes `p`'s write exactly when the pair
+aliases. The kit composes unchanged — no new `Mem` lemmas were
+needed (the G6-middle precedent): the disjoint inversion frames
+via `loadCell_frame`, the aliased inversion reads back. -/
+
+/-- Mem program mirroring `alias_both` (`*p += 1; *q += 2`), both
+    stores unconditional, with the cells addressed by hypotheses. -/
+def condExecBoth (m : Mem) (a b t₁ t₂ : Nat) :
+    Except Panic Mem := do
+  let p ← loadCell m a t₁
+  let pa ← checkedAddI32 p 1
+  let m₁ ← memStore m a t₁ 0 pa
+  let q ← loadCell m₁ b t₂
+  let qb ← checkedAddI32 q 2
+  memStore m₁ b t₂ 0 qb
+
+/-- Inversion (disjoint): both stores land, the re-read frames
+    across the first store — the same `loadCell_frame` +
+    `condExec_disjoint_true` composition as the conditional pair,
+    with no branch equations to discharge. -/
+theorem condExecBoth_invert_disjoint (m : Mem) (a b t₁ t₂ : Nat)
+    (p q r₁ r₂ : BitVec 32)
+    (hp : cellAt m a t₁ p) (hq : cellAt m b t₂ q) (hne : b ≠ a)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (hq2 : checkedAddI32 q 2 = .ok r₂)
+    (m' : Mem) (heqE : condExecBoth m a b t₁ t₂ = .ok m') :
+    cellAt m' a t₁ r₁ ∧ cellAt m' b t₂ r₂ := by
+  unfold condExecBoth at heqE
+  rw [loadCell_cell m a t₁ p hp] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  rw [hp1] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  cases hsto : memStore m a t₁ 0 r₁ with
+  | error e => simp [hsto] at heqE
+  | ok m₁ =>
+    rw [hsto] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    have hq1 : loadCell m₁ b t₂ = .ok q :=
+      loadCell_frame m m₁ a b t₁ t₂ q r₁ hq hne hsto
+    rw [hq1] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    rw [hq2] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    exact condExec_disjoint_true m m₁ m' a b t₁ t₂ p q r₁ r₂
+      hp hq hne hsto hq1 heqE
+
+/-- Inversion (aliased): the re-read observes the first write, so
+    the second addition runs on the stored value and the second
+    store wins — via `condExec_aliased_true`. -/
+theorem condExecBoth_invert_aliased (m : Mem) (a b t₁ t₂ : Nat)
+    (p q r₁ r₂ : BitVec 32)
+    (hp : cellAt m a t₁ p) (hq : cellAt m b t₂ q) (heq : b = a)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (hpa2 : checkedAddI32 r₁ 2 = .ok r₂)
+    (m' : Mem) (heqE : condExecBoth m a b t₁ t₂ = .ok m') :
+    cellAt m' a t₁ r₂ := by
+  unfold condExecBoth at heqE
+  rw [loadCell_cell m a t₁ p hp] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  rw [hp1] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  cases hsto : memStore m a t₁ 0 r₁ with
+  | error e => simp [hsto] at heqE
+  | ok m₁ =>
+    rw [hsto] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    have hcell : cellAt m₁ a t₁ r₁ :=
+      memFind_cell_store m a t₁ p r₁ hp m₁ hsto
+    have hsame : (⟨t₁, true, [p]⟩ : Block) = ⟨t₂, true, [q]⟩ := by
+      have h1 := hp
+      have h2 := hq
+      unfold cellAt at h1 h2
+      rw [heq] at h2
+      rw [h1] at h2
+      exact (Option.some_inj.mp h2)
+    cases hsame
+    have hq1 : loadCell m₁ b t₁ = .ok r₁ := by
+      rw [heq]
+      exact loadCell_cell m₁ a t₁ r₁ hcell
+    rw [hq1] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    rw [hpa2] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    rw [heq] at heqE
+    exact memFind_cell_store m₁ a t₁ r₁ r₂ hcell m' heqE
+
+/-! ## Three unconditional writers (U2 escalation probe): native
+    attempt first, per pillar-4 policy.
+
+Three may-alias cells (`*p += 1; *q += 2; *r += 3`) stress the
+framing combinatorics the two-writer kit never exercises: two
+intermediate frames per leg, and a pairwise case split
+(all-distinct / one pair / all-equal) at the gate. The probe below
+runs the native path — read-backs plus `memFind_memStore_other`
+frames, no Iris premises. Verdict: NO ESCALATION (both inversions
+below close natively; `store_frame_cellAtI` non-firing, recorded
+per policy, not forced). -/
+
+/-- Native frame fact, all-distinct triple: each store lands, the
+    other two cells frame across it. -/
+theorem condPost_both3_disjoint (m m₁ m₂ m₃ : Mem)
+    (a b c t₁ t₂ t₃ : Nat)
+    (p q r s₁ s₂ s₃ : BitVec 32)
+    (hp : cellAt m a t₁ p) (hq : cellAt m b t₂ q)
+    (hr : cellAt m c t₃ r)
+    (hab : b ≠ a) (hac : c ≠ a) (hbc : c ≠ b)
+    (h1 : memStore m a t₁ 0 s₁ = .ok m₁)
+    (h2 : memStore m₁ b t₂ 0 s₂ = .ok m₂)
+    (h3 : memStore m₂ c t₃ 0 s₃ = .ok m₃) :
+    cellAt m₃ a t₁ s₁ ∧ cellAt m₃ b t₂ s₂ ∧
+      cellAt m₃ c t₃ s₃ := by
+  have ha1 : cellAt m₁ a t₁ s₁ :=
+    memFind_cell_store m a t₁ p s₁ hp m₁ h1
+  have hb0 : cellAt m₁ b t₂ q := by
+    unfold cellAt
+    rw [memFind_memStore_other m m₁ a b t₁ 0 s₁ h1 hab]
+    exact hq
+  have hc0 : cellAt m₁ c t₃ r := by
+    unfold cellAt
+    rw [memFind_memStore_other m m₁ a c t₁ 0 s₁ h1 hac]
+    exact hr
+  have hb2 : cellAt m₂ b t₂ s₂ :=
+    memFind_cell_store m₁ b t₂ q s₂ hb0 m₂ h2
+  have ha2 : cellAt m₂ a t₁ s₁ := by
+    unfold cellAt
+    rw [memFind_memStore_other m₁ m₂ b a t₂ 0 s₂ h2
+      (Ne.symm hab)]
+    exact ha1
+  have hc2 : cellAt m₂ c t₃ r := by
+    unfold cellAt
+    rw [memFind_memStore_other m₁ m₂ b c t₂ 0 s₂ h2 hbc]
+    exact hc0
+  refine ⟨?_, ?_, memFind_cell_store m₂ c t₃ r s₃ hc2 m₃ h3⟩
+  · unfold cellAt
+    rw [memFind_memStore_other m₂ m₃ c a t₃ 0 s₃ h3
+      (Ne.symm hac)]
+    exact ha2
+  · unfold cellAt
+    rw [memFind_memStore_other m₂ m₃ c b t₃ 0 s₃ h3
+      (Ne.symm hbc)]
+    exact hb2
+
+/-- Native frame fact, fully-aliased triple: one cell, sequential
+    read-backs, no framing involved. -/
+theorem condPost_both3_aliased (m m₁ m₂ m₃ : Mem) (a t : Nat)
+    (p s₁ s₂ s₃ : BitVec 32)
+    (hp : cellAt m a t p)
+    (h1 : memStore m a t 0 s₁ = .ok m₁)
+    (h2 : memStore m₁ a t 0 s₂ = .ok m₂)
+    (h3 : memStore m₂ a t 0 s₃ = .ok m₃) :
+    cellAt m₁ a t s₁ ∧ cellAt m₂ a t s₂ ∧
+      cellAt m₃ a t s₃ :=
+  ⟨memFind_cell_store m a t p s₁ hp m₁ h1,
+   memFind_cell_store m₁ a t s₁ s₂
+     (memFind_cell_store m a t p s₁ hp m₁ h1) m₂ h2,
+   memFind_cell_store m₂ a t s₂ s₃
+     (memFind_cell_store m₁ a t s₁ s₂
+       (memFind_cell_store m a t p s₁ hp m₁ h1) m₂ h2) m₃ h3⟩
+
+/-- Mem program mirroring three unconditional writes
+    (`*p += 1; *q += 2; *r += 3`). -/
+def condExec3 (m : Mem) (a b c t₁ t₂ t₃ : Nat) :
+    Except Panic Mem := do
+  let p ← loadCell m a t₁
+  let pa ← checkedAddI32 p 1
+  let m₁ ← memStore m a t₁ 0 pa
+  let q ← loadCell m₁ b t₂
+  let qb ← checkedAddI32 q 2
+  let m₂ ← memStore m₁ b t₂ 0 qb
+  let r ← loadCell m₂ c t₃
+  let rc ← checkedAddI32 r 3
+  memStore m₂ c t₃ 0 rc
+
+/-- Checkpoint inversion (all-distinct): program equation back to
+    per-cell posts, through the native frame fact only. -/
+theorem condExec3_invert_disjoint (m : Mem) (a b c t₁ t₂ t₃ : Nat)
+    (p q r s₁ s₂ s₃ : BitVec 32)
+    (hp : cellAt m a t₁ p) (hq : cellAt m b t₂ q)
+    (hr : cellAt m c t₃ r)
+    (hab : b ≠ a) (hac : c ≠ a) (hbc : c ≠ b)
+    (hp1 : checkedAddI32 p 1 = .ok s₁)
+    (hq2 : checkedAddI32 q 2 = .ok s₂)
+    (hr3 : checkedAddI32 r 3 = .ok s₃)
+    (m' : Mem) (heqE : condExec3 m a b c t₁ t₂ t₃ = .ok m') :
+    cellAt m' a t₁ s₁ ∧ cellAt m' b t₂ s₂ ∧
+      cellAt m' c t₃ s₃ := by
+  unfold condExec3 at heqE
+  rw [loadCell_cell m a t₁ p hp] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  rw [hp1] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  cases hsto : memStore m a t₁ 0 s₁ with
+  | error e => simp [hsto] at heqE
+  | ok m₁ =>
+    rw [hsto] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    have hq1 : loadCell m₁ b t₂ = .ok q :=
+      loadCell_frame m m₁ a b t₁ t₂ q s₁ hq hab hsto
+    rw [hq1] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    rw [hq2] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    cases hsto2 : memStore m₁ b t₂ 0 s₂ with
+    | error e => simp [hsto2] at heqE
+    | ok m₂ =>
+      rw [hsto2] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      have hr1 : loadCell m₂ c t₃ = .ok r := by
+        have hc1 : cellAt m₁ c t₃ r := by
+          unfold cellAt
+          rw [memFind_memStore_other m m₁ a c t₁ 0 s₁ hsto hac]
+          exact hr
+        have hc2 : cellAt m₂ c t₃ r := by
+          unfold cellAt
+          rw [memFind_memStore_other m₁ m₂ b c t₂ 0 s₂ hsto2 hbc]
+          exact hc1
+        exact loadCell_cell m₂ c t₃ r hc2
+      rw [hr1] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      rw [hr3] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      cases hsto3 : memStore m₂ c t₃ 0 s₃ with
+      | error e => simp [hsto3] at heqE
+      | ok m₃ =>
+        rw [hsto3] at heqE
+        have hmm : m₃ = m' := by injection heqE
+        subst hmm
+        exact condPost_both3_disjoint m m₁ m₂ m₃ a b c t₁ t₂ t₃
+          p q r s₁ s₂ s₃ hp hq hr hab hac hbc hsto hsto2 hsto3
+
+/-- Checkpoint inversion (fully aliased): the re-reads observe the
+    prior writes, the last store wins — natively, via read-back. -/
+theorem condExec3_invert_aliased (m : Mem) (a t : Nat)
+    (p s₁ s₂ s₃ : BitVec 32)
+    (hp : cellAt m a t p)
+    (hp1 : checkedAddI32 p 1 = .ok s₁)
+    (hs2 : checkedAddI32 s₁ 2 = .ok s₂)
+    (hs3 : checkedAddI32 s₂ 3 = .ok s₃)
+    (m' : Mem) (heqE : condExec3 m a a a t t t = .ok m') :
+    cellAt m' a t s₃ := by
+  unfold condExec3 at heqE
+  rw [loadCell_cell m a t p hp] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  rw [hp1] at heqE
+  simp only [Bind.bind, Except.bind] at heqE
+  cases hsto : memStore m a t 0 s₁ with
+  | error e => simp [hsto] at heqE
+  | ok m₁ =>
+    rw [hsto] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    have hcell1 : cellAt m₁ a t s₁ :=
+      memFind_cell_store m a t p s₁ hp m₁ hsto
+    have hq1 : loadCell m₁ a t = .ok s₁ :=
+      loadCell_cell m₁ a t s₁ hcell1
+    rw [hq1] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    rw [hs2] at heqE
+    simp only [Bind.bind, Except.bind] at heqE
+    cases hsto2 : memStore m₁ a t 0 s₂ with
+    | error e => simp [hsto2] at heqE
+    | ok m₂ =>
+      rw [hsto2] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      have hcell2 : cellAt m₂ a t s₂ :=
+        memFind_cell_store m₁ a t s₁ s₂ hcell1 m₂ hsto2
+      have hr1 : loadCell m₂ a t = .ok s₂ :=
+        loadCell_cell m₂ a t s₂ hcell2
+      rw [hr1] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      rw [hs3] at heqE
+      simp only [Bind.bind, Except.bind] at heqE
+      exact memFind_cell_store m₂ a t s₂ s₃ hcell2 m' heqE
+
+/-! ## Caller-level case split (U3): the may-alias contract as the
+    caller observes it.
+
+A caller passes two addresses; `decide (a = b)` selects the leg.
+Both verdicts are proved — never assumed: the disjoint leg frames
+through `condExecBoth_invert_disjoint`, the aliased leg reads back
+through `condExecBoth_invert_aliased`. This is the statement a
+caller-side proof discharges; the Diff harness runs both legs
+executably (pinned entry vs shared-cell caller `Mem`). -/
+
+/-- Caller case split over the unconditional pair: the shared-cell
+    leg reads back the second store, the disjoint leg keeps both
+    words. -/
+theorem aliasCaller_both_split (m m' : Mem) (a b t₁ t₂ : Nat)
+    (p q r₁ r₂ : BitVec 32)
+    (hp : cellAt m a t₁ p) (hq : cellAt m b t₂ q)
+    (hp1 : checkedAddI32 p 1 = .ok r₁)
+    (hq2 : checkedAddI32 q 2 = .ok r₂)
+    (hpa2 : checkedAddI32 r₁ 2 = .ok r₂)
+    (heqE : condExecBoth m a b t₁ t₂ = .ok m') :
+    (b = a → cellAt m' a t₁ r₂) ∧
+      (b ≠ a → cellAt m' a t₁ r₁ ∧ cellAt m' b t₂ r₂) :=
+  ⟨fun heq => condExecBoth_invert_aliased m a b t₁ t₂ p q r₁ r₂
+      hp hq heq hp1 hpa2 m' heqE,
+   fun hne => condExecBoth_invert_disjoint m a b t₁ t₂ p q r₁ r₂
+      hp hq hne hp1 hq2 m' heqE⟩

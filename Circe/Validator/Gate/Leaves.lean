@@ -71,6 +71,7 @@ import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
+import Circe.Emit.AliasBoth
 import Circe.Emit.VecCompose
 import Circe.Emit.IniLookup
 import Circe.Crypto.Block

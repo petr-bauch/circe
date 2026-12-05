@@ -71,6 +71,7 @@ import Circe.Emit.WrPair
 import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
+import Circe.Emit.AliasBoth
 import Circe.Crypto.Block
 import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
@@ -96,6 +97,7 @@ def main : IO Unit := do
   let condPair ← emitOrDie condPairFunc
   let aliasCond ← emitOrDie aliasCondFunc
   let aliasCond2 ← emitOrDie aliasCond2Func
+  let aliasBoth ← emitOrDie aliasBothFunc
   let choose ← emitOrDie chooseFunc
   let sum ← emitOrDie sumFunc
   let sumNr ← emitOrDie { sumFunc with name := "sum_norestrict" }
@@ -286,6 +288,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/CondPair.lean" condPair.forward
   IO.FS.writeFile "out/AliasCond.lean" aliasCond.forward
   IO.FS.writeFile "out/AliasCond2.lean" aliasCond2.forward
+  IO.FS.writeFile "out/AliasBoth.lean" aliasBoth.forward
   IO.FS.writeFile "out/Choose.lean" (emitFileText (.ok choose))
   IO.FS.writeFile "out/SumArray.lean" (emitFileText (.ok sum))
   IO.FS.writeFile "out/SumNorestrict.lean" (emitFileText (.ok sumNr))
@@ -476,6 +479,7 @@ def main : IO Unit := do
   let condPairSpec ← specOrDie condPairFunc
   let aliasCondSpec ← specOrDie aliasCondFunc
   let aliasCond2Spec ← specOrDie aliasCond2Func
+  let aliasBothSpec ← specOrDie aliasBothFunc
   let chooseSpec ← specOrDie chooseFunc
   let sumSpec ← specOrDie sumFunc
   let sumNrSpec ← specOrDie { sumFunc with name := "sum_norestrict" }
@@ -666,6 +670,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/CondPair_Spec.lean" condPairSpec
   IO.FS.writeFile "out/AliasCond_Spec.lean" aliasCondSpec
   IO.FS.writeFile "out/AliasCond2_Spec.lean" aliasCond2Spec
+  IO.FS.writeFile "out/AliasBoth_Spec.lean" aliasBothSpec
   IO.FS.writeFile "out/Choose_Spec.lean" chooseSpec
   IO.FS.writeFile "out/SumArray_Spec.lean" sumSpec
   IO.FS.writeFile "out/SumNorestrict_Spec.lean" sumNrSpec

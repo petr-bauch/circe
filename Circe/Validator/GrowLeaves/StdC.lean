@@ -917,6 +917,87 @@ def structuralAliasCond2 (raw : RawFunc) : Bool :=
 def isAliasCond2Shape (raw : RawFunc) : Bool :=
   structuralAliasCond2 raw && condPair2Dataflow raw.text
 
+/-- Structural skeleton of `alias_both` (two unconditional writers):
+    `void`, two single-reference-triple `i32` pointer params, two
+    allocas, four stores (two arg inits), four loads, two `1`/`2`
+    consts, two `nsw` adds, no calls / comparisons / loops / branches
+    / scopes / strides / members / cleanup / traps / globals. -/
+def structuralAliasBoth (raw : RawFunc) : Bool :=
+  raw.ret == "" &&
+  opCount raw.text "cir.alloca" == 2 &&
+  opCount raw.text "cir.store" == 4 &&
+  opCount raw.text "cir.store %arg" == 2 &&
+  opCount raw.text "cir.load" == 4 &&
+  opCount raw.text "cir.const" == 2 &&
+  opCount raw.text "cir.add nsw" == 2 &&
+  arithOpCount raw.text == 2 &&
+  opCount raw.text "cir.call @" == 0 &&
+  opCount raw.text "cir.cmp" == 0 &&
+  opCount raw.text "cir.for" == 0 &&
+  opCount raw.text "cir.if" == 0 &&
+  opCount raw.text "cir.scope" == 0 &&
+  !containsSubstr raw.text "cir.cleanup" &&
+  !containsSubstr raw.text "cir.trap" &&
+  !containsSubstr raw.text "get_global" &&
+  !containsSubstr raw.text "cir.ptr_stride" &&
+  !containsSubstr raw.text "cir.get_member" &&
+  !containsSubstr raw.text "cir.ternary" &&
+  !containsSubstr raw.text "cir.while" &&
+  !containsSubstr raw.text "cir.switch" &&
+  !containsSubstr raw.text "cir.cond_br" &&
+  noBreakContinueSwitch raw.text &&
+  !hasNonHeapCall raw.text &&
+  (match raw.params with
+  | [p, q] =>
+    p.singleRef && q.singleRef &&
+    isPtrType p.ctype && isPtrType q.ctype &&
+    (match ptrInner p.ctype, ptrInner q.ctype with
+     | some i, some j => isI32 i && isI32 j
+     | _, _ => false)
+  | _ => false)
+
+/-- Full dataflow pin for the unconditional writer pair: the same
+    in-order add→store→cell linkage as `condPairDataflow` (the `1`-add
+    feeds the first store into `%arg0`'s cell from that same cell,
+    the `2`-add likewise for `%arg1`), minus the branch pins (there
+    is no `cir.if`: both runs always fire). Same-cell, swapped, and
+    cross-read shapes keep their op counts but fail exactly one
+    conjunct. -/
+def aliasBothDataflow (text : String) : Bool :=
+  let ls := text.splitOn "\n"
+  let const1 := ls.filter (fun ln =>
+    containsSubstr ln "cir.const #cir.int<1> : !s32i")
+  let const2 := ls.filter (fun ln =>
+    containsSubstr ln "cir.const #cir.int<2> : !s32i")
+  let stores := ls.filter (fun ln => containsSubstr ln "cir.store align(4)")
+  let adds := ls.filter (fun ln => containsSubstr ln "cir.add nsw")
+  match const1, const2, stores, adds with
+  | [k1], [k2], [s1, s2], [a1, a2] =>
+    match ssaDefOn k1, ssaDefOn k2, ssaDefOn a1, ssaDefOn a2 with
+    | some c1, some c2, some d1, some d2 =>
+      match ssaOperands a1, ssaOperands a2,
+          ssaOperands s1, ssaOperands s2 with
+      | [e1, k1'], [e2, k2'], [v1, _], [v2, _] =>
+        k1' == c1 && k2' == c2 && v1 == d1 && v2 == d2 &&
+        match storeCellAlloca ls s1, storeCellAlloca ls s2 with
+        | some m1, some m2 =>
+          m1 != m2 && allocaArgIdx ls m1 == some 0 &&
+          allocaArgIdx ls m2 == some 1 &&
+          chaseLoadAlloca ls e1 8 == some m1 &&
+          chaseLoadAlloca ls e2 8 == some m2
+        | _, _ => false
+      | _, _, _, _ => false
+    | _, _, _, _ => false
+  | _, _, _, _ => false
+
+/-- Exact `alias_both` admission shape: the skeleton above plus the
+    unconditional-pair dataflow pin. No verdict is demanded:
+    transfer case-splits on `decide (a = b)` exactly like
+    `alias_cond`/`alias_cond2`, covering `unknown` and `mayAlias`
+    alike. -/
+def isAliasBothShape (raw : RawFunc) : Bool :=
+  structuralAliasBoth raw && aliasBothDataflow raw.text
+
 /-- Nearest preceding definition of an SSA value before a use line.
     Scope-structured CIR reuses numbers across `cir.scope` regions
     (the reverse body redefines the condition's `%7/%8/%9`), so the

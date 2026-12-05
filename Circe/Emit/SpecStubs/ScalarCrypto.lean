@@ -217,6 +217,32 @@ def emitAliasCond2SpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1)).pretty == (repr t.2.2.2.2.2).pretty\n"
 
+/-- Spec stub for the unconditional-writer shape (U1): the mirror
+    threads both adds with the re-read; edges cover disjoint and
+    aliased runs plus `nsw` overflow on either add. -/
+def emitAliasBothSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `void {name}(int &p, int &q)` (`*p += 1; *q += 2` over caller-aliased cells).\n"
+  ++ s!"    Base body reference: ordered checked adds with the `q` re-read (cf. emitted `{name}_spec`). -/\n"
+  ++ s!"def {name}_spec_fwd (p q : BitVec 32) (aliased : Bool) : Result (BitVec 32 × BitVec 32) :=\n"
+  ++ "  match checkedAddI32 p 1 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok a =>\n"
+  ++ "      let qb := if aliased then a else q\n"
+  ++ "      match checkedAddI32 qb 2 with\n"
+  ++ "      | .error e => .error e\n"
+  ++ "      | .ok b => .ok (if aliased then (b, b) else (a, b))\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: disjoint and aliased runs plus `nsw` overflow on either add. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × BitVec 32 × Bool × Result (BitVec 32 × BitVec 32)) :=\n"
+  ++ "  [(10, 20, false, .ok (11, 22)), (10, 10, true, .ok (13, 13)), (0, 0, true, .ok (3, 3)), (0, 20, false, .ok (1, 22)), (0x7FFFFFFD, 5, false, .ok (0x7FFFFFFE, 7)), (0x7FFFFFFF, 0, false, .error .Overflow), (0, 0x7FFFFFFF, false, .error .Overflow), (0x7FFFFFFF, 0x7FFFFFFF, true, .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1)).pretty == (repr t.2.2.2).pretty\n"
+
 /-- Spec stub for the 64-bit `add64` shape (S3b). -/
 def emitAdd64SpecText (name : String) : String :=
   emitSpecHeader
