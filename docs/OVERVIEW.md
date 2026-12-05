@@ -1,4 +1,4 @@
-# Circe — Overview (current state, 2026-11-27)
+# Circe — Overview (current state, 2026-12-05)
 
 CIR → Lean 4 verification pipeline for non-aliasing C and STL-free
 C++-lite, Aeneas-style: source → ClangIR (raw CIRGen) → pure,
@@ -143,5 +143,13 @@ tactics/harness/packs, T1 fold-end) with per-shape galleries —
 23 counted `hoare-gallery` passes — all
 in `DELIVERED.md`.
 Details in `DELIVERED.md`; active work in `ROADMAP.md`, now
-organized under four pillars (C completeness, STD algorithms,
-human-writable proofs, Iris separation logic).
+organized as closed pillars 1–2, trigger-gated pillar 3, the
+native-first Iris pillar 4, delivered pillar-5 slices (P5.1 INI
+core; P5.2 `ini_multi` + generic caller admission), and five
+anchored milestones toward scalable realistic verification —
+G (gallery), S (selective translation), P5-close (harness),
+U (unsafe), C (concurrency) — priced by the report-only spikes
+in `docs/SPIKES-2026-12.md` (D1–D4). Long-term goal: scalable
+verification of realistic C/C++ including unsafe and concurrent
+code; concurrency and byte-level unsafe idioms remain standing
+non-goals until milestones C and U respectively.

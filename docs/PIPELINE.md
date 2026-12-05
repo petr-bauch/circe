@@ -82,6 +82,13 @@ Verified: `CoreIR`, `Eval`, `Mem`, `Emit`,
 `emit_correct`, `validate` gate, per-shape transfers.
 Differential fuzz (`Diff*`) stays as a P0 signal throughout, but is no
 longer the soundness argument where transfer is proved.
+Selective translation (roadmap milestone S, not yet implemented):
+when it lands, a stubbed callee's contract is part of the *user's*
+trusted statement — like their spec, never part of the emitter's
+verified output — and every stubbed name must be listed in the
+emitted file header and asserted by the gate, so no assumption is
+silent (see `docs/SPIKES-2026-12.md` D3). No `axiom` may carry
+admitted behaviour.
 
 ## E2E harness
 

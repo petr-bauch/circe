@@ -19,7 +19,7 @@ See `docs/OVERVIEW.md` for the current state and
 ## Where it stands
 
 The project is organized into four pillars; delivered slices are
-recorded in `docs/DELIVERED.md` (the gate is green at 652/652 jobs).
+recorded in `docs/DELIVERED.md` (the gate is green at 671/671 jobs).
 
 - **Pillar 1 — C completeness + raw pointers.** Complete within the
   standing non-goals, including one-pointer linked-list shapes
@@ -90,7 +90,7 @@ tools/emit-cir.sh  # writes tests/cir/*.cir
 # gate — golden byte-diffs, typechecks, golden suites, differential
 # fuzz vs native (default 1000 trials), rejection suites, spec
 # stubs (184, each `#eval`'d `true`), and tactic-adoption checks.
-# Current head: 652/652 TEST-OK.
+# Current head: 671/671 TEST-OK.
 lake exe circe-test [trials]
 ```
 

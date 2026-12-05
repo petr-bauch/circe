@@ -3493,3 +3493,29 @@ identify — see the comment there).
 - Acceptance: `tools/check-line-budget.sh --check` clean (max
   file 2,293 lines), `lake build` clean, full gate 664/664
   `TEST-OK` (663 prior + the new `line-budget` job).
+
+## P5.2. Pillar 5 slice 2 — `ini_multi` multi-function composition + generic caller admission — DONE (2026-12-03..05)
+
+Depth-2 DAG over the P5.1 core (`ini_lookup` → `ini_lookup_or` →
+`ini_get2`, `tests/cpp/ini_multi.cpp`, all `noinline`): probe with
+the `INT_MIN` miss sentinel, first hit wins, double miss answers
+`dflt`. Three increments: (step 3, `64528a1`) generic caller
+admission — a new validator in `Circe/Validator/Caller.lean`
+(ANF-style straight-line interpreter, fixpoint over admitted
+callees, dedicated rejections for self-calls / unknown callees /
+cycles / unadmitted callees; exact-shape phase 1 keeps priority,
+generic phase 2 runs after), pinned by `GoldenCaller` (18);
+(step 4, `0c736b0`/`4abe1fc`) the vertical slice — `or`/`get2`
+forwards stated over the proved `iniLookupFwd`, program-level
+composition, emission + goldens, with the `or`-call in `get2`
+inlined at the canonical level (`CallerBridge`); (step 5,
+`ca5ebff`/`578351c`) native differential test for the wrappers,
+plus `emit_correct_or` / `emit_correct_get2` as thin wrappers over
+the program-level proofs (`20decd7`).
+- Acceptance: `lake build` clean, full gate 671/671 `TEST-OK` at
+  `20decd7`; single translation unit, no manifest, no new trusted
+  input. This closes ROADMAP pillar 5 proposed item 2
+  (multi-function composition beyond exact caller shapes, still
+  DAG, still loud on the unknown). Items 3 (harness boundary) and
+  4 (selective-proof demonstration) stay open as milestone
+  P5-close in the 2026-12-05 roadmap.

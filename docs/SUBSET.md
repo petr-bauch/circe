@@ -119,6 +119,17 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
    The C1 program-threading loop already runs loop bodies under the
    program evaluator, so the call resolves by name against the
    program; fuel is the loop budget as before.
+   P5.2 adds generic caller admission (`Circe.Validator.Caller`,
+   phase 2 after the exact-shape phase 1, which keeps priority):
+   straight-line ANF callers (alloca/store/load/copy rebinds,
+   `callRet`/`if`/`return`) over already-admitted callees are
+   admitted to a fixpoint; self-calls, unknown callees, cycles,
+   and unadmitted callees reject with dedicated messages
+   (`GoldenCaller`, 18). The first generic consumers are the
+   `ini_multi` depth-2 DAG (`ini_lookup_or` / `ini_get2` over the
+   P5.1 core). Stubbed (untranslated) callees are *not* admitted
+   today — that is milestone S in `docs/ROADMAP.md`, gated on the
+   trust rule in `docs/SPIKES-2026-12.md` D3.
    All other self-calls (recursion), mutual recursion, unknown
    callees, calls in loop bodies outside this exact shape, and
    misshapen callers are rejected. Semantics:
