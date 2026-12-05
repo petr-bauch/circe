@@ -453,6 +453,33 @@ plain `HTriple`/`HTripleProg` applications carry the
 readability); `exact` where a goal must remain (it cannot
 create goals — `?_` holes do).
 
+### Facade catalog (milestone G, G0 baseline 2026-12-05)
+
+Family → facade → pack → caller demo. Only the first two rows
+are delivered; the rest are the G worklist (G2–G6).
+
+| Family | Facade (`Circe/Contracts/`) | Pack | Caller demo |
+|---|---|---|---|
+| two-cursor squeeze | `VecUnique` (done) | `TwoCursor` (`squeeze_length_eq`) | `caller_truncate_length` |
+| caller-record squeeze | `VecUniqueCopy` (done) | `TwoCursor` (`take_length_of_le`, `take_set_succ_self`) | `caller_copy_prefix_length` |
+| two-cursor erase-compress | `VecRemove` (G2) | `TwoCursor` (`squeeze_length_eq`) | TBD |
+| two-cursor out-of-place filter | `VecCopyIf` (G2) | `TwoCursor` + prefix chains | TBD |
+| caller-record reverse/partition | `VecReverseCopy`, `VecPartitionCopy` (G3) | `TwoCursor` lineage, new pack only on third verbatim use | TBD |
+| sorted-range union/intersect/difference | TBD (G3) | shared two-cursor lineage | TBD |
+| list chase (read-only first) | `ListLength`, `ListFind` (G4) | `LinkedList` kit (`ListSeg`/`chaseN`) behind the facade | TBD |
+| list chase (allocating) | `ListCopy` (G4) | `Mark`/`BoundedSeg` kit | TBD |
+| tree search | `BstSearch` (G5, bounded) | `BinaryTree` kit | TBD |
+| string scan | deferred to P5-close | INI kit | TBD |
+
+Baseline proof-line costs (first-in-family slices, `main` at
+`70beb92`): `VecUnique` kernel 527 (`Circe/Emit/VecUnique.lean`)
++ 876 (`Circe/Transfer/VecRemove.lean` is the M9 analogue at
+513 + 876); `VecCopyIf` kernel 852 + transfer 1,613;
+`VecUniqueCopy` kernel 1,058 + transfer ~3,000 (three files);
+`ListSortedInsert` 2,253; INI core + callers ~9,500
+(`Circe/Emit/IniLookup/` tree). G7 reports each G6 consumer
+against its family's baseline.
+
 ## Lemma packs (U3)
 
 Rule: prose note on first reuse, pack on the third use. Each pack
