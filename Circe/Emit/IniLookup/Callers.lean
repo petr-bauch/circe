@@ -1369,4 +1369,356 @@ theorem evalProgFunc_get2_ok (prog : Prog) (F : Nat)
         evalProgStmt_seq_returned prog F _ _ _ _ _ hD
       simp [evalProgFunc, hbind, hbody, hBody]
 
+/-- Program-level `or` error transparency: a failing first core call
+    fails the wrapper (conditional on the fuel-level core error; the
+    core error theory itself is future work). -/
+theorem evalProgFunc_or_err (prog : Prog) (F : Nat)
+    (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) (e : Panic)
+    (hfind : findFunc prog coreName = some iniLookupFunc)
+    (hcall : evalFuncFuel F iniLookupFunc
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] =
+      .error e) :
+    evalProgFunc prog F orFunc
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      .error e := by
+  have hbind : bindArgs orFunc.args
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      some (callerEnv lt ls k1 k2 dflt) := rfl
+  have hbody : orFunc.body =
+      (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "dflt"]))
+        (.return_ (.var "call1"))) := rfl
+  have hlit : evalExpr (.lit (.i32 minI32))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (.i32 minI32) := rfl
+  have hstep0 : evalProgStmt prog F
+      (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (env1 lt ls k1 k2 dflt, .fellThrough) := by
+    simp only [evalProgStmt]
+    exact evalStmtFuel_let_ F "cl0" (.i 32) (.lit (.i32 minI32))
+      _ (.i32 minI32) hlit
+  have htext1 : envLookup (env1 lt ls k1 k2 dflt) "text" =
+      some (.viewVal lt) := by
+    simp [env1, callerEnv, envLookup,
+      show ("text" : String) ≠ "cl0" by decide]
+  have hsection1 : envLookup (env1 lt ls k1 k2 dflt) "section" =
+      some (.viewVal ls) := by
+    simp [env1, callerEnv, envLookup,
+      show ("section" : String) ≠ "cl0" by decide]
+  have hk11 : envLookup (env1 lt ls k1 k2 dflt) "k1" =
+      some (.viewVal k1) := by
+    simp [env1, callerEnv, envLookup,
+      show ("k1" : String) ≠ "cl0" by decide]
+  have hcl01 : envLookup (env1 lt ls k1 k2 dflt) "cl0" =
+      some (.i32 minI32) := by
+    simp [env1, envLookup]
+  have hargs1 : lookupArgs (env1 lt ls k1 k2 dflt)
+      ["text", "section", "k1", "cl0"] =
+      some [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] := by
+    simp [lookupArgs, htext1, hsection1, hk11, hcl01]
+  have hstep1err : evalProgStmt prog F
+      (.callRet "call0" coreName ["text", "section", "k1", "cl0"])
+      (env1 lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_callRet_err prog F "call0" coreName
+      ["text", "section", "k1", "cl0"]
+      (env1 lt ls k1 k2 dflt)
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32]
+      iniLookupFunc e hargs1 hfind hcall
+  have h12 : evalProgStmt prog F
+      (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_fallthrough_trans prog F _ _ _ _ _ hstep0 hstep1err
+  have h123 : evalProgStmt prog F
+      (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h12
+  have h1234 : evalProgStmt prog F
+      (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "dflt"]))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h123
+  have hBody : evalProgStmt prog F
+      (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "dflt"]))
+        (.return_ (.var "call1")))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h1234
+  simp [evalProgFunc, hbind, hbody, hBody]
+
+/-- Program-level `get2` error transparency on the first core call. -/
+theorem evalProgFunc_get2_err (prog : Prog) (F : Nat)
+    (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) (e : Panic)
+    (hfind : findFunc prog coreName = some iniLookupFunc)
+    (hcall : evalFuncFuel F iniLookupFunc
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] =
+      .error e) :
+    evalProgFunc prog F get2Func
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      .error e := by
+  have hbind : bindArgs get2Func.args
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      some (callerEnv lt ls k1 k2 dflt) := rfl
+  have hbody : get2Func.body =
+      (.seq (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+        (.return_ (.var "call1"))) := rfl
+  have hlit : evalExpr (.lit (.i32 minI32))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (.i32 minI32) := rfl
+  have hstep0 : evalProgStmt prog F
+      (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (env1 lt ls k1 k2 dflt, .fellThrough) := by
+    simp only [evalProgStmt]
+    exact evalStmtFuel_let_ F "cl0" (.i 32) (.lit (.i32 minI32))
+      _ (.i32 minI32) hlit
+  have htext1 : envLookup (env1 lt ls k1 k2 dflt) "text" =
+      some (.viewVal lt) := by
+    simp [env1, callerEnv, envLookup,
+      show ("text" : String) ≠ "cl0" by decide]
+  have hsection1 : envLookup (env1 lt ls k1 k2 dflt) "section" =
+      some (.viewVal ls) := by
+    simp [env1, callerEnv, envLookup,
+      show ("section" : String) ≠ "cl0" by decide]
+  have hk11 : envLookup (env1 lt ls k1 k2 dflt) "k1" =
+      some (.viewVal k1) := by
+    simp [env1, callerEnv, envLookup,
+      show ("k1" : String) ≠ "cl0" by decide]
+  have hcl01 : envLookup (env1 lt ls k1 k2 dflt) "cl0" =
+      some (.i32 minI32) := by
+    simp [env1, envLookup]
+  have hargs1 : lookupArgs (env1 lt ls k1 k2 dflt)
+      ["text", "section", "k1", "cl0"] =
+      some [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] := by
+    simp [lookupArgs, htext1, hsection1, hk11, hcl01]
+  have hstep1err : evalProgStmt prog F
+      (.callRet "call0" coreName ["text", "section", "k1", "cl0"])
+      (env1 lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_callRet_err prog F "call0" coreName
+      ["text", "section", "k1", "cl0"]
+      (env1 lt ls k1 k2 dflt)
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32]
+      iniLookupFunc e hargs1 hfind hcall
+  have h12 : evalProgStmt prog F
+      (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_fallthrough_trans prog F _ _ _ _ _ hstep0 hstep1err
+  have h123 : evalProgStmt prog F
+      (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h12
+  have h1234 : evalProgStmt prog F
+      (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h123
+  have h12345 : evalProgStmt prog F
+      (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h1234
+  have hBody : evalProgStmt prog F
+      (.seq (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+        (.return_ (.var "call1")))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ h12345
+  simp [evalProgFunc, hbind, hbody, hBody]
+
+/-- Program-level `get2` error transparency on the second core call
+    (after a first-key miss). -/
+theorem evalProgFunc_get2_err2 (prog : Prog) (F : Nat)
+    (lt ls k1 k2 : List (BitVec 8)) (dflt : BitVec 32) (e : Panic)
+    (hF : lt.length + 1 ≤ F) (hlt64 : lt.length < 2 ^ 64)
+    (hfind : findFunc prog coreName = some iniLookupFunc)
+    (h1 : iniLookupFwd lt ls k1 minI32 = .ok minI32)
+    (hcall : evalFuncFuel F iniLookupFunc
+      [.viewVal lt, .viewVal ls, .viewVal k2, .i32 minI32] =
+      .error e) :
+    evalProgFunc prog F get2Func
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      .error e := by
+  have hbind : bindArgs get2Func.args
+      [.viewVal lt, .viewVal ls, .viewVal k1, .viewVal k2, .i32 dflt] =
+      some (callerEnv lt ls k1 k2 dflt) := rfl
+  have hbody : get2Func.body =
+      (.seq (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+        (.return_ (.var "call1"))) := rfl
+  have hlit : evalExpr (.lit (.i32 minI32))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (.i32 minI32) := rfl
+  have hstep0 : evalProgStmt prog F
+      (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (env1 lt ls k1 k2 dflt, .fellThrough) := by
+    simp only [evalProgStmt]
+    exact evalStmtFuel_let_ F "cl0" (.i 32) (.lit (.i32 minI32))
+      _ (.i32 minI32) hlit
+  have htext1 : envLookup (env1 lt ls k1 k2 dflt) "text" =
+      some (.viewVal lt) := by
+    simp [env1, callerEnv, envLookup,
+      show ("text" : String) ≠ "cl0" by decide]
+  have hsection1 : envLookup (env1 lt ls k1 k2 dflt) "section" =
+      some (.viewVal ls) := by
+    simp [env1, callerEnv, envLookup,
+      show ("section" : String) ≠ "cl0" by decide]
+  have hk11 : envLookup (env1 lt ls k1 k2 dflt) "k1" =
+      some (.viewVal k1) := by
+    simp [env1, callerEnv, envLookup,
+      show ("k1" : String) ≠ "cl0" by decide]
+  have hcl01 : envLookup (env1 lt ls k1 k2 dflt) "cl0" =
+      some (.i32 minI32) := by
+    simp [env1, envLookup]
+  have hargs1 : lookupArgs (env1 lt ls k1 k2 dflt)
+      ["text", "section", "k1", "cl0"] =
+      some [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] := by
+    simp [lookupArgs, htext1, hsection1, hk11, hcl01]
+  have hc1 : evalFuncFuel F iniLookupFunc
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32] =
+      .ok (.i32 minI32) :=
+    evalFuncFuel_iniLookup_ok F lt ls k1 minI32 minI32 hF hlt64 h1
+  have hstep1 : evalProgStmt prog F
+      (.callRet "call0" coreName ["text", "section", "k1", "cl0"])
+      (env1 lt ls k1 k2 dflt) =
+      .ok (env2 lt ls k1 k2 dflt minI32, .fellThrough) :=
+    evalProgStmt_callRet_ok prog F "call0" coreName
+      ["text", "section", "k1", "cl0"]
+      (env1 lt ls k1 k2 dflt)
+      [.viewVal lt, .viewVal ls, .viewVal k1, .i32 minI32]
+      iniLookupFunc (.i32 minI32) hargs1 hfind hc1
+  have hseq01 : evalProgStmt prog F
+      (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (env2 lt ls k1 k2 dflt minI32, .fellThrough) :=
+    evalProgStmt_seq_fallthrough_trans prog F _ _ _ _ _ hstep0 hstep1
+  have hcondF : evalExpr (.une (.var "call0") (.lit (.i32 minI32)))
+      (env2 lt ls k1 k2 dflt minI32) =
+      .ok (.b false) := by
+    have hvar0 : evalExpr (.var "call0")
+        (env2 lt ls k1 k2 dflt minI32) = .ok (.i32 minI32) := by
+      simp [env2, env1, envLookup, evalExpr_var_hit]
+    have hlit2 : evalExpr (.lit (.i32 minI32))
+        (env2 lt ls k1 k2 dflt minI32) = .ok (.i32 minI32) := rfl
+    have := evalExpr_une_i32 _ _ _ _ _ hvar0 hlit2
+    simpa using this
+  have hifF : evalProgStmt prog F
+      (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+        (.return_ (.var "call0")) .skip)
+      (env2 lt ls k1 k2 dflt minI32) =
+      .ok (env2 lt ls k1 k2 dflt minI32, .fellThrough) := by
+    rw [evalProgStmt_if_false _ _ _ _ _ _ hcondF]
+    exact evalProgStmt_skip prog F _
+  have hseq012 : evalProgStmt prog F
+      (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+      (callerEnv lt ls k1 k2 dflt) =
+      .ok (env2 lt ls k1 k2 dflt minI32, .fellThrough) :=
+    evalProgStmt_seq_fallthrough_trans prog F _ _ _ _ _ hseq01 hifF
+  have htext2 : envLookup (env2 lt ls k1 k2 dflt minI32) "text" =
+      some (.viewVal lt) := by
+    simp [env2, env1, callerEnv, envLookup,
+      show ("text" : String) ≠ "call0" by decide,
+      show ("text" : String) ≠ "cl0" by decide]
+  have hsection2 : envLookup (env2 lt ls k1 k2 dflt minI32) "section" =
+      some (.viewVal ls) := by
+    simp [env2, env1, callerEnv, envLookup,
+      show ("section" : String) ≠ "call0" by decide,
+      show ("section" : String) ≠ "cl0" by decide]
+  have hk22 : envLookup (env2 lt ls k1 k2 dflt minI32) "k2" =
+      some (.viewVal k2) := by
+    simp [env2, env1, callerEnv, envLookup,
+      show ("k2" : String) ≠ "call0" by decide,
+      show ("k2" : String) ≠ "cl0" by decide]
+  have hcl02 : envLookup (env2 lt ls k1 k2 dflt minI32) "cl0" =
+      some (.i32 minI32) := by
+    simp [env2, env1, envLookup,
+      show ("cl0" : String) ≠ "call0" by decide]
+  have hargs2 : lookupArgs (env2 lt ls k1 k2 dflt minI32)
+      ["text", "section", "k2", "cl0"] =
+      some [.viewVal lt, .viewVal ls, .viewVal k2, .i32 minI32] := by
+    simp [lookupArgs, htext2, hsection2, hk22, hcl02]
+  have hstep1b : evalProgStmt prog F
+      (.callRet "call1" coreName ["text", "section", "k2", "cl0"])
+      (env2 lt ls k1 k2 dflt minI32) = .error e :=
+    evalProgStmt_callRet_err prog F "call1" coreName
+      ["text", "section", "k2", "cl0"]
+      (env2 lt ls k1 k2 dflt minI32)
+      [.viewVal lt, .viewVal ls, .viewVal k2, .i32 minI32]
+      iniLookupFunc e hargs2 hfind hcall
+  have hC : evalProgStmt prog F
+      (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_fallthrough_trans prog F _ _ _ _ _ hseq012 hstep1b
+  have hD : evalProgStmt prog F
+      (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ hC
+  have hBody : evalProgStmt prog F
+      (.seq (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 minI32)))
+        (.callRet "call0" coreName ["text", "section", "k1", "cl0"]))
+        (.if_ (.une (.var "call0") (.lit (.i32 minI32)))
+          (.return_ (.var "call0")) .skip))
+        (.callRet "call1" coreName ["text", "section", "k2", "cl0"]))
+        (.if_ (.ueq (.var "call1") (.lit (.i32 minI32)))
+          (.return_ (.var "dflt")) .skip))
+        (.return_ (.var "call1")))
+      (callerEnv lt ls k1 k2 dflt) = .error e :=
+    evalProgStmt_seq_err prog F _ _ _ _ hD
+  simp [evalProgFunc, hbind, hbody, hBody]
+
 end IniCallers
