@@ -55,6 +55,7 @@ import Circe.Emit.ListErase
 import Circe.Emit.ListFilter
 import Circe.Emit.ListUnique
 import Circe.Emit.ListFind
+import Circe.Emit.ListMiddle
 import Circe.Emit.BstSearch
 import Circe.Emit.BstInsert
 import Circe.Emit.BstInorder
@@ -239,6 +240,7 @@ def main : IO Unit := do
   let listFilter ← emitOrDie listFilterFunc
   let listUnique ← emitOrDie listUniqueFunc
   let listFind ← emitOrDie listFindFunc
+  let listMiddle ← emitOrDie listMiddleFunc
   let bstSearch ← emitOrDie bstSearchFunc
   let bstInsert ← emitOrDie bstInsertFunc
   let bstInorder ← emitOrDie bstInorderFunc
@@ -428,6 +430,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ListFilter.lean" (emitFileText (.ok listFilter))
   IO.FS.writeFile "out/ListUnique.lean" (emitFileText (.ok listUnique))
   IO.FS.writeFile "out/ListFind.lean" (emitFileText (.ok listFind))
+  IO.FS.writeFile "out/ListMiddle.lean" (emitFileText (.ok listMiddle))
   IO.FS.writeFile "out/BstSearch.lean" (emitFileText (.ok bstSearch))
   IO.FS.writeFile "out/BstInsert.lean" (emitFileText (.ok bstInsert))
   IO.FS.writeFile "out/BstInorder.lean" (emitFileText (.ok bstInorder))
@@ -617,6 +620,7 @@ def main : IO Unit := do
   let listFilterSpec ← specOrDie listFilterFunc
   let listUniqueSpec ← specOrDie listUniqueFunc
   let listFindSpec ← specOrDie listFindFunc
+  let listMiddleSpec ← specOrDie listMiddleFunc
   let bstSearchSpec ← specOrDie bstSearchFunc
   let bstInsertSpec ← specOrDie bstInsertFunc
   let bstInorderSpec ← specOrDie bstInorderFunc
@@ -806,6 +810,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ListFilter_Spec.lean" listFilterSpec
   IO.FS.writeFile "out/ListUnique_Spec.lean" listUniqueSpec
   IO.FS.writeFile "out/ListFind_Spec.lean" listFindSpec
+  IO.FS.writeFile "out/ListMiddle_Spec.lean" listMiddleSpec
   IO.FS.writeFile "out/BstSearch_Spec.lean" bstSearchSpec
   IO.FS.writeFile "out/BstInsert_Spec.lean" bstInsertSpec
   IO.FS.writeFile "out/BstInorder_Spec.lean" bstInorderSpec

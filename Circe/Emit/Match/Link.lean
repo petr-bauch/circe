@@ -30,6 +30,7 @@ import Circe.Emit.ListErase
 import Circe.Emit.ListFilter
 import Circe.Emit.ListUnique
 import Circe.Emit.ListFind
+import Circe.Emit.ListMiddle
 import Circe.Emit.BstSearch
 import Circe.Emit.BstInsert
 import Circe.Emit.BstInorder
@@ -236,6 +237,8 @@ theorem matchFrag_listUnique :
     matchFrag listUniqueFunc = some .listUnique := rfl
 theorem matchFrag_listFind :
     matchFrag listFindFunc = some .listFind := rfl
+theorem matchFrag_listMiddle :
+    matchFrag listMiddleFunc = some .listMiddle := rfl
 theorem matchFrag_bstSearch :
     matchFrag bstSearchFunc = some .bstSearch := rfl
 theorem matchFrag_bstInsert :

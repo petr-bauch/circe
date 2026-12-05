@@ -158,6 +158,7 @@ inductive FragKind : Type
   | listFilter
   | listUnique
   | listFind
+  | listMiddle
   | bstSearch
   | bstInsert
   | bstInorder

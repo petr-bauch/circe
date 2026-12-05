@@ -871,6 +871,61 @@ def isListFindShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.unreachable"
   | _ => false
 
+/-- Two-speed middle chase (P1 queued shape, G6 priced
+    consumer — the `list_middle` shape): single `Node*` head
+    in, `Node*` out (middle node, null on empty input). One
+    `cir.while` guarded on `fast != nullptr` (one `ne`
+    `cir.cmp`); one `cir.if` on the `fast->next == null` test
+    (one `eq` `cir.cmp`, taken branch a lone `cir.break`);
+    four `cir.get_member` (one null-check link load, one slow
+    link load, two fast link loads). Two `cir.const` (both
+    `#cir.ptr<null>`), 4 allocas / 12 loads / 6 stores, no
+    calls, no pointer arithmetic. Encapsulation pins: head
+    points at `!rec_Node` with no `__restrict__` (single
+    pointer, the L-ptr exemption); the return is `Node*`; no
+    `malloc` / `free` / operator-`new` / `delete` / `try` /
+    `unreachable` in the entry. The `noalias` attrs stay a
+    gate concern; the shape pins structure only. -/
+def isListMiddleShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [head] =>
+    isPtrType head.ctype && ptrInner head.ctype == some "!rec_Node" &&
+    isPtrType raw.ret && ptrInner raw.ret == some "!rec_Node" &&
+    opCount raw.text "cir.while" == 1 &&
+    opCount raw.text "cir.for" == 0 &&
+    opCount raw.text "cir.if" == 1 &&
+    opCount raw.text "cir.ternary" == 0 &&
+    opCount raw.text "cir.cmp" == 2 &&
+    opCount raw.text "cir.cmp ne" == 1 &&
+    opCount raw.text "cir.cmp eq" == 1 &&
+    opCount raw.text "cir.get_member" == 4 &&
+    opCount raw.text "cir.const" == 2 &&
+    opCount raw.text "cir.cast" == 0 &&
+    opCount raw.text "cir.mul" == 0 &&
+    opCount raw.text "cir.add" == 0 &&
+    opCount raw.text "cir.sub" == 0 &&
+    !containsSubstr raw.text "nsw" &&
+    !containsSubstr raw.text "cir.ptr_stride" &&
+    opCount raw.text "cir.alloca" == 4 &&
+    opCount raw.text "cir.load" == 12 &&
+    opCount raw.text "cir.store" == 6 &&
+    opCount raw.text "cir.return" == 1 &&
+    opCount raw.text "cir.yield" == 1 &&
+    opCount raw.text "cir.call @" == 0 &&
+    freeCallCount raw.text == 0 &&
+    opCount raw.text "cir.get_global" == 0 &&
+    opCount raw.text "cir.break" == 1 &&
+    opCount raw.text "cir.continue" == 0 &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.call @_Znwm" &&
+    !containsSubstr raw.text "cir.call @_ZdlPvm" &&
+    !containsSubstr raw.text "realloc" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "cir.unreachable"
+  | _ => false
+
 /-- BST membership query (P1 tree-kit first shape, iterative
     descent — the `bst_search` shape): `Node*` root + `i32` key
     in, `i32` found-flag out. One `cir.while` chasing `cur`

@@ -28,6 +28,7 @@ import Circe.Emit.VecRotate
 import Circe.Emit.VecListRev
 import Circe.Emit.LinkedReverse
 import Circe.Emit.ListLength
+import Circe.Emit.ListMiddle
 import Circe.Emit.ListAppend
 import Circe.Emit.ListRotateLeft
 import Circe.Emit.PushFront
@@ -556,6 +557,21 @@ def matchFragLen01 : Func → Option FragKind
     if z0 == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 then
       some .listLength
     else none
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      (.seq (.seq (.let_ "slow" (.struct "Node" [.i 32, .u 32])
+              (.var "head"))
+              (.let_ "fast" (.struct "Node" [.i 32, .u 32])
+                (.var "head")))
+        (.seq (.while_ (.une (.var "fast") (.lit .nullptr))
+                (.seq (.if_ (.ueq (.pgetNext (.var "fast"))
+                              (.lit .nullptr))
+                        .break_ .skip)
+                  (.seq (.assign "slow" (.pgetNext (.var "slow")))
+                    (.assign "fast"
+                      (.pgetNext (.pgetNext (.var "fast")))))))
+          (.return_ (.var "slow"))))⟩ =>
+    some .listMiddle
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩],
       .struct "Node" [.i 32, .u 32],
       (.seq (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))

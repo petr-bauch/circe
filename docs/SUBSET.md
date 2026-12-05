@@ -1326,14 +1326,18 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     allocating `list_copy` (per-element `malloc`),
     ordered `list_sorted_insert`, two-input
     `list_merge`, remove-if `list_filter`,
-    adjacent-duplicate `list_unique`, and in-place
-    `list_rotate_left`. Oracles and closing contracts
-    per shape in `DELIVERED.md` §§ L-ptr2, P1-push,
-    P1-erase, P1-find, P1-copy, P1-clear,
+    adjacent-duplicate `list_unique`, in-place
+    `list_rotate_left`, and the two-speed middle chase
+    `list_middle` (slow advances one link per step, fast
+    advances two with a null-guarded second hop;
+    `isListMiddleShape` + Gate arm; middle = node at
+    `len / 2`, null on empty). Oracles and closing
+    contracts per shape in `DELIVERED.md` §§ L-ptr2,
+    P1-push, P1-erase, P1-find, P1-copy, P1-clear,
     P1-sortedinsert, P1-merge, P1-filter, P1-unique,
-    P1-rotate. Cyclic input exhausts fuel (loud), null
-    dereference faults loud; payload discipline per
-    shape pin.
+    P1-rotate, G6-middle. Cyclic input exhausts fuel
+    (loud), null dereference faults loud; payload
+    discipline per shape pin.
 42. Binary-search-tree kit (P1-bst): the 3-word node
     (`key`/`left`/`right` at `[0]`/`[1]`/`[2]`, null =
     word `0`, live link `a` = word `a + 1`;

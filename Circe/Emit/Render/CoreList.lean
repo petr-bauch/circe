@@ -1308,6 +1308,57 @@ def emitListFindText (name : String) : String :=
   ++ "    (v : BitVec 32) : Result (Option Addr) :=\n"
   ++ s!"  {name}_find_fwd F m head v\n"
 
+/-- Render the `list_middle` entry forward definition: the
+    read-only two-speed chase over `Mem` (slow advances one
+    link, fast advances two with a null guard; the first hop
+    breaking on a null link). Memory is never stored. -/
+def emitListMiddleText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Mem.LinkedList\n\n"
+  ++ s!"/-- Pure translation of `{name}` (two-speed middle chase over `Mem`; slow lands on the middle suffix, `vs.length / 2` steps in. The break leg answers the current cursors; the loop exit threads both. Memory is unmodified. -/\n"
+  ++ s!"def {name}_mid_outer_fwd (F : Nat) (m : Mem)\n"
+  ++ "    (slow fast : Option Addr) :\n"
+  ++ "    Result (Mem × Option Addr × Option Addr) :=\n"
+  ++ "  match F with\n"
+  ++ "  | 0 =>\n"
+  ++ "    match fast with\n"
+  ++ "    | none => .ok (m, slow, fast)\n"
+  ++ "    | some _ => .error .AssertFail\n"
+  ++ "  | F + 1 =>\n"
+  ++ "    match fast with\n"
+  ++ "    | none => .ok (m, slow, fast)\n"
+  ++ "    | some a =>\n"
+  ++ "      match memFind m a with\n"
+  ++ "      | none => .error .AssertFail\n"
+  ++ "      | some b =>\n"
+  ++ "        match memLoad m a b.tag 1 with\n"
+  ++ "        | .error e => .error e\n"
+  ++ "        | .ok w =>\n"
+  ++ "          match addrOfWord w with\n"
+  ++ "          | none => .ok (m, slow, fast)\n"
+  ++ "          | some f1 =>\n"
+  ++ "            match slow with\n"
+  ++ "            | none => .error .AssertFail\n"
+  ++ "            | some s =>\n"
+  ++ "              match memFind m s with\n"
+  ++ "              | none => .error .AssertFail\n"
+  ++ "              | some bs =>\n"
+  ++ "                match memLoad m s bs.tag 1 with\n"
+  ++ "                | .error e => .error e\n"
+  ++ "                | .ok ws =>\n"
+  ++ "                  match memFind m f1 with\n"
+  ++ "                  | none => .error .AssertFail\n"
+  ++ "                  | some bf1 =>\n"
+  ++ "                    match memLoad m f1 bf1.tag 1 with\n"
+  ++ "                    | .error e => .error e\n"
+  ++ "                    | .ok wf =>\n"
+  ++ s!"                      {name}_mid_outer_fwd F m (addrOfWord ws) (addrOfWord wf)\n"
+  ++ "\n"
+  ++ s!"def {name}_fwd (F : Nat) (m : Mem) (head : Option Addr) : Result (Mem × Option Addr) :=\n"
+  ++ s!"  match {name}_mid_outer_fwd F m head head with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok (m', slow', _) => .ok (m', slow')\n"
+
 /-- Render the `bst_search` entry forward definition: the
     read-only BST descent over `Mem` (signed key test, left
     link at index 1, right link at index 2); the entry leg maps

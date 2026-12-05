@@ -37,6 +37,7 @@ import Circe.Emit.ListErase
 import Circe.Emit.ListFilter
 import Circe.Emit.ListUnique
 import Circe.Emit.ListFind
+import Circe.Emit.ListMiddle
 import Circe.Emit.BstSearch
 import Circe.Emit.BstInsert
 import Circe.Emit.BstInorder
@@ -1087,6 +1088,8 @@ def validate (raw : RawFunc) (oracle : OracleFact) : Validation :=
         .ok { listUniqueFunc with name := raw.name }
       else if isListFindShape raw then
         .ok { listFindFunc with name := raw.name }
+      else if isListMiddleShape raw then
+        .ok { listMiddleFunc with name := raw.name }
       else if isBstSearchShape raw then
         .ok { bstSearchFunc with name := raw.name }
       else if isBstInsertShape raw then

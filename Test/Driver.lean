@@ -151,6 +151,7 @@ import GoldenPushFront
 import GoldenListErase
 import GoldenListFilter
 import GoldenListFind
+import GoldenListMiddle
 import GoldenBstSearch
 import GoldenBstInsert
 import GoldenBstInorder
@@ -192,6 +193,7 @@ import ContractVecDifference
 import ContractListLength
 import ContractListFind
 import ContractListCopy
+import ContractListMiddle
 import ContractBstSearch
 import Circe.CondFrame
 import Circe.Parser
@@ -627,6 +629,8 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/ListFilter_Spec.lean", "out/ListFilter_Spec.lean"),
    ("tests/golden/ListFind.lean", "out/ListFind.lean"),
    ("tests/golden/ListFind_Spec.lean", "out/ListFind_Spec.lean"),
+   ("tests/golden/ListMiddle.lean", "out/ListMiddle.lean"),
+   ("tests/golden/ListMiddle_Spec.lean", "out/ListMiddle_Spec.lean"),
    ("tests/golden/BstSearch.lean", "out/BstSearch.lean"),
    ("tests/golden/BstSearch_Spec.lean", "out/BstSearch_Spec.lean"),
    ("tests/golden/BstInsert.lean", "out/BstInsert.lean"),
@@ -861,6 +865,7 @@ def emittedTypechecks : List String :=
    "out/ListErase.lean",
    "out/ListFilter.lean",
    "out/ListFind.lean",
+   "out/ListMiddle.lean",
    "out/BstSearch.lean",
    "out/BstInsert.lean",
    "out/ListCopy.lean",
@@ -2255,6 +2260,20 @@ def contentAsserts : List (String × List (String × String)) :=
      ("Circe/Validator/Gate/Gate.lean", "isListFindShape raw"),
      ("out/ListFind.lean", "_Z9list_findP4Nodei_fwd"),
      ("tests/golden/ListFind.lean", "_Z9list_findP4Nodei_fwd")]),
+   ("listmiddle-links",
+    [("Circe/Emit/ListMiddle.lean", "theorem listMiddleOuterFwd_invariant"),
+     ("Circe/Emit/ListMiddle.lean", "theorem listMiddleFwd_correct"),
+     ("Circe/Emit/ListMiddle.lean", "theorem listMiddleOuter_agree"),
+     ("Circe/Emit/ListMiddle.lean", "theorem listMiddleFunc_correct"),
+     ("Circe/Emit/ListMiddle.lean", "def listMiddleOuterFwd"),
+     ("Circe/Emit/ListMiddle.lean", "def listMiddleFwd"),
+     ("Circe/Emit/Match/Link.lean", "theorem matchFrag_listMiddle"),
+     ("Circe/Emit/Render/CoreList.lean", "def emitListMiddleText"),
+     ("Circe/Emit/SpecStubs/VecList.lean", "def emitListMiddleSpecText"),
+     ("Circe/Validator/Shapes/CharList.lean", "def isListMiddleShape"),
+     ("Circe/Validator/Gate/Gate.lean", "isListMiddleShape raw"),
+     ("out/ListMiddle.lean", "_Z11list_middleP4Node_fwd"),
+     ("tests/golden/ListMiddle.lean", "_Z11list_middleP4Node_fwd")]),
    ("bstsearch-links",
     [("Circe/Emit/BstSearch.lean", "theorem bstSearchChase_ok"),
      ("Circe/Emit/BstSearch.lean", "theorem bstSearchFwd_correct"),
@@ -2706,8 +2725,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 189 then
-    throw (IO.userError s!"expected 189 spec stubs, found {stubs.length}")
+  if stubs.length != 190 then
+    throw (IO.userError s!"expected 190 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -2873,6 +2892,7 @@ def checkSuites : List Job :=
    ("golden-listerase", GoldenListErase.main),
    ("golden-listfilter", GoldenListFilter.main),
    ("golden-listfind", GoldenListFind.main),
+   ("golden-listmiddle", GoldenListMiddle.main),
    ("golden-bstsearch", GoldenBstSearch.main),
    ("golden-bstinsert", GoldenBstInsert.main),
     ("golden-bstinorder", GoldenBstInorder.main),
@@ -2911,6 +2931,7 @@ def checkSuites : List Job :=
    ("contract-listlength", ContractListLength.main),
    ("contract-listfind", ContractListFind.main),
    ("contract-listcopy", ContractListCopy.main),
+   ("contract-listmiddle", ContractListMiddle.main),
    ("contract-bstsearch", ContractBstSearch.main)]
 
 /-- Registered suite module names (mirrors the `Suites` roots: a new
@@ -2924,7 +2945,7 @@ def suiteModules : List String :=
    "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenCaller", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
-   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
+   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
    "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",
@@ -2944,6 +2965,7 @@ def suiteModules : List String :=
    "ContractListLength",
    "ContractListFind",
    "ContractListCopy",
+   "ContractListMiddle",
    "ContractBstSearch"]
 
 def stem (f : String) : String :=

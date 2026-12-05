@@ -3519,3 +3519,47 @@ the program-level proofs (`20decd7`).
   DAG, still loud on the unknown). Items 3 (harness boundary) and
   4 (selective-proof demonstration) stay open as milestone
   P5-close in the 2026-12-05 roadmap.
+
+## G6-middle. Priced consumer `list_middle` (two-speed chase) — DONE
+
+First G6 consumer (the approved-but-queued two-speed chase),
+admitted through the full standing convention: corpus
+(`tests/cpp/list_middle.cpp`, `tests/cir/list_middle.cir` via
+the pinned CIR clang), exact validator shape
+(`isListMiddleShape` in `Circe/Validator/Shapes/CharList.lean`:
+1 while / 1 if / 2 cmp (ne + eq) / 4 get_member / 2 const /
+4 alloca / 12 load / 6 store / 1 break, Node* in+out; no
+casts, no calls, no nsw), Gate arm, `matchFrag` arm in
+`Match/Len01`, render + spec-stub + GenOut wiring,
+byte-identical goldens (`tests/golden/ListMiddle.lean`,
+`_Spec`), `contract-listmiddle` + `golden-listmiddle` gate
+jobs (pipeline, alias-reject, void-reject, both
+shape-exactness directions), content asserts
+(`listmiddle-links`).
+- Kernel (`Circe/Emit/ListMiddle.lean`, 1,322 lines): the
+  `ListSeg`/chaseN kit carries the whole proof — no new
+  memory lemmas, one file-local termination shape
+  (`listSeg_some_cons`/`listSeg_none_suffix`, also reused by
+  the facade). Novel work vs the read-only chases: the
+  S3a break discipline inside the chase (break leg answers
+  the current cursors), the nested `pgetNext` second hop,
+  and the spine-ratio exit (`2 * k = len` / `len - 2 * k = 1`
+  both give `k = len / 2` by `omega`). Entry theorem
+  `listMiddleFunc_correct`.
+- Gallery consumption (`Circe/Contracts/ListMiddle.lean`,
+  ~250 lines): `listMiddleOuterFwd_ok` (fuel induction over
+  the kit), `list_middle_contract`, `middleChaseInv` (+entry),
+  `caller_middle_empty_none` — the first new shape whose
+  second use (facade + test) costs an order of magnitude
+  less than its kernel.
+- Baselines for the G7 re-measure: `listLength` kernel 524,
+  `listFind` 587, `listMiddle` kernel 1,322 (first two-speed
+  chase — novelty, not recipe failure: break handling +
+  ratio exit have no gallery precedent), `listMiddle`
+  facade + test ~330 (restatement tier, same as G2–G5
+  facades at ~150–250 lines each).
+- `list_reverse_copy` stays queued: its design (allocating
+  reverse in push-front order, generalising the `ListCopy`
+  chase with a reversal equation) is recorded, but no new
+  admission was needed to close the milestone's measurement
+  question.
