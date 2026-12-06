@@ -1299,3 +1299,172 @@ theorem dijkstraRelax_ok (F : Nat)
       simp only [Prod.mk.injEq] at h3
       obtain ⟨rfl, rfl, rfl⟩ := h3
       exact ⟨w, nd, hev⟩
+
+
+/-- Relax forward preserves list lengths on every `.ok` run (fuel
+    induction; error legs contradict `hfwd`). The outer induction needs
+    this to re-establish the `< 2^64` bounds after each round. -/
+theorem dijkstraRelaxFwd_lengths (F : Nat)
+    (mL distL prevL doneL : List (BitVec 32))
+    (n u v : BitVec 64)
+    (distL' prevL' : List (BitVec 32)) (v' : BitVec 64)
+    (hfwd : dijkstraRelaxFwd F mL distL prevL doneL n u v =
+      .ok (distL', prevL', v')) :
+    distL'.length = distL.length ∧ prevL'.length = prevL.length := by
+  induction F generalizing distL prevL v distL' prevL' v' with
+  | zero =>
+    by_cases hult : v.ult n = true
+    · have hunfold : dijkstraRelaxFwd 0 mL distL prevL doneL n u v =
+          (if v.ult n then .error .AssertFail
+            else .ok (distL, prevL, v)) := rfl
+      rw [hunfold, hult] at hfwd
+      cases hfwd
+    · have hunfold : dijkstraRelaxFwd 0 mL distL prevL doneL n u v =
+          (if v.ult n then .error .AssertFail
+            else .ok (distL, prevL, v)) := rfl
+      have hultF : (v.ult n) = false := Bool.eq_false_of_ne_true hult
+      rw [hunfold, hultF] at hfwd
+      simp only [Bool.false_eq_true, ite_true, ite_false] at hfwd
+      have h3 : (distL, prevL, v) = (distL', prevL', v') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl⟩
+  | succ F ih =>
+    by_cases hult : v.ult n = true
+    · match hgetM : mL[(u * n + v).toNat]? with
+      | none =>
+        have hcon : dijkstraRelaxFwd (F + 1) mL distL prevL doneL n u v =
+            .error .AssertFail := by
+          simp only [dijkstraRelaxFwd, hult, hgetM, ite_true]
+        rw [hcon] at hfwd
+        cases hfwd
+      | some wv =>
+        by_cases hneW : (wv != (BitVec.ofNat 32 0)) = true
+        · match hgetD : doneL[v.toNat]? with
+          | none =>
+            have hcon : dijkstraRelaxFwd (F + 1) mL distL prevL doneL n u v =
+                .error .AssertFail := by
+              simp only [dijkstraRelaxFwd, hult, hgetM, hneW, hgetD, ite_true,
+                ite_false]
+            rw [hcon] at hfwd
+            cases hfwd
+          | some d =>
+            by_cases hdeqT : (d == (BitVec.ofNat 32 0)) = true
+            · match hgetU : distL[u.toNat]? with
+              | none =>
+                have hcon : dijkstraRelaxFwd (F + 1) mL distL prevL doneL
+                    n u v = .error .AssertFail := by
+                  simp only [dijkstraRelaxFwd, hult, hgetM, hneW, hgetD,
+                    hdeqT, hgetU, ite_true, ite_false]
+                rw [hcon] at hfwd
+                cases hfwd
+              | some du =>
+                by_cases hneU : (du != dijkstraInf) = true
+                · match hgetU2 : distL[u.toNat]? with
+                  | none =>
+                    have hcontra : (some du) =
+                        (none : Option (BitVec 32)) :=
+                      hgetU.symm.trans hgetU2
+                    cases hcontra
+                  | some _du2 =>
+                    match haddC : checkedAddI32 du wv with
+                    | .error e =>
+                      have hcon : dijkstraRelaxFwd (F + 1) mL distL prevL
+                          doneL n u v = .error e := by
+                        simp only [dijkstraRelaxFwd, hult, hgetM, hneW, hgetD,
+                          hdeqT, hgetU, hneU, hgetU2, haddC, ite_true,
+                          ite_false]
+                      rw [hcon] at hfwd
+                      cases hfwd
+                    | .ok ndv =>
+                      match hgetV : distL[v.toNat]? with
+                      | none =>
+                        have hcon : dijkstraRelaxFwd (F + 1) mL distL prevL
+                            doneL n u v = .error .AssertFail := by
+                          simp only [dijkstraRelaxFwd, hult, hgetM, hneW,
+                            hgetD, hdeqT, hgetU, hneU, hgetU2, haddC, hgetV,
+                            ite_true, ite_false]
+                        rw [hcon] at hfwd
+                        cases hfwd
+                      | some dv =>
+                        by_cases hsltT : (ndv.slt dv) = true
+                        · match hgetV2 : distL[v.toNat]? with
+                          | none =>
+                            have hcontra : (some dv) =
+                                (none : Option (BitVec 32)) :=
+                              hgetV.symm.trans hgetV2
+                            cases hcontra
+                          | some _dv2 =>
+                            match hgetP : prevL[v.toNat]? with
+                            | none =>
+                              have hcon : dijkstraRelaxFwd (F + 1) mL distL
+                                  prevL doneL n u v = .error .AssertFail := by
+                                simp only [dijkstraRelaxFwd, hult, hgetM,
+                                  hneW, hgetD, hdeqT, hgetU, hneU, hgetU2,
+                                  haddC, hgetV, hsltT, hgetV2, hgetP, ite_true,
+                                  ite_false]
+                              rw [hcon] at hfwd
+                              cases hfwd
+                            | some _pv =>
+                              have hfwd1 : dijkstraRelaxFwd (F + 1) mL distL
+                                  prevL doneL n u v = dijkstraRelaxFwd F mL
+                                  (distL.set v.toNat ndv)
+                                  (prevL.set v.toNat
+                                    (BitVec.ofNat 32 u.toNat)) doneL n u
+                                  (v + 1) := by
+                                simp only [dijkstraRelaxFwd, hult, hgetM,
+                                  hneW, hgetD, hdeqT, hgetU, hneU, hgetU2,
+                                  haddC, hgetV, hsltT, hgetV2, hgetP, ite_true,
+                                  ite_false]
+                              rw [hfwd1] at hfwd
+                              have hih := ih _ _ _ _ _ _ hfwd
+                              exact ⟨by rw [hih.1, List.length_set],
+                                by rw [hih.2, List.length_set]⟩
+                        · have hsltF : (ndv.slt dv) = false :=
+                            Bool.eq_false_of_ne_true hsltT
+                          have hfwd1 : dijkstraRelaxFwd (F + 1) mL distL
+                              prevL doneL n u v = dijkstraRelaxFwd F mL
+                              distL prevL doneL n u (v + 1) := by
+                            simp only [dijkstraRelaxFwd, hult, hgetM, hneW,
+                              hgetD, hdeqT, hgetU, hneU, hgetU2, haddC, hgetV,
+                              hsltF, Bool.false_eq_true, ite_true, ite_false]
+                          rw [hfwd1] at hfwd
+                          exact ih _ _ _ _ _ _ hfwd
+                · have hneF : (du != dijkstraInf) = false :=
+                    Bool.eq_false_of_ne_true hneU
+                  have hfwd1 : dijkstraRelaxFwd (F + 1) mL distL prevL doneL
+                      n u v = dijkstraRelaxFwd F mL distL prevL doneL n u
+                      (v + 1) := by
+                    simp only [dijkstraRelaxFwd, hult, hgetM, hneW, hgetD,
+                      hdeqT, hgetU, hneF, Bool.false_eq_true, ite_true,
+                      ite_false]
+                  rw [hfwd1] at hfwd
+                  exact ih _ _ _ _ _ _ hfwd
+            · have hdeqF : (d == (BitVec.ofNat 32 0)) = false :=
+                Bool.eq_false_of_ne_true hdeqT
+              have hfwd1 : dijkstraRelaxFwd (F + 1) mL distL prevL doneL n u v =
+                  dijkstraRelaxFwd F mL distL prevL doneL n u (v + 1) := by
+                simp only [dijkstraRelaxFwd, hult, hgetM, hneW, hgetD, hdeqF,
+                  Bool.false_eq_true, ite_true, ite_false]
+              rw [hfwd1] at hfwd
+              exact ih _ _ _ _ _ _ hfwd
+        · have hneWF : (wv != (BitVec.ofNat 32 0)) = false :=
+            Bool.eq_false_of_ne_true hneW
+          have hfwd1 : dijkstraRelaxFwd (F + 1) mL distL prevL doneL n u v =
+              dijkstraRelaxFwd F mL distL prevL doneL n u (v + 1) := by
+            simp only [dijkstraRelaxFwd, hult, hgetM, hneWF,
+              Bool.false_eq_true, ite_true, ite_false]
+          rw [hfwd1] at hfwd
+          exact ih _ _ _ _ _ _ hfwd
+    · have hultF : (v.ult n) = false := Bool.eq_false_of_ne_true hult
+      have hfw : dijkstraRelaxFwd (F + 1) mL distL prevL doneL n u v =
+          .ok (distL, prevL, v) := by
+        simp only [dijkstraRelaxFwd, hult, Bool.false_eq_true, ite_true,
+          ite_false]
+      rw [hfw] at hfwd
+      have h3 : (distL, prevL, v) = (distL', prevL', v') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl⟩

@@ -164,3 +164,26 @@ theorem dijkstraSettle_eval (F : Nat)
     exact evalStmtFuel_seq_fallthrough_trans F _ _ _ _ _
       ((evalStmtFuel_if_true F _ _ .fail _ hgT).trans hset)
       hadv
+
+/-- Settle forward preserves the list length on every `.ok` run. The
+    outer induction needs this to re-establish the `< 2^64` bound. -/
+theorem dijkstraSettleFwd_length (doneL : List (BitVec 32))
+    (u settled : BitVec 64)
+    (doneL' : List (BitVec 32)) (settled' : BitVec 64)
+    (h : dijkstraSettleFwd doneL u settled = .ok (doneL', settled')) :
+    doneL'.length = doneL.length := by
+  match hget : doneL[u.toNat]? with
+  | none =>
+    have hcon : dijkstraSettleFwd doneL u settled = .error .AssertFail := by
+      simp only [dijkstraSettleFwd, hget]
+    rw [hcon] at h
+    cases h
+  | some _ =>
+    have heq : (doneL.set u.toNat (BitVec.ofNat 32 1), settled + 1) =
+        (doneL', settled') := by
+      have h' := h
+      simp only [dijkstraSettleFwd, hget] at h'
+      injection h'
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    exact List.length_set
