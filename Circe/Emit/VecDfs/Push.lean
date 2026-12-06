@@ -37,6 +37,7 @@ spec edges plus the Diff fuzz.
 `Circe.Emit.VecDfs` re-exports this part). -/
 import Circe.Emit.VecStackPush
 import Circe.Emit.VecDfs.Head
+import Circe.Lemmas.GuardIx
 
 /-- One inner push at any fuel: guarded store plus the two wrapping
     advances (miss aborts loudly). -/
@@ -201,12 +202,8 @@ theorem dfsPush_miss (F : Nat) (mL visL stL : List (BitVec 32))
     ((evalStmtFuel_if_false F _ _ _ _ hg).trans
       (evalStmtFuel_fail F _))
 
-/-- Bridge: a `some` read gives a strict bound. -/
-theorem getElem_some_lt {α : Type} {l : List α} {i : Nat} {x : α}
-    (h : l[i]? = some x) : i < l.length := by
-  have hne : l[i]? ≠ none := by simp [h]
-  rw [ne_eq, List.getElem?_eq_none_iff] at hne
-  omega
+-- Guard bridging (`getElem_some_lt`, `ultGuard_inBounds`,
+-- `ultGuard_of_lt`) lives in `Circe.Lemmas.GuardIx` (third-use pack).
 
 /-- One row-scan iteration at any fuel: the matrix guard, the two
     gates, the push, and the `u` advance — mirroring the forward's
@@ -318,15 +315,8 @@ theorem dfsInnerBody_eval (F : Nat) (mL visL stL : List (BitVec 32))
         (evalStmtFuel_fail F _))
   | some g =>
     have hlt : (v * n + u).toNat < mL.length := getElem_some_lt hgetm
-    have hult : (v * n + u).ult (BitVec.ofNat 64 mL.length) = true := by
-      have h1 : (v * n + u).toNat <
-          (BitVec.ofNat 64 mL.length).toNat := by
-        rw [ofNat64_toNat _ hmen]
-        exact hlt
-      have h2 : decide ((v * n + u).toNat <
-          (BitVec.ofNat 64 mL.length).toNat) = true :=
-        decide_eq_true h1
-      rwa [← BitVec.ult_eq_decide] at h2
+    have hult : (v * n + u).ult (BitVec.ofNat 64 mL.length) = true :=
+      ultGuard_of_lt hmen hlt
     have hc : evalExpr (.ult dfsRowIdx (.stdVecLen "m"))
         (mkDfsEnv mL visL stL n src top count v u) = .ok (.b true) := by
       have h1 := evalExpr_ult_u64 _ _ _ _ _ hidx hmlen
@@ -390,15 +380,8 @@ theorem dfsInnerBody_eval (F : Nat) (mL visL stL : List (BitVec 32))
               (evalStmtFuel_fail F _)))
       | some w =>
         have hltv : u.toNat < visL.length := getElem_some_lt hgetv
-        have hult : u.ult (BitVec.ofNat 64 visL.length) = true := by
-          have h1 : u.toNat <
-              (BitVec.ofNat 64 visL.length).toNat := by
-            rw [ofNat64_toNat _ hvislen]
-            exact hltv
-          have h2 : decide (u.toNat <
-              (BitVec.ofNat 64 visL.length).toNat) = true :=
-            decide_eq_true h1
-          rwa [← BitVec.ult_eq_decide] at h2
+        have hult : u.ult (BitVec.ofNat 64 visL.length) = true :=
+          ultGuard_of_lt hvislen hltv
         have hcv : evalExpr (.ult (.var "u") (.stdVecLen "vis"))
             (mkDfsEnv mL visL stL n src top count v u) =
             .ok (.b true) := by
@@ -492,13 +475,9 @@ theorem dfsInnerBody_eval (F : Nat) (mL visL stL : List (BitVec 32))
                 (.lit (.i32 (1 : BitVec 32)))
                 (mkDfsEnv mL visL stL n src top count v u) u 1 visL w _
                 huvar hx1 hvis hgetv hu
-              have hstg : top.ult (BitVec.ofNat 64 stL.length) = true := by
-                have hltst : top.toNat < stL.length := getElem_some_lt hgetst
-                have h2 : decide (top.toNat <
-                    (BitVec.ofNat 64 stL.length).toNat) = true := by
-                  rw [ofNat64_toNat _ hstlen]
-                  exact decide_eq_true hltst
-                rwa [← BitVec.ult_eq_decide] at h2
+              have hltst : top.toNat < stL.length := getElem_some_lt hgetst
+              have hstg : top.ult (BitVec.ofNat 64 stL.length) = true :=
+                ultGuard_of_lt hstlen hltst
               have hpush := dfsPush_ok F mL (visL.set u.toNat 1) stL
                 n src top count v u hstlen hstg
               have hdone := (evalStmtFuel_seq_fallthrough F _ dfsPush _ _

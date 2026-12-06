@@ -10,6 +10,7 @@ it appends `path.at(len) = (int)src` (mut-`at()` checked write plus
 `t`-swap, each `at()` checked), and returns `len`.
 -/
 import Circe.Emit.VecDijkstra.Walk
+import Circe.Lemmas.GuardIx
 
 /-- Unreachable check: return `0` when `dist[dst]` is `INF`, else skip. -/
 def dijkstraCheckDst : CStmt :=
@@ -83,7 +84,7 @@ theorem dijkstraCheckDst_eval (F : Nat)
     have hfalse : (dst.ult (BitVec.ofNat 64 distL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+      have hlt := ultGuard_inBounds hdistlen htrue
       rw [List.getElem?_eq_none_iff] at hget
       omega
     have hgF : evalExpr (.ult (.var "dst") (.stdVecLen "dist"))
@@ -94,9 +95,9 @@ theorem dijkstraCheckDst_eval (F : Nat)
     exact (evalStmtFuel_if_false F _ _ _ _ hgF).trans
       (evalStmtFuel_fail F _)
   | some d =>
-    have hlt : dst.toNat < distL.length := dijkstraGetElem_some_lt hget
+    have hlt : dst.toNat < distL.length := getElem_some_lt hget
     have htrue : (dst.ult (BitVec.ofNat 64 distL.length)) = true :=
-      dijkstraUltGuard_of_lt hdistlen hlt
+      ultGuard_of_lt hdistlen hlt
     have hgT : evalExpr (.ult (.var "dst") (.stdVecLen "dist"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -246,7 +247,7 @@ theorem dijkstraSrcAppend_eval (F : Nat)
     have hfalse : (len.ult (BitVec.ofNat 64 pathL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hpathlen htrue
+      have hlt := ultGuard_inBounds hpathlen htrue
       rw [List.getElem?_eq_none_iff] at hget
       omega
     have hgF : evalExpr (.ult (.var "len") (.stdVecLen "path"))
@@ -258,9 +259,9 @@ theorem dijkstraSrcAppend_eval (F : Nat)
       ((evalStmtFuel_if_false F _ _ _ _ hgF).trans
         (evalStmtFuel_fail F _))
   | some _ =>
-    have hlt : len.toNat < pathL.length := dijkstraGetElem_some_lt hget
+    have hlt : len.toNat < pathL.length := getElem_some_lt hget
     have htrue : (len.ult (BitVec.ofNat 64 pathL.length)) = true :=
-      dijkstraUltGuard_of_lt hpathlen hlt
+      ultGuard_of_lt hpathlen hlt
     have hgT : evalExpr (.ult (.var "len") (.stdVecLen "path"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -426,7 +427,7 @@ theorem dijkstraReverseBody_eval (F : Nat)
     have hfalseI : (i.ult (BitVec.ofNat 64 pathL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hpathlen htrue
+      have hlt := ultGuard_inBounds hpathlen htrue
       rw [List.getElem?_eq_none_iff] at hgetI
       omega
     have hgIF : evalExpr (.ult (.var "i") (.stdVecLen "path"))
@@ -440,9 +441,9 @@ theorem dijkstraReverseBody_eval (F : Nat)
         ((evalStmtFuel_if_false F _ _ _ _ hgIF).trans
           (evalStmtFuel_fail F _)))
   | some tv =>
-    have hltI : i.toNat < pathL.length := dijkstraGetElem_some_lt hgetI
+    have hltI : i.toNat < pathL.length := getElem_some_lt hgetI
     have htrueI : (i.ult (BitVec.ofNat 64 pathL.length)) = true :=
-      dijkstraUltGuard_of_lt hpathlen hltI
+      ultGuard_of_lt hpathlen hltI
     have hgIT : evalExpr (.ult (.var "i") (.stdVecLen "path"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur (len - 1 - i) best w nd t) =
@@ -504,7 +505,7 @@ theorem dijkstraReverseBody_eval (F : Nat)
           (BitVec.ofNat 64 pathL.length)) = false := by
         apply Bool.eq_false_of_ne_true
         intro htrue
-        have hlt := dijkstraUltGuard_inBounds hpathlen htrue
+        have hlt := ultGuard_inBounds hpathlen htrue
         rw [List.getElem?_eq_none_iff] at hgetJ
         omega
       have hgJF : evalExpr (.ult (.var "j") (.stdVecLen "path"))
@@ -520,10 +521,10 @@ theorem dijkstraReverseBody_eval (F : Nat)
               (evalStmtFuel_fail F _))))
     | some pj =>
       have hltJ : (len - 1 - i).toNat < pathL.length :=
-        dijkstraGetElem_some_lt hgetJ
+        getElem_some_lt hgetJ
       have htrueJ : ((len - 1 - i).ult
           (BitVec.ofNat 64 pathL.length)) = true :=
-        dijkstraUltGuard_of_lt hpathlen hltJ
+        ultGuard_of_lt hpathlen hltJ
       have hgJT : evalExpr (.ult (.var "j") (.stdVecLen "path"))
           (mkDijkstraEnv mL distL prevL doneL pathL n src dst
             i u settled v len cur (len - 1 - i) best w nd t) =

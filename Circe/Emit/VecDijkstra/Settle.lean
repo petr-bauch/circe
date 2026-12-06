@@ -8,6 +8,7 @@ the `at()`-throw precedent) and counts it (`settled = settled + 1`,
 wrapping `uadd`, the BFS step precedent).
 -/
 import Circe.Emit.VecDijkstra.Select
+import Circe.Lemmas.GuardIx
 
 /-- Settle step: guarded `done[u] = 1` plus the `settled` advance
     (which always runs). -/
@@ -112,7 +113,7 @@ theorem dijkstraSettle_eval (F : Nat)
     have hfalse : (u.ult (BitVec.ofNat 64 doneL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hdonelen htrue
+      have hlt := ultGuard_inBounds hdonelen htrue
       rw [List.getElem?_eq_none_iff] at hget
       omega
     have hgF : evalExpr (.ult (.var "u") (.stdVecLen "done"))
@@ -124,9 +125,9 @@ theorem dijkstraSettle_eval (F : Nat)
       ((evalStmtFuel_if_false F _ _ _ _ hgF).trans
         (evalStmtFuel_fail F _))
   | some _ =>
-    have hlt : u.toNat < doneL.length := dijkstraGetElem_some_lt hget
+    have hlt : u.toNat < doneL.length := getElem_some_lt hget
     have htrue : (u.ult (BitVec.ofNat 64 doneL.length)) = true :=
-      dijkstraUltGuard_of_lt hdonelen hlt
+      ultGuard_of_lt hdonelen hlt
     have hgT : evalExpr (.ult (.var "u") (.stdVecLen "done"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur j best w nd t) = .ok (.b true) := by

@@ -44,6 +44,7 @@ spec edges plus the Diff fuzz.
 import Circe.Emit.VecStackPush
 import Circe.Emit.VecBfs.Head
 import Circe.Emit.VecBfs.Row
+import Circe.Lemmas.GuardIx
 
 /-- One drain iteration with the guard holding: guarded widening
     dequeue read, guarded visit record, head advance, `u` reset,
@@ -480,7 +481,7 @@ theorem bfsOuter_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
         cases hfwd
       | some w =>
         have hlt : head.toNat < qL.length :=
-          bfsGetElem_some_lt hget
+          getElem_some_lt hget
         have hgT : (head.ult (BitVec.ofNat 64 qL.length)) = true := by
           have h2 : decide (head.toNat <
               (BitVec.ofNat 64 qL.length).toNat) = true := by
@@ -506,7 +507,7 @@ theorem bfsOuter_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
           cases hfwd
         | some wO =>
           have hltO : head.toNat < orderL.length :=
-            bfsGetElem_some_lt hgetO
+            getElem_some_lt hgetO
           have hgOT : (head.ult
               (BitVec.ofNat 64 orderL.length)) = true := by
             have h2 : decide (head.toNat <
@@ -683,7 +684,7 @@ theorem bfsOuter_err (F : Nat) (mL visL qL orderL : List (BitVec 32))
         exact hev
       | some w =>
         have hlt : head.toNat < qL.length :=
-          bfsGetElem_some_lt hget
+          getElem_some_lt hget
         have hgT : (head.ult (BitVec.ofNat 64 qL.length)) = true := by
           have h2 : decide (head.toNat <
               (BitVec.ofNat 64 qL.length).toNat) = true := by
@@ -710,7 +711,7 @@ theorem bfsOuter_err (F : Nat) (mL visL qL orderL : List (BitVec 32))
           exact hev
         | some wO =>
           have hltO : head.toNat < orderL.length :=
-            bfsGetElem_some_lt hgetO
+            getElem_some_lt hgetO
           have hgOT : (head.ult
               (BitVec.ofNat 64 orderL.length)) = true := by
             have h2 : decide (head.toNat <
@@ -849,7 +850,7 @@ theorem bfsSeed_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
         evalExpr_stdVecLen_some "vis" _ _
           (by simp [envLookup,
             show ("vis" : String) ≠ "m" by decide])
-      have hltv : src.toNat < visL.length := bfsGetElem_some_lt hvis
+      have hltv : src.toNat < visL.length := getElem_some_lt hvis
       have hguardV : evalExpr (.ult (.var "src") (.stdVecLen "vis"))
           [("m", .stdVecVal mL), ("vis", .stdVecVal visL),
             ("q", .stdVecVal qL), ("order", .stdVecVal orderL),
@@ -896,7 +897,7 @@ theorem bfsSeed_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
             show ("q" : String) ≠ "m" by decide,
             show ("q" : String) ≠ "vis" by decide])
       have hltq : (BitVec.ofNat 64 0).toNat < qL.length :=
-        bfsGetElem_some_lt hq
+        getElem_some_lt hq
       have hguardQ : evalExpr
           (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "q"))
           [("m", .stdVecVal mL),
@@ -1208,7 +1209,7 @@ theorem bfsSeed_err (F : Nat) (mL visL qL orderL : List (BitVec 32))
             ("q", .stdVecVal qL), ("order", .stdVecVal orderL),
             ("n", .u64 n), ("src", .u64 src)] =
           .ok (.b true) := by
-        have hltv : src.toNat < visL.length := bfsGetElem_some_lt hvis
+        have hltv : src.toNat < visL.length := getElem_some_lt hvis
         have h := evalExpr_ult_u64 _ _ _ _ _ hsrc hvislen0
         have h2 : decide (src.toNat <
             (BitVec.ofNat 64 visL.length).toNat) = true := by

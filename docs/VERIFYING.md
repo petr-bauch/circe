@@ -471,6 +471,8 @@ are delivered; the rest are the G worklist (G2–G6).
 | list chase (allocating) | `ListCopy` (done, G4) | `Mark`/`BoundedSeg` kit; invariant is `CopyInv` itself (documented bend — allocation state is irreducible) | `caller_copy_head_fresh` |
 | tree search | `BstSearch` (done, G5, bounded) | `BinaryTree` kit (`TreeSeg`/`Bst`); descent invariant, exit-leaf demo | `searchDescInv_exit_leaf` |
 | two-speed chase (middle) | `ListMiddle` (done, G6 priced consumer) | `LinkedList` kit; one new termination helper (`listMiddleOuterFwd_ok`, sole consumer local) | `caller_middle_empty_none` |
+| single-source shortest path | `VecDijkstra` (done, R3) | `DijkstraKernel` chain kit (`IsChain`, `chainCost`, `dpath_of_chain`); walk-chain + reverse-take forwards, no new `Mem` lemmas | `caller_dijkstra_fw_optimal` |
+| single-source shortest path (relaxation) | `VecBellmanFord` (done, R4: kernel-only, no emitter) | `DijkstraKernel` chain kit reused unchanged (`IsChain`, `chainCost`, `dpath_of_chain`, `isChain_snoc`, `chainCost_append_single`); round upper bound + scan-witness attainment, chains bounded to `n + 1` edges (covers all simple paths, no cycle removal) | `bf_facade` |
 | string scan | deferred to P5-close | INI kit | TBD |
 
 Baseline proof-line costs (first-in-family slices, `main` at
@@ -535,6 +537,21 @@ refactor changed no statement.
   length equation and the cursor bound in context. Pack is by
   concept (two-cursor compactions), not by slice: the next
   squeeze (caller-record `unique_copy`) reuses it unchanged.
+- Guarded index (`Circe/Lemmas/GuardIx.lean`, R3 DONE):
+  `getElem_some_lt` (a `some` read is in bounds),
+  `ultGuard_inBounds` (a true fused guard is in bounds), and
+  `ultGuard_of_lt` (a bound makes the fused guard true).
+  Consumers: the DFS/BFS/Dijkstra graph slices, which each
+  carried verbatim copies (DFS unprefixed, BFS `bfs`-prefixed,
+  Dijkstra `dijkstra`-prefixed), plus eight converted inline
+  `ult`-guard blocks of the same shape. The pack stays
+  dependency-free (the 64-bit `ofNat` bridge is inlined) like
+  its siblings. Deferred by the rule of three:
+  `bv_slt_toNat`/`bv_add_toNat` (single Dijkstra-family use)
+  and the remaining positive-direction inline `ult` blocks
+  (same shape, still inline in BFS/DFS `Outer` files) stay out
+  until a third family needs them; negated-direction guards
+  stay inline by design (shape differs per call site).
 
 ## Hoare triples (H1)
 

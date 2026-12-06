@@ -356,14 +356,6 @@ theorem dfsSeedStGuard_eval (mL visL stL : List (BitVec 32))
     simp [evalExpr, litVal]
   exact evalExpr_ult_u64 _ _ _ _ _ hlit hlen
 
-/-- Bridge: a true `ult` guard gives an in-bounds `getElem?`. -/
-theorem ultGuard_inBounds {x : BitVec 64} {l : List (BitVec 32)}
-    (hlen : l.length < 2 ^ 64)
-    (h : x.ult (BitVec.ofNat 64 l.length) = true) :
-    x.toNat < l.length := by
-  have h1 : decide (x.toNat < (BitVec.ofNat 64 l.length).toNat) = true := by
-    rw [← BitVec.ult_eq_decide]; exact h
-  have h2 := of_decide_eq_true h1
-  rw [ofNat64_toNat _ hlen] at h2
-  exact h2
+-- Guard bridging (`getElem_some_lt`, `ultGuard_inBounds`,
+-- `ultGuard_of_lt`) lives in `Circe.Lemmas.GuardIx` (third-use pack).
 

@@ -10,6 +10,7 @@ fused guards). The `for` step is `cir.inc`, functionalized as the
 wrapping `uadd` 1 (the BFS step precedent).
 -/
 import Circe.Emit.VecStackPush
+import Circe.Lemmas.GuardIx
 
 /-! ## R: `dijkstra` entry -/
 
@@ -376,32 +377,8 @@ theorem mkDijkstraEnv_dst (mL distL prevL doneL pathL : List (BitVec 32))
     show ("src" : String) ≠ "dst" by decide]
 
 
-/-- Bridge: a `some` read gives a strict bound. -/
-theorem dijkstraGetElem_some_lt {α : Type} {l : List α} {i : Nat} {x : α}
-    (h : l[i]? = some x) : i < l.length := by
-  have hne : l[i]? ≠ none := by simp [h]
-  rw [ne_eq, List.getElem?_eq_none_iff] at hne
-  omega
-
-/-- Bridge: a `true` fused guard gives a strict bound. -/
-theorem dijkstraUltGuard_inBounds {x : BitVec 64} {l : List (BitVec 32)}
-    (hlen : l.length < 2 ^ 64)
-    (h : x.ult (BitVec.ofNat 64 l.length) = true) :
-    x.toNat < l.length := by
-  have h1 : decide (x.toNat < (BitVec.ofNat 64 l.length).toNat) = true := by
-    rw [← BitVec.ult_eq_decide]; exact h
-  have h2 := of_decide_eq_true h1
-  rw [ofNat64_toNat _ hlen] at h2
-  exact h2
-
-/-- Bridge: a strict bound makes the fused guard `true`. -/
-theorem dijkstraUltGuard_of_lt {x : BitVec 64} {l : List (BitVec 32)}
-    (hlen : l.length < 2 ^ 64) (h : x.toNat < l.length) :
-    x.ult (BitVec.ofNat 64 l.length) = true := by
-  have h2 : x.toNat < (BitVec.ofNat 64 l.length).toNat := by
-    rw [ofNat64_toNat _ hlen]; exact h
-  rw [BitVec.ult_eq_decide]
-  exact decide_eq_true h2
+-- Guard bridging (`getElem_some_lt`, `ultGuard_inBounds`,
+-- `ultGuard_of_lt`) lives in `Circe.Lemmas.GuardIx` (third-use pack).
 
 /-- Init forward: the three guarded writes plus the `i` advance. -/
 def dijkstraInitFwd (F : Nat) (distL prevL doneL : List (BitVec 32))
@@ -443,9 +420,9 @@ theorem dijkstraInitSetDist_ok (F : Nat)
       .ok (mkDijkstraEnv mL (distL.set i.toNat dijkstraInf) prevL doneL
         pathL n src dst i u settled v len cur j best w nd t,
         .fellThrough) := by
-  have hlt : i.toNat < distL.length := dijkstraGetElem_some_lt hget
+  have hlt : i.toNat < distL.length := getElem_some_lt hget
   have htrue : (i.ult (BitVec.ofNat 64 distL.length)) = true :=
-    dijkstraUltGuard_of_lt hdistlen hlt
+    ultGuard_of_lt hdistlen hlt
   have hivar : evalExpr (.var "i")
       (mkDijkstraEnv mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t) = .ok (.u64 i) :=
@@ -513,7 +490,7 @@ theorem dijkstraInitSetDist_miss (F : Nat)
   have hfalse : (i.ult (BitVec.ofNat 64 distL.length)) = false := by
     apply Bool.eq_false_of_ne_true
     intro htrue
-    have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+    have hlt := ultGuard_inBounds hdistlen htrue
     rw [List.getElem?_eq_none_iff] at hget
     omega
   have hguard : evalExpr (.ult (.var "i") (.stdVecLen "dist"))
@@ -553,9 +530,9 @@ theorem dijkstraInitSetPrev_ok (F : Nat)
       .ok (mkDijkstraEnv mL distL (prevL.set i.toNat dijkstraNegOne) doneL
         pathL n src dst i u settled v len cur j best w nd t,
         .fellThrough) := by
-  have hlt : i.toNat < prevL.length := dijkstraGetElem_some_lt hget
+  have hlt : i.toNat < prevL.length := getElem_some_lt hget
   have htrue : (i.ult (BitVec.ofNat 64 prevL.length)) = true :=
-    dijkstraUltGuard_of_lt hprevlen hlt
+    ultGuard_of_lt hprevlen hlt
   have hivar : evalExpr (.var "i")
       (mkDijkstraEnv mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t) = .ok (.u64 i) :=
@@ -624,7 +601,7 @@ theorem dijkstraInitSetPrev_miss (F : Nat)
   have hfalse : (i.ult (BitVec.ofNat 64 prevL.length)) = false := by
     apply Bool.eq_false_of_ne_true
     intro htrue
-    have hlt := dijkstraUltGuard_inBounds hprevlen htrue
+    have hlt := ultGuard_inBounds hprevlen htrue
     rw [List.getElem?_eq_none_iff] at hget
     omega
   have hguard : evalExpr (.ult (.var "i") (.stdVecLen "prev"))
@@ -665,9 +642,9 @@ theorem dijkstraInitSetDone_ok (F : Nat)
       .ok (mkDijkstraEnv mL distL prevL (doneL.set i.toNat (BitVec.ofNat 32 0))
         pathL n src dst i u settled v len cur j best w nd t,
         .fellThrough) := by
-  have hlt : i.toNat < doneL.length := dijkstraGetElem_some_lt hget
+  have hlt : i.toNat < doneL.length := getElem_some_lt hget
   have htrue : (i.ult (BitVec.ofNat 64 doneL.length)) = true :=
-    dijkstraUltGuard_of_lt hdonelen hlt
+    ultGuard_of_lt hdonelen hlt
   have hivar : evalExpr (.var "i")
       (mkDijkstraEnv mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t) = .ok (.u64 i) :=
@@ -740,7 +717,7 @@ theorem dijkstraInitSetDone_miss (F : Nat)
   have hfalse : (i.ult (BitVec.ofNat 64 doneL.length)) = false := by
     apply Bool.eq_false_of_ne_true
     intro htrue
-    have hlt := dijkstraUltGuard_inBounds hdonelen htrue
+    have hlt := ultGuard_inBounds hdonelen htrue
     rw [List.getElem?_eq_none_iff] at hget
     omega
   have hguard : evalExpr (.ult (.var "i") (.stdVecLen "done"))
@@ -1102,12 +1079,12 @@ theorem dijkstraSeed_ok (F : Nat)
     evalExpr_var_hit _ _ _
       (mkDijkstraEnv_src mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t)
-  have hltD : src.toNat < distL.length := dijkstraGetElem_some_lt hgetD
+  have hltD : src.toNat < distL.length := getElem_some_lt hgetD
   have htrueD : (src.ult (BitVec.ofNat 64 distL.length)) = true :=
-    dijkstraUltGuard_of_lt hdistlen hltD
-  have hltP : src.toNat < prevL.length := dijkstraGetElem_some_lt hgetP
+    ultGuard_of_lt hdistlen hltD
+  have hltP : src.toNat < prevL.length := getElem_some_lt hgetP
   have htrueP : (src.ult (BitVec.ofNat 64 prevL.length)) = true :=
-    dijkstraUltGuard_of_lt hprevlen hltP
+    ultGuard_of_lt hprevlen hltP
   have hguardD : evalExpr (.ult (.var "src") (.stdVecLen "dist"))
       (mkDijkstraEnv mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -1239,7 +1216,7 @@ theorem dijkstraSeed_miss_dist (F : Nat)
   have hfalse : (src.ult (BitVec.ofNat 64 distL.length)) = false := by
     apply Bool.eq_false_of_ne_true
     intro htrue
-    have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+    have hlt := ultGuard_inBounds hdistlen htrue
     rw [List.getElem?_eq_none_iff] at hget
     omega
   have hguard : evalExpr (.ult (.var "src") (.stdVecLen "dist"))
@@ -1298,9 +1275,9 @@ theorem dijkstraSeed_miss_prev (F : Nat)
     evalExpr_var_hit _ _ _
       (mkDijkstraEnv_src mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t)
-  have hltD : src.toNat < distL.length := dijkstraGetElem_some_lt hgetD
+  have hltD : src.toNat < distL.length := getElem_some_lt hgetD
   have htrueD : (src.ult (BitVec.ofNat 64 distL.length)) = true :=
-    dijkstraUltGuard_of_lt hdistlen hltD
+    ultGuard_of_lt hdistlen hltD
   have hguardD : evalExpr (.ult (.var "src") (.stdVecLen "dist"))
       (mkDijkstraEnv mL distL prevL doneL pathL n src dst
         i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -1348,7 +1325,7 @@ theorem dijkstraSeed_miss_prev (F : Nat)
   have hfalseP : (src.ult (BitVec.ofNat 64 prevL.length)) = false := by
     apply Bool.eq_false_of_ne_true
     intro htrue
-    have hlt := dijkstraUltGuard_inBounds hprevlen htrue
+    have hlt := ultGuard_inBounds hprevlen htrue
     rw [List.getElem?_eq_none_iff] at hgetP
     omega
   have hguardP : evalExpr (.ult (.var "src") (.stdVecLen "prev"))

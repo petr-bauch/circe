@@ -15,6 +15,7 @@ miss legs close by contradiction, never by model silence). The
 `for` step is `cir.inc`, functionalized as the wrapping `uadd` 1.
 -/
 import Circe.Emit.VecDijkstra.Select
+import Circe.Lemmas.GuardIx
 
 /-- One relax iteration: the matrix read, the three gates, the
     guarded add, the conditional update, and the `v` advance
@@ -310,7 +311,7 @@ theorem dijkstraRelaxBody_eval (F : Nat)
     have hfalse : ((u * n + v).ult (BitVec.ofNat 64 mL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hmen htrue
+      have hlt := ultGuard_inBounds hmen htrue
       rw [List.getElem?_eq_none_iff] at hgetM
       omega
     have hguard : evalExpr (.ult dijkstraRowIdx (.stdVecLen "m"))
@@ -325,9 +326,9 @@ theorem dijkstraRelaxBody_eval (F : Nat)
         (evalStmtFuel_fail F _))
   | some wv =>
     have hltM : (u * n + v).toNat < mL.length :=
-      dijkstraGetElem_some_lt hgetM
+      getElem_some_lt hgetM
     have htrueM : ((u * n + v).ult (BitVec.ofNat 64 mL.length)) = true :=
-      dijkstraUltGuard_of_lt hmen hltM
+      ultGuard_of_lt hmen hltM
     have hguard : evalExpr (.ult dijkstraRowIdx (.stdVecLen "m"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -449,7 +450,7 @@ theorem dijkstraRelaxBody_eval (F : Nat)
         have hfalse : (v.ult (BitVec.ofNat 64 doneL.length)) = false := by
           apply Bool.eq_false_of_ne_true
           intro htrue
-          have hlt := dijkstraUltGuard_inBounds hdonelen htrue
+          have hlt := ultGuard_inBounds hdonelen htrue
           rw [List.getElem?_eq_none_iff] at hgetD
           omega
         have hgD : evalExpr (.ult (.var "v") (.stdVecLen "done"))
@@ -464,9 +465,9 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                 ((evalStmtFuel_if_false F _ _ _ _ hgD).trans
                   (evalStmtFuel_fail F _)))))
       | some d =>
-        have hltD : v.toNat < doneL.length := dijkstraGetElem_some_lt hgetD
+        have hltD : v.toNat < doneL.length := getElem_some_lt hgetD
         have htrueD : (v.ult (BitVec.ofNat 64 doneL.length)) = true :=
-          dijkstraUltGuard_of_lt hdonelen hltD
+          ultGuard_of_lt hdonelen hltD
         have hgD : evalExpr (.ult (.var "v") (.stdVecLen "done"))
             (mkDijkstraEnv mL distL prevL doneL pathL n src dst
               i u settled v len cur j best wv nd t) = .ok (.b true) := by
@@ -486,7 +487,7 @@ theorem dijkstraRelaxBody_eval (F : Nat)
             have hfalseU : (u.ult (BitVec.ofNat 64 distL.length)) = false := by
               apply Bool.eq_false_of_ne_true
               intro htrue
-              have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+              have hlt := ultGuard_inBounds hdistlen htrue
               rw [List.getElem?_eq_none_iff] at hgetU
               omega
             have hgU : evalExpr (.ult (.var "u") (.stdVecLen "dist"))
@@ -505,9 +506,9 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                           (evalStmtFuel_fail F _)))))))
           | some du =>
             have hltU : u.toNat < distL.length :=
-              dijkstraGetElem_some_lt hgetU
+              getElem_some_lt hgetU
             have htrueU : (u.ult (BitVec.ofNat 64 distL.length)) = true :=
-              dijkstraUltGuard_of_lt hdistlen hltU
+              ultGuard_of_lt hdistlen hltU
             have hgU : evalExpr (.ult (.var "u") (.stdVecLen "dist"))
                 (mkDijkstraEnv mL distL prevL doneL pathL n src dst
                   i u settled v len cur j best wv nd t) = .ok (.b true) := by
@@ -642,7 +643,7 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                     have hfalseV : (v.ult (BitVec.ofNat 64 distL.length)) = false := by
                       apply Bool.eq_false_of_ne_true
                       intro htrue
-                      have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+                      have hlt := ultGuard_inBounds hdistlen htrue
                       rw [List.getElem?_eq_none_iff] at hgetV
                       omega
                     have hgV : evalExpr (.ult (.var "v") (.stdVecLen "dist"))
@@ -664,9 +665,9 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                                         (evalStmtFuel_fail F _))))))))))
                   | some dv =>
                     have hltV : v.toNat < distL.length :=
-                      dijkstraGetElem_some_lt hgetV
+                      getElem_some_lt hgetV
                     have htrueV : (v.ult (BitVec.ofNat 64 distL.length)) = true :=
-                      dijkstraUltGuard_of_lt hdistlen hltV
+                      ultGuard_of_lt hdistlen hltV
                     have hgV : evalExpr (.ult (.var "v") (.stdVecLen "dist"))
                         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
                           i u settled v len cur j best wv ndv t) = .ok (.b true) := by
@@ -703,7 +704,7 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                           have hfalseP : (v.ult (BitVec.ofNat 64 prevL.length)) = false := by
                             apply Bool.eq_false_of_ne_true
                             intro htrue
-                            have hlt := dijkstraUltGuard_inBounds hprevlen htrue
+                            have hlt := ultGuard_inBounds hprevlen htrue
                             rw [List.getElem?_eq_none_iff] at hgetP
                             omega
                           have hgP : evalExpr (.ult (.var "v") (.stdVecLen "prev"))
@@ -744,9 +745,9 @@ theorem dijkstraRelaxBody_eval (F : Nat)
                                                     (evalStmtFuel_fail F _)))))))))))))
                         | some pv =>
                           have hltP : v.toNat < prevL.length :=
-                            dijkstraGetElem_some_lt hgetP
+                            getElem_some_lt hgetP
                           have htrueP : (v.ult (BitVec.ofNat 64 prevL.length)) = true :=
-                            dijkstraUltGuard_of_lt hprevlen hltP
+                            ultGuard_of_lt hprevlen hltP
                           have hgPt : evalExpr (.ult (.var "v") (.stdVecLen "prev"))
                               (mkDijkstraEnv mL distL prevL doneL pathL n src dst
                                 i u settled v len cur j best wv ndv t) = .ok (.b true) := by

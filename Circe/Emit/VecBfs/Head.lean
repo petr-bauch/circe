@@ -42,6 +42,7 @@ spec edges plus the Diff fuzz.
 /- Part: entry + env + push + inner body (split from `Circe.Emit.VecBfs`, line budget;
 `Circe.Emit.VecBfs` re-exports this part). -/
 import Circe.Emit.VecStackPush
+import Circe.Lemmas.GuardIx
 
 /-! ## B: `bfs_order` entry -/
 
@@ -411,18 +412,8 @@ theorem bfsSeedQGuard_eval (mL visL qL orderL : List (BitVec 32))
     simp [evalExpr, litVal]
   exact evalExpr_ult_u64 _ _ _ _ _ hlit hlen
 
-/-- Bridge: a true `ult` guard gives an in-bounds `getElem?`
-    (slice-local copy of the G5a bridge — each slice file stays
-    self-contained, the push-lemma precedent). -/
-theorem bfsUltGuard_inBounds {x : BitVec 64} {l : List (BitVec 32)}
-    (hlen : l.length < 2 ^ 64)
-    (h : x.ult (BitVec.ofNat 64 l.length) = true) :
-    x.toNat < l.length := by
-  have h1 : decide (x.toNat < (BitVec.ofNat 64 l.length).toNat) = true := by
-    rw [← BitVec.ult_eq_decide]; exact h
-  have h2 := of_decide_eq_true h1
-  rw [ofNat64_toNat _ hlen] at h2
-  exact h2
+-- Guard bridging (`getElem_some_lt`, `ultGuard_inBounds`,
+-- `ultGuard_of_lt`) lives in `Circe.Lemmas.GuardIx` (third-use pack).
 
 /-- One inner enqueue at any fuel: guarded store plus the two
     wrapping advances (miss aborts loudly). -/
@@ -459,7 +450,7 @@ theorem bfsPush_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
       (mkBfsEnv mL visL qL orderL n src head tail count v u) =
       .ok (.b true) := hg
   have hlt : tail.toNat < qL.length :=
-    bfsUltGuard_inBounds hqllen hguard
+    ultGuard_inBounds hqllen hguard
   have hne : qL[tail.toNat]? ≠ none := by
     rw [ne_eq, List.getElem?_eq_none_iff]
     omega
@@ -616,14 +607,6 @@ theorem bfsPush_miss (F : Nat) (mL visL qL orderL : List (BitVec 32))
     ((evalStmtFuel_if_false F _ _ _ _ hg).trans
       (evalStmtFuel_fail F _))
 
-/-- Bridge: a `some` read gives a strict bound (slice-local copy
-    of the G5a bridge). -/
-theorem bfsGetElem_some_lt {α : Type} {l : List α} {i : Nat} {x : α}
-    (h : l[i]? = some x) : i < l.length := by
-  have hne : l[i]? ≠ none := by simp [h]
-  rw [ne_eq, List.getElem?_eq_none_iff] at hne
-  omega
-
 /-- One row-scan iteration at any fuel: the matrix guard, the two
     gates, the enqueue, and the `u` advance — mirroring the
     forward's branch order exactly. -/
@@ -742,16 +725,9 @@ theorem bfsInnerBody_eval (F : Nat) (mL visL qL orderL : List (BitVec 32))
         (evalStmtFuel_fail F _))
   | some g =>
     have hlt : (v * n + u).toNat < mL.length :=
-      bfsGetElem_some_lt hgetm
-    have hult : (v * n + u).ult (BitVec.ofNat 64 mL.length) = true := by
-      have h1 : (v * n + u).toNat <
-          (BitVec.ofNat 64 mL.length).toNat := by
-        rw [ofNat64_toNat _ hmen]
-        exact hlt
-      have h2 : decide ((v * n + u).toNat <
-          (BitVec.ofNat 64 mL.length).toNat) = true :=
-        decide_eq_true h1
-      rwa [← BitVec.ult_eq_decide] at h2
+      getElem_some_lt hgetm
+    have hult : (v * n + u).ult (BitVec.ofNat 64 mL.length) = true :=
+      ultGuard_of_lt hmen hlt
     have hc : evalExpr (.ult bfsRowIdx (.stdVecLen "m"))
         (mkBfsEnv mL visL qL orderL n src head tail count v u) =
         .ok (.b true) := by
@@ -821,16 +797,9 @@ theorem bfsInnerBody_eval (F : Nat) (mL visL qL orderL : List (BitVec 32))
               (evalStmtFuel_fail F _)))
       | some w =>
         have hltv : u.toNat < visL.length :=
-          bfsGetElem_some_lt hgetv
-        have hult : u.ult (BitVec.ofNat 64 visL.length) = true := by
-          have h1 : u.toNat <
-              (BitVec.ofNat 64 visL.length).toNat := by
-            rw [ofNat64_toNat _ hvislen]
-            exact hltv
-          have h2 : decide (u.toNat <
-              (BitVec.ofNat 64 visL.length).toNat) = true :=
-            decide_eq_true h1
-          rwa [← BitVec.ult_eq_decide] at h2
+          getElem_some_lt hgetv
+        have hult : u.ult (BitVec.ofNat 64 visL.length) = true :=
+          ultGuard_of_lt hvislen hltv
         have hcv : evalExpr (.ult (.var "u") (.stdVecLen "vis"))
             (mkBfsEnv mL visL qL orderL n src head tail count v u) =
             .ok (.b true) := by
@@ -940,14 +909,10 @@ theorem bfsInnerBody_eval (F : Nat) (mL visL qL orderL : List (BitVec 32))
                 (.lit (.i32 (1 : BitVec 32)))
                 (mkBfsEnv mL visL qL orderL n src head tail count v u)
                 u 1 visL w _ huvar hx1 hvis hgetv hu
-              have hqg : tail.ult (BitVec.ofNat 64 qL.length) = true := by
-                have hltq : tail.toNat < qL.length :=
-                  bfsGetElem_some_lt hgetq
-                have h2 : decide (tail.toNat <
-                    (BitVec.ofNat 64 qL.length).toNat) = true := by
-                  rw [ofNat64_toNat _ hqllen]
-                  exact decide_eq_true hltq
-                rwa [← BitVec.ult_eq_decide] at h2
+              have hltq : tail.toNat < qL.length :=
+                getElem_some_lt hgetq
+              have hqg : tail.ult (BitVec.ofNat 64 qL.length) = true :=
+                ultGuard_of_lt hqllen hltq
               have hpush := bfsPush_ok F mL (visL.set u.toNat 1) qL
                 orderL n src head tail count v u hqllen hqg
               have hdone := (evalStmtFuel_seq_fallthrough F _ bfsPush _ _

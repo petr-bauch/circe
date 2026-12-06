@@ -39,6 +39,7 @@ import Circe.Emit.VecStackPush
 import Circe.Emit.VecDfs.Head
 import Circe.Emit.VecDfs.Push
 import Circe.Emit.VecDfs.Row
+import Circe.Lemmas.GuardIx
 
 /-- The stack drain at fuel `F`: evaluator agrees with the forward on
     every `.ok` run. -/
@@ -112,12 +113,8 @@ theorem dfsOuter_ok (F : Nat) (mL visL stL : List (BitVec 32))
       | some w =>
         have hlt : (top - 1).toNat < stL.length := getElem_some_lt hget
         have hgT : ((top - 1).ult
-            (BitVec.ofNat 64 stL.length)) = true := by
-          have h2 : decide ((top - 1).toNat <
-              (BitVec.ofNat 64 stL.length).toNat) = true := by
-            rw [ofNat64_toNat _ hstlen]
-            exact decide_eq_true hlt
-          rwa [← BitVec.ult_eq_decide] at h2
+            (BitVec.ofNat 64 stL.length)) = true :=
+          ultGuard_of_lt hstlen hlt
         have hbody := dfsOuterBody_ok F mL visL stL n src top count v u
           w hget hgT
         match hrow : dfsRowFwd F mL visL stL n (w.signExtend 64)
@@ -273,12 +270,8 @@ theorem dfsOuter_err (F : Nat) (mL visL stL : List (BitVec 32))
       | some w =>
         have hlt : (top - 1).toNat < stL.length := getElem_some_lt hget
         have hgT : ((top - 1).ult
-            (BitVec.ofNat 64 stL.length)) = true := by
-          have h2 : decide ((top - 1).toNat <
-              (BitVec.ofNat 64 stL.length).toNat) = true := by
-            rw [ofNat64_toNat _ hstlen]
-            exact decide_eq_true hlt
-          rwa [← BitVec.ult_eq_decide] at h2
+            (BitVec.ofNat 64 stL.length)) = true :=
+          ultGuard_of_lt hstlen hlt
         have hbody := dfsOuterBody_ok F mL visL stL n src top count v u
           w hget hgT
         match hrow : dfsRowFwd F mL visL stL n (w.signExtend 64)

@@ -43,6 +43,7 @@ spec edges plus the Diff fuzz.
 `Circe.Emit.VecBfs` re-exports this part). -/
 import Circe.Emit.VecStackPush
 import Circe.Emit.VecBfs.Head
+import Circe.Lemmas.GuardIx
 
 /-- Row scan at fuel `F`: the evaluator agrees with the forward on
     every `.ok` run (fuel induction; the error legs contradict `hfwd`). -/
@@ -148,7 +149,7 @@ theorem bfsRow_ok (F : Nat) (mL visL qL orderL : List (BitVec 32))
                   rw [List.length_set]
                   exact hvislen
                 have hltq : tail.toNat < qL.length :=
-                  bfsGetElem_some_lt hgetq
+                  getElem_some_lt hgetq
                 have hqllen1 : (qL.set tail.toNat
                     (BitVec.ofNat 32 u.toNat)).length < 2 ^ 64 := by
                   rw [List.length_set]
@@ -394,7 +395,7 @@ theorem bfsRow_err (F : Nat) (mL visL qL orderL : List (BitVec 32))
                   rw [List.length_set]
                   exact hvislen
                 have hltq : tail.toNat < qL.length :=
-                  bfsGetElem_some_lt hgetq
+                  getElem_some_lt hgetq
                 have hqllen1 : (qL.set tail.toNat
                     (BitVec.ofNat 32 u.toNat)).length < 2 ^ 64 := by
                   rw [List.length_set]

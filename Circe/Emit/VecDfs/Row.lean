@@ -38,6 +38,7 @@ spec edges plus the Diff fuzz.
 import Circe.Emit.VecStackPush
 import Circe.Emit.VecDfs.Head
 import Circe.Emit.VecDfs.Push
+import Circe.Lemmas.GuardIx
 
 /-- Row scan at fuel `F`: the evaluator agrees with the forward on
     every `.ok` run (fuel induction; the error legs contradict `hfwd`). -/

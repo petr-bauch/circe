@@ -10,6 +10,7 @@ non-CSE precedent). The `for` step is `cir.inc`, functionalized as
 the wrapping `uadd` 1.
 -/
 import Circe.Emit.VecDijkstra.Init
+import Circe.Lemmas.GuardIx
 
 /-- One select iteration: the two gates, the `best`/`u` update on a
     strict improvement, and the `i` advance (which always runs). -/
@@ -196,7 +197,7 @@ theorem dijkstraSelectBody_eval (F : Nat)
     have hfalse : (i.ult (BitVec.ofNat 64 doneL.length)) = false := by
       apply Bool.eq_false_of_ne_true
       intro htrue
-      have hlt := dijkstraUltGuard_inBounds hdonelen htrue
+      have hlt := ultGuard_inBounds hdonelen htrue
       rw [List.getElem?_eq_none_iff] at hgetO
       omega
     have hguard : evalExpr (.ult (.var "i") (.stdVecLen "done"))
@@ -210,9 +211,9 @@ theorem dijkstraSelectBody_eval (F : Nat)
       ((evalStmtFuel_if_false F _ _ _ _ hguard).trans
         (evalStmtFuel_fail F _))
   | some d =>
-    have hltO : i.toNat < doneL.length := dijkstraGetElem_some_lt hgetO
+    have hltO : i.toNat < doneL.length := getElem_some_lt hgetO
     have htrueO : (i.ult (BitVec.ofNat 64 doneL.length)) = true :=
-      dijkstraUltGuard_of_lt hdonelen hltO
+      ultGuard_of_lt hdonelen hltO
     have hguard : evalExpr (.ult (.var "i") (.stdVecLen "done"))
         (mkDijkstraEnv mL distL prevL doneL pathL n src dst
           i u settled v len cur j best w nd t) = .ok (.b true) := by
@@ -232,7 +233,7 @@ theorem dijkstraSelectBody_eval (F : Nat)
         have hfalseD : (i.ult (BitVec.ofNat 64 distL.length)) = false := by
           apply Bool.eq_false_of_ne_true
           intro htrue
-          have hlt := dijkstraUltGuard_inBounds hdistlen htrue
+          have hlt := ultGuard_inBounds hdistlen htrue
           rw [List.getElem?_eq_none_iff] at hgetX
           omega
         have hguardD : evalExpr (.ult (.var "i") (.stdVecLen "dist"))
@@ -249,9 +250,9 @@ theorem dijkstraSelectBody_eval (F : Nat)
               ((evalStmtFuel_if_false F _ _ _ _ hguardD).trans
                 (evalStmtFuel_fail F _))))
       | some x =>
-        have hltD : i.toNat < distL.length := dijkstraGetElem_some_lt hgetX
+        have hltD : i.toNat < distL.length := getElem_some_lt hgetX
         have htrueD : (i.ult (BitVec.ofNat 64 distL.length)) = true :=
-          dijkstraUltGuard_of_lt hdistlen hltD
+          ultGuard_of_lt hdistlen hltD
         have hguardD : evalExpr (.ult (.var "i") (.stdVecLen "dist"))
             (mkDijkstraEnv mL distL prevL doneL pathL n src dst
               i u settled v len cur j best w nd t) = .ok (.b true) := by

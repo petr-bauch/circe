@@ -9,133 +9,16 @@ The bridge to the evaluator is `dijkstraEntry_ok`
 `dijkstra_kernel_*` statements below, which are stated in ideal
 vocabulary (lists, `Nat`, no vectors of words past `toNat`).
 
-Roadmap contract (R2): labels with `dist[src] = 0`, every edge
-satisfying `dist[v] ≤ dist[u] + w(u, v)`, and every reached `v ≠ src`
-carrying a tight predecessor (`dist[v] = dist[prev[v]] + w` with
-strictly decreasing distances along `prev`, hence a terminating
-chain to `src`) are exactly the shortest-path labels, with
-unreachable vertices at `INF` and no tight chain. The greedy
-settled-set invariant is carried only as far as those conditions
-need: coverage from settled vertices plus persistence under
-monotone updates, never settled-label optimality itself.
+Roadmap contract (R2): labels with `dist[src] = 0`, edge closure, and
+tight predecessors are exactly the shortest-path labels (see
+`Circe.Contracts.VecDijkstra.Labels`); the greedy settled-set
+invariant is carried only as far as those conditions need.
 -/
 import Circe.Emit.VecDijkstra.Entry
+import Circe.Contracts.VecDijkstra.Labels
+import Circe.Lemmas.GuardIx
 
 namespace DijkstraKernel
-
-/-- A path from `u` to `v` over the weight matrix `w`
-    (`w a b = 0` means no edge). -/
-inductive DPath (w : Nat → Nat → Nat) : Nat → Nat → Type where
-  | nil (v : Nat) : DPath w v v
-  | cons {u v x : Nat} (p : DPath w u v) (h : w v x ≠ 0) : DPath w u x
-
-/-- Path cost: the sum of the edge weights. -/
-def DPath.cost {w : Nat → Nat → Nat} {u v : Nat} : DPath w u v → Nat
-  | .nil _ => 0
-  | @DPath.cons _ _ v x p _ => p.cost + w v x
-
-/-- The three characterisation conditions, over `Option Nat` labels
-    (`none` = unreachable). `n` bounds the vertices of interest. -/
-structure IsShortestLabels (w : Nat → Nat → Nat) (dist : Nat → Option Nat)
-    (prev : Nat → Nat) (src : Nat) : Prop where
-  atSrc : dist src = some 0
-  edgeClosed : ∀ u v du, dist u = some du → w u v ≠ 0 →
-    ∃ dv, dist v = some dv ∧ dv ≤ du + w u v
-  tightPred : ∀ v, v ≠ src → ∀ dv, dist v = some dv →
-    ∃ du, dist (prev v) = some du ∧ du + w (prev v) v = dv ∧ du < dv
-
-/-- Forward propagation: every vertex of a path from `src` is
-    reached, with label at most the prefix cost. -/
-theorem path_labels_bounded (w : Nat → Nat → Nat) (dist : Nat → Option Nat)
-    (prev : Nat → Nat) (src : Nat)
-    (h : IsShortestLabels w dist prev src)
-    {u v : Nat} (p : DPath w u v) (hu : u = src) :
-    ∃ dv, dist v = some dv ∧ dv ≤ p.cost := by
-  subst hu
-  induction p with
-  | nil =>
-    exact ⟨0, h.atSrc, Nat.le_refl 0⟩
-  | cons q he ih =>
-    obtain ⟨du, hdu, hle⟩ := ih
-    obtain ⟨dv, hdv, hbound⟩ := h.edgeClosed _ _ du hdu he
-    exact ⟨dv, hdv, Nat.le_trans hbound (Nat.add_le_add_right hle _)⟩
-
-/-- Lower bound: every reached label beats no path cost — i.e. the
-    label is at most every `src`-rooted path cost. -/
-theorem label_le_cost (w : Nat → Nat → Nat) (dist : Nat → Option Nat)
-    (prev : Nat → Nat) (src : Nat)
-    (h : IsShortestLabels w dist prev src)
-    {v : Nat} {dv : Nat} (hdv : dist v = some dv)
-    (p : DPath w src v) : dv ≤ p.cost := by
-  obtain ⟨dv', hdv', hle⟩ := path_labels_bounded w dist prev src h p rfl
-  have heq : dv = dv' := Option.some_inj.mp (hdv.symm.trans hdv')
-  subst heq
-  exact hle
-
-/-- Attainment: every reached label is realized by a `prev`-chain
-    path of exactly that cost. Strong induction on the label; the
-    tight predecessor is strictly smaller, and its edge weight is
-    forced positive by tightness. -/
-theorem label_attained (w : Nat → Nat → Nat) (dist : Nat → Option Nat)
-    (prev : Nat → Nat) (src : Nat)
-    (h : IsShortestLabels w dist prev src)
-    {v dv : Nat} (hdv : dist v = some dv) :
-    ∃ p : DPath w src v, p.cost = dv := by
-  induction dv using Nat.strongRecOn generalizing v with
-  | _ dv ih =>
-    by_cases hsv : v = src
-    · subst hsv
-      rw [h.atSrc] at hdv
-      have heq : dv = 0 := Option.some_inj.mp hdv.symm
-      subst heq
-      exact ⟨.nil _, rfl⟩
-    · obtain ⟨du, hdu, htight, hlt⟩ := h.tightPred v hsv dv hdv
-      obtain ⟨p, hp⟩ := ih du hlt hdu
-      have hne : w (prev v) v ≠ 0 := by omega
-      exact ⟨.cons p hne, by simp [DPath.cost, hp, htight]⟩
-
-/-- Characterisation: labels satisfying the three conditions are
-    exactly the shortest-path labels. Every reached label is both a
-    lower bound on all path costs and attained by a `prev`-chain;
-    unreachable vertices admit no path. -/
-theorem dijkstra_characterisation (w : Nat → Nat → Nat)
-    (dist : Nat → Option Nat) (prev : Nat → Nat) (src : Nat)
-    (h : IsShortestLabels w dist prev src) :
-    (∀ v dv, dist v = some dv →
-      (∀ p : DPath w src v, dv ≤ p.cost) ∧
-      (∃ p : DPath w src v, p.cost = dv)) ∧
-    (∀ v, dist v = none → ∀ _ : DPath w src v, False) := by
-  refine ⟨fun v dv hdv => ⟨fun p => label_le_cost w dist prev src h hdv p,
-    label_attained w dist prev src h hdv⟩, ?_⟩
-  intro v hnone p
-  -- Forward propagation along `p` forces `dist v` finite.
-  obtain ⟨dv, hdv, _⟩ := path_labels_bounded w dist prev src h p rfl
-  rw [hnone] at hdv
-  cases hdv
-
-/-- `slt` is Nat `<` below `2^31` (all reached labels and `INF`
-    satisfy this). -/
-theorem bv_slt_toNat {a b : BitVec 32}
-    (ha : a.toNat < 2 ^ 31) (hb : b.toNat < 2 ^ 31) :
-    (a.slt b) = decide (a.toNat < b.toNat) := by
-  have haI : a.toInt = (a.toNat : Int) :=
-    BitVec.toInt_eq_toNat_of_lt (by omega)
-  have hbI : b.toInt = (b.toNat : Int) :=
-    BitVec.toInt_eq_toNat_of_lt (by omega)
-  show decide (a.toInt < b.toInt) = _
-  rw [haI, hbI]
-  simp only [Int.ofNat_lt]
-
-/-- BitVec add is Nat `+` when the sum fits in 32 bits. -/
-theorem bv_add_toNat {a b : BitVec 32}
-    (hsum : a.toNat + b.toNat < 2 ^ 32) :
-    (a + b).toNat = a.toNat + b.toNat := by
-  rw [BitVec.toNat_add, Nat.mod_eq_of_lt hsum]
-
-/-- The sentinels and small literals as Nats. -/
-theorem dijkstraInf_nat : dijkstraInf.toNat = 1000000000 := by decide
-theorem dijkstraNegOne_nat : dijkstraNegOne.toNat = 2 ^ 32 - 1 := by decide
-theorem dijkstraInf_lt_2p31 : dijkstraInf.toNat < 2 ^ 31 := by decide
 
 /-- Select forward spec: on success, either nothing changed, or
     `u'` is an unsettled index attaining the new finite best. Fuel
@@ -1826,7 +1709,7 @@ theorem dijkstraRound_invariant (mL distL prevL doneL : List (BitVec 32))
         List.getElem?_set_ne (by omega)
       have hs1h : doneL[s]? = some (BitVec.ofNat 32 1) := hfrS.symm.trans hs1
       have hs : s < n.toNat := by
-        rw [← hlenO]; exact dijkstraGetElem_some_lt hs1h
+        rw [← hlenO]; exact getElem_some_lt hs1h
       have hfzS := (hfrzR s hs hne0).1
       rw [hfzS] at hsD
       have hle := hsmall s ds hs1h hsD
@@ -2439,7 +2322,7 @@ theorem dijkstra_kernel_labels (F : Nat)
     intro v hne dv hdv
     obtain ⟨d, hd, hdne, hdN⟩ := (dijkstraDistO_some dist3 v dv).mp hdv
     have hv : v < n.toNat := by
-      have hlt := dijkstraGetElem_some_lt hd
+      have hlt := getElem_some_lt hd
       omega
     have hfin : d.toNat < dijkstraInf.toNat :=
       Nat.lt_of_le_of_ne (hbnd v d hd)
