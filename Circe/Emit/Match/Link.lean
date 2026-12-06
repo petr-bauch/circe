@@ -43,6 +43,7 @@ import Circe.Emit.VecMergeRuns
 import Circe.Emit.VecMergeSort
 import Circe.Emit.VecDfs
 import Circe.Emit.VecBfs
+import Circe.Emit.VecDijkstra.Entry
 import Circe.Emit.VecDfsGrow
 import Circe.Emit.VecQuicksort
 import Circe.Emit.VecHeapSort
@@ -304,6 +305,9 @@ theorem matchFrag_vecDfs :
     matchFrag dfsFunc = some .vecDfs := rfl
 theorem matchFrag_vecBfs :
     matchFrag bfsOrderFunc = some .vecBfs := rfl
+set_option maxRecDepth 8192 in
+theorem matchFrag_vecDijkstra :
+    matchFrag dijkstraFunc = some .vecDijkstra := rfl
 theorem matchFrag_vecDfsGrow :
     matchFrag dfsGrowFunc = some .vecDfsGrow := rfl
 theorem matchFrag_stdVecEmptyCtor : matchFrag stdVecEmptyCtorFunc = some .vecEmptyCtor := rfl

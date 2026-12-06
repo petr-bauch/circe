@@ -17,6 +17,7 @@ import Circe.Emit.Match.Len01
 import Circe.Emit.Match.Len2
 import Circe.Emit.Match.Len34
 import Circe.Emit.Match.Len56
+import Circe.Emit.Match.Len78
 
 /-- Recognize the admitted `Func` shapes. Anything else is `none`
     (and `emitFunc` rejects it loudly).
@@ -30,4 +31,4 @@ import Circe.Emit.Match.Len56
     canonical `Func`s; per-shape generalized `emit_correct` proofs are
     future work. -/
 def matchFrag (f : Func) : Option FragKind :=
-  matchFragLen01 f <|> matchFragLen2 f <|> matchFragLen34 f <|> matchFragLen56 f
+  matchFragLen01 f <|> matchFragLen2 f <|> matchFragLen34 f <|> matchFragLen56 f <|> matchFragLen78 f

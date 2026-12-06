@@ -174,6 +174,7 @@ inductive FragKind : Type
   | vecHeapSort
   | vecDfs
   | vecBfs
+  | vecDijkstra
   | vecDfsGrow
   | vecTransformAdd
   | vecPartition
