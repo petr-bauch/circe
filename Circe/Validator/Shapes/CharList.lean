@@ -445,6 +445,87 @@ def isBfsOrderShape (raw : RawFunc) : Bool :=
     !containsSubstr raw.text "cir.unreachable"
   | _ => false
 
+/-- Single-source shortest paths with single-destination reconstruction
+    (R, the `dijkstra` shape): `const vector<int>&` matrix +
+    `vector<int>&` dist + `vector<int>&` prev + `vector<int>&` done +
+    `vector<int>&` caller path + `u64` dimension + `u64` source +
+    `u64` destination in, `u64` path-length out (0 exactly on
+    unreachable). Twenty-four `at()` call sites (twenty-three mut:
+    init triple, seed pair, select pair plus the `best` re-read,
+    settle mark, relax triple plus the `nd` re-read, unreachable
+    probe, walk pair, walk tail, reverse triple; one const: the
+    matrix read), two `cir.while` (settle drain `settled < n`
+    with the all-unreachable `break`, `cur != src` walk) wrapped
+    around four `cir.for` (init, select-min, relax, reverse),
+    the `&&`/`||` guards lowered to four `cir.ternary` + five
+    `cir.if`, fifteen `cir.cmp` (five `eq`-`s32`, three
+    `ne`, seven `lt` — two signed), two wrapping `cir.mul`
+    (`u * n`, `2 * i`) + six wrapping `cir.add` and two wrapping
+    `cir.sub` (the `len - 1 - i` reverse index, never underflowing
+    below the midpoint) plus the single `nsw` signed add (the
+    guarded relax `dist.at(u) + w`, dischargable under the
+    1..99 weight discipline), four `cir.cast integral` (relax
+    narrow `u64 -> s32`, walk narrow, walk widen-back
+    `s32 -> u64`, tail narrow `u64 -> s32`), five `INF` literals
+    plus two `-1` sentinels in 45 consts, 22 allocas / 101 loads /
+    45 stores, two `cir.return` (unreachable-0 early exit, tail
+    length). The bounds checks live in the `at()` callees (no
+    direct `cir.cmp`/`cir.if` of their own beyond the loop/branch
+    skeleton). -/
+def isDijkstraShape (raw : RawFunc) : Bool :=
+  match raw.params with
+  | [m, dist, prev, done, path, n, src, dst] =>
+    isPtrType m.ctype && m.singleRef && isStdVectorType m.ctype &&
+    isPtrType dist.ctype && dist.singleRef && isStdVectorType dist.ctype &&
+    isPtrType prev.ctype && prev.singleRef && isStdVectorType prev.ctype &&
+    isPtrType done.ctype && done.singleRef && isStdVectorType done.ctype &&
+    isPtrType path.ctype && path.singleRef && isStdVectorType path.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    !isPtrType src.ctype && isU64 src.ctype &&
+    !isPtrType dst.ctype && isU64 dst.ctype &&
+    isU64 raw.ret &&
+    callsFunc raw.text stdVecAtMutName &&
+    callsFunc raw.text stdVecAtName &&
+    opCount raw.text "cir.call @" == 24 &&
+    opCount raw.text "cir.while" == 2 &&
+    opCount raw.text "cir.for" == 4 &&
+    opCount raw.text "cir.if" == 5 &&
+    opCount raw.text "cir.ternary" == 4 &&
+    opCount raw.text "cir.cmp" == 15 &&
+    opCount raw.text "cir.cmp ne" == 3 &&
+    opCount raw.text "cir.cmp eq" == 5 &&
+    opCount raw.text "cir.cmp lt" == 7 &&
+    opCount raw.text "cir.mul" == 2 &&
+    opCount raw.text "cir.add" == 6 &&
+    opCount raw.text "cir.sub" == 2 &&
+    opCount raw.text "cir.const" == 45 &&
+    opCount raw.text "#cir.int<1000000000>" == 5 &&
+    opCount raw.text "#cir.int<-1>" == 2 &&
+    opCount raw.text "nsw" == 1 &&
+    opCount raw.text "cir.cast" == 4 &&
+    opCount raw.text "cir.alloca" == 22 &&
+    opCount raw.text "cir.load" == 101 &&
+    opCount raw.text "cir.store" == 45 &&
+    opCount raw.text "cir.return" == 2 &&
+    opCount raw.text "cir.break" == 1 &&
+    opCount raw.text "cir.continue" == 0 &&
+    !containsSubstr raw.text "cir.switch" &&
+    !containsSubstr raw.text "cir.case" &&
+    !containsSubstr raw.text "cir.try" &&
+    !containsSubstr raw.text "cir.trap" &&
+    !containsSubstr raw.text "cir.ptr_stride" &&
+    !containsSubstr raw.text "cir.inttoptr" &&
+    !containsSubstr raw.text "cir.ptrtoint" &&
+    !containsSubstr raw.text "cir.call @llvm" &&
+    !callsFunc raw.text stdVecIndexName &&
+    !callsFunc raw.text stdVecIndexMutName &&
+    !callsFunc raw.text stdVecRangeCheckName &&
+    !callsFunc raw.text stdVecRangeCheckThrowName &&
+    !containsSubstr raw.text "cir.call @malloc" &&
+    !containsSubstr raw.text "cir.call @free(" &&
+    !containsSubstr raw.text "cir.unreachable"
+  | _ => false
+
 /-- Index-linked in-place reversal (J, the `list_rev` shape):
     `vector<int>&` payloads + `vector<int>&` successor links +
     `u64` head + `u64` node count / end sentinel in, `u64` new

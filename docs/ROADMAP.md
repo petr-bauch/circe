@@ -20,7 +20,7 @@ generic caller admission, P5-close harness boundary — see
 De-risk verdicts for everything below live in
 `docs/SPIKES-2026-12.md` (D1–D4, report-only, 2026-12-05). Work
 is organised as closed pillars, the largest missing areas, and
-five anchored milestones (G, S, P5-close, U, C) in dependency
+six anchored milestones (G, S, P5-close, U, C, R) in dependency
 order. Each slice still follows the standing convention below.
 
 ## Closed tracks
@@ -303,6 +303,97 @@ pthread native oracle). Gate green (697 jobs, 0 failed).
 The two-thread SC flag protocol stays queued as the stretch
 consumer; relaxed atomics, `volatile`, fences, and
 byte-level memory stay out (see amended non-goals below).
+
+### Milestone R — Dijkstra whole program (single destination)
+
+The first larger realistic program beyond the INI testbed: a
+weighted-graph route finder, proved end to end. The step up
+from the BFS/DFS kernels (`bfs_order`, `dfs_reachable`) is
+threefold: weighted edges, a proved mathematical property
+(shortest, not just visited), and a whole-program shell in the
+P5-close mould. Representation stays dense, reusing the kit
+those kernels paid for: adjacency matrix `w` (`vector<int>`,
+`w[v * n + u]` the weight, `0` = no edge, the G2 flat index),
+caller-provided `dist`/`prev`/`done` buffers sized upfront
+(the BFS caller-reserves decision, so no growth reasoning),
+and the G1 visited gate recast as the settled set. Sparse/CSR
+input, negative weights, multi-edges, and float weights stay
+out; each re-enters only through its own spike.
+
+Input discipline (locked for R): `1 ≤ n ≤ 64`, every matrix
+entry is `0` (no edge) or a weight in `1..99`, so any simple
+path costs at most `63 * 99 = 6237` and the `INF` sentinel
+(`1_000_000_000`) sits far above every real distance and far
+below `i32` overflow on a guarded relax (`dist[u] + w` is only
+formed when `dist[u] ≠ INF`). Out-of-discipline matrices are
+spec preconditions at kernel level and loud rejections at the
+shell. The program is single-destination: the kernel settles
+distances from `src` as Dijkstra requires, but the delivered
+result is one destination — `dist[dst]` plus the reconstructed
+path (`prev`-chain walked from `dst` back to `src` into a
+caller-provided buffer, emitted in forward order). Whether
+init / select-min / relax are separate CIR functions composed
+by the generic caller or one monolithic entry is *not*
+assumed: the generic caller is scalar-only at caller level
+(milestone U's U0 finding), so R0 decides it by spike, with
+the monolithic entry as the recorded fallback.
+
+Specification: genuine optimality, stated in ideal vocabulary
+by a contract facade (rows as lists, costs as `Nat`, no
+`Env`/`Mem`/fuel beyond the entry bound, per the milestone-G
+recipe). The top-level property — `dist[dst]` is the minimum
+cost over all `src`→`dst` paths, and the emitted path is a
+real edge chain of that cost — is proved through a
+characterisation lemma, prototyped pure-Lean in R0: labels
+with `dist[src] = 0`, every edge satisfying
+`dist[v] ≤ dist[u] + w(u, v)`, and every reached `v ≠ src`
+carrying a tight predecessor (`dist[v] = dist[prev[v]] + w`
+with strictly decreasing distances along `prev`, hence a
+terminating chain to `src`) are exactly the shortest-path
+labels, with unreachable vertices at `INF` and no tight
+chain. The kernel proof establishes the three conditions at
+exit; the greedy settled-set invariant is carried only as far
+as those conditions need. The shell (`main` in the P5-close
+mould, native binary as differential oracle) takes the matrix
+as text on stdin and `src`/`dst` on `argv`, and prints the
+distance and path on stdout; unreachable `dst` answers the
+`INF` default, malformed input aborts loudly, and the native
+oracle cross-checks random graphs against an independent
+brute-force (repeated-relaxation) reference, not a second
+Dijkstra.
+
+Slices, in order: R0 de-risk spike (report-only: corpus
+skeleton through CIRGen, helper-composition verdict, the
+characterisation lemma on a list graph; kill criterion — if
+both compositions and the lemma fail, fall back to a
+Bellman–Ford kernel under the same spec lemma before any
+kernel work); R1 admission (corpus, shape gate, emitter,
+goldens, rejection suite); R2 kernel proof (entry theorem
+establishing the three conditions, zero new `Mem` lemmas as
+the G-recipe target); R3 path reconstruction + contract
+facade with a `contract-*` regression job, priced against
+the BFS kernel and the G facade tier; R4 whole-program shell
++ native oracle with unreachable and malformed legs and
+random-graph Diff fuzz; R5 measurement closeout (a
+milestone-S sliced spec over the shell entry — stub the
+reconstruction, prove a distance-only property — reporting
+sliced vs full emitted lines, and the G-style proof-line
+report). Estimated 3,000–5,000 new proof lines, dominated
+by R2.
+
+Acceptance: full standing convention on the new corpus; the
+facade theorem proves single-destination optimality and path
+validity as above (oracle agreement alone does not close
+R2/R3); both shell legs spec'd (unreachable answers the
+default, malformed aborts loudly, neither silently); the R5
+report gives proof lines for the kernel versus the BFS first
+slice, facade lines versus the G tier, and sliced vs full
+emitted lines at whole-program level; prior goldens
+byte-identical and the full gate green.
+
+Status 2026-12-05: proposed, not started. R0 is the next
+step; no corpus, validator, or emitter work lands before its
+verdict.
 
 ## Guiding principle (locked)
 
