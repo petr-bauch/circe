@@ -2805,8 +2805,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 191 then
-    throw (IO.userError s!"expected 191 spec stubs, found {stubs.length}")
+  if stubs.length != 192 then
+    throw (IO.userError s!"expected 192 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
