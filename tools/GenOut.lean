@@ -38,6 +38,7 @@ import Circe.Emit.VecPartitionCopy
 import Circe.Emit.VecMergeSort
 import Circe.Emit.VecDfs
 import Circe.Emit.VecBfs
+import Circe.Emit.VecDijkstra.Entry
 import Circe.Emit.VecDfsGrow
 import Circe.Emit.VecQuicksort
 import Circe.Emit.VecHeapSort
@@ -228,6 +229,7 @@ def main : IO Unit := do
   let vecHeapSort ← emitOrDie heapSortFunc
   let vecDfs ← emitOrDie dfsFunc
   let vecBfs ← emitOrDie bfsOrderFunc
+  let vecDijkstra ← emitOrDie dijkstraFunc
   let vecDfsGrow ← emitOrDie dfsGrowFunc
   let vecReverse ← emitOrDie vecReverseFunc
   let vecSegReverse ← emitOrDie vecSegReverseFunc
@@ -419,6 +421,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecHeapSort.lean" (emitFileText (.ok vecHeapSort))
   IO.FS.writeFile "out/VecDfs.lean" (emitFileText (.ok vecDfs))
   IO.FS.writeFile "out/VecBfs.lean" (emitFileText (.ok vecBfs))
+  IO.FS.writeFile "out/VecDijkstra.lean" (emitFileText (.ok vecDijkstra))
   IO.FS.writeFile "out/VecDfsGrow.lean" (emitFileText (.ok vecDfsGrow))
   IO.FS.writeFile "out/VecReverse.lean" (emitFileText (.ok vecReverse))
   IO.FS.writeFile "out/VecSegReverse.lean" (emitFileText (.ok vecSegReverse))
@@ -610,6 +613,7 @@ def main : IO Unit := do
   let vecHeapSortSpec ← specOrDie heapSortFunc
   let vecDfsSpec ← specOrDie dfsFunc
   let vecBfsSpec ← specOrDie bfsOrderFunc
+  let vecDijkstraSpec ← specOrDie dijkstraFunc
   let vecDfsGrowSpec ← specOrDie dfsGrowFunc
   let vecReverseSpec ← specOrDie vecReverseFunc
   let vecSegReverseSpec ← specOrDie vecSegReverseFunc
@@ -801,6 +805,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecHeapSort_Spec.lean" vecHeapSortSpec
   IO.FS.writeFile "out/VecDfs_Spec.lean" vecDfsSpec
   IO.FS.writeFile "out/VecBfs_Spec.lean" vecBfsSpec
+  IO.FS.writeFile "out/VecDijkstra_Spec.lean" vecDijkstraSpec
   IO.FS.writeFile "out/VecDfsGrow_Spec.lean" vecDfsGrowSpec
   IO.FS.writeFile "out/VecReverse_Spec.lean" vecReverseSpec
   IO.FS.writeFile "out/VecSegReverse_Spec.lean" vecSegReverseSpec
