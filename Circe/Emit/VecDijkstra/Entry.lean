@@ -15,6 +15,7 @@ return propagate through the surrounding sequences.
 import Circe.Emit.VecDijkstra.Tail
 import Circe.Emit.VecDijkstra.Outer
 
+
 /-- Whole-program entry. -/
 def dijkstraEntry : CStmt :=
   (.seq (.assign "i" (.lit (.u64 (BitVec.ofNat 64 0))))
@@ -30,6 +31,23 @@ def dijkstraEntry : CStmt :=
   (.seq (.assign "i" (.lit (.u64 (BitVec.ofNat 64 0))))
   (.seq dijkstraReverse
     (.return_ (.var "len"))))))))))))))
+
+/-- Canonical CoreIR for `dijkstra`: the fused init + seed, the
+    outer settle/relax drain with the all-unreachable break, the
+    unreachable early return, the `prev`-chain walk, the `src`
+    append, the in-place reversal, and the length return. -/
+def dijkstraFunc : Func :=
+  ⟨dijkstraName,
+   [{ name := "m", ty := stdVecObjTy, role := .sharedBorrow },
+    { name := "dist", ty := stdVecObjTy, role := .mutBorrow 0 },
+    { name := "prev", ty := stdVecObjTy, role := .mutBorrow 0 },
+    { name := "done", ty := stdVecObjTy, role := .mutBorrow 0 },
+    { name := "path", ty := stdVecObjTy, role := .mutBorrow 0 },
+    { name := "n", ty := .u 64, role := .owned },
+    { name := "src", ty := .u 64, role := .owned },
+    { name := "dst", ty := .u 64, role := .owned }],
+   .u 64,
+   dijkstraEntry⟩
 
 /-- Entry forward: the whole pipeline, returning the length and the
     final `dist` / `prev` / `done` / `path` lists. -/
