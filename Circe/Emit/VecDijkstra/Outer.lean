@@ -604,3 +604,104 @@ theorem dijkstraOuter_ok (F : Nat)
       simp only [Prod.mk.injEq] at h3
       obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
       exact ⟨i, u, best, v, w, nd, hev⟩
+
+/-- Outer forward preserves list lengths on every `.ok` run (fuel
+    induction; error legs contradict `hfwd`). The entry needs this to
+    re-establish the `< 2^64` bounds after the outer loop. -/
+theorem dijkstraOuterFwd_lengths (F : Nat)
+    (mL distL prevL doneL : List (BitVec 32))
+    (n settled : BitVec 64)
+    (distL' prevL' doneL' : List (BitVec 32)) (settled' : BitVec 64)
+    (hfwd : dijkstraOuterFwd F mL distL prevL doneL n settled =
+      .ok (distL', prevL', doneL', settled')) :
+    distL'.length = distL.length ∧ prevL'.length = prevL.length ∧
+      doneL'.length = doneL.length := by
+  induction F generalizing distL prevL doneL settled
+      distL' prevL' doneL' settled' with
+  | zero =>
+    by_cases hult : settled.ult n = true
+    · have hunfold : dijkstraOuterFwd 0 mL distL prevL doneL n settled =
+          (if settled.ult n then .error .AssertFail
+            else .ok (distL, prevL, doneL, settled)) := rfl
+      rw [hunfold, hult] at hfwd
+      cases hfwd
+    · have hunfold : dijkstraOuterFwd 0 mL distL prevL doneL n settled =
+          (if settled.ult n then .error .AssertFail
+            else .ok (distL, prevL, doneL, settled)) := rfl
+      have hultF : (settled.ult n) = false := Bool.eq_false_of_ne_true hult
+      rw [hunfold, hultF] at hfwd
+      simp only [Bool.false_eq_true, ite_true, ite_false] at hfwd
+      have h3 : (distL, prevL, doneL, settled) =
+          (distL', prevL', doneL', settled') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl, rfl⟩
+  | succ F ih =>
+    by_cases hult : settled.ult n = true
+    · match hsel : dijkstraSelectFwd F doneL distL n n 0 dijkstraInf with
+      | .error e =>
+        have hcon : dijkstraOuterFwd (F + 1) mL distL prevL doneL n settled =
+            .error e := by
+          simp only [dijkstraOuterFwd, hult, hsel, ite_true]
+        rw [hcon] at hfwd
+        cases hfwd
+      | .ok (u1, best1, i1) =>
+        by_cases hbrk : (u1 == n || best1 == dijkstraInf) = true
+        · have hfw : dijkstraOuterFwd (F + 1) mL distL prevL doneL n settled =
+              .ok (distL, prevL, doneL, settled) := by
+            simp only [dijkstraOuterFwd, hult, hsel, hbrk, ite_true,
+              ite_false]
+          rw [hfw] at hfwd
+          have h3 : (distL, prevL, doneL, settled) =
+              (distL', prevL', doneL', settled') := by
+            injection hfwd
+          simp only [Prod.mk.injEq] at h3
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
+          exact ⟨rfl, rfl, rfl⟩
+        · have hconF : (u1 == n || best1 == dijkstraInf) = false :=
+            Bool.eq_false_of_ne_true hbrk
+          match hset : dijkstraSettleFwd doneL u1 settled with
+          | .error e =>
+            have hcon : dijkstraOuterFwd (F + 1) mL distL prevL doneL
+                n settled = .error e := by
+              simp only [dijkstraOuterFwd, hult, hsel, hconF,
+                Bool.false_eq_true, hset, ite_true, ite_false]
+            rw [hcon] at hfwd
+            cases hfwd
+          | .ok (doneL1, settled1) =>
+            match hrel : dijkstraRelaxFwd F mL distL prevL doneL1 n u1 0 with
+            | .error e =>
+              have hcon : dijkstraOuterFwd (F + 1) mL distL prevL doneL
+                  n settled = .error e := by
+                simp only [dijkstraOuterFwd, hult, hsel, hconF,
+                  Bool.false_eq_true, hset, hrel, ite_true, ite_false]
+              rw [hcon] at hfwd
+              cases hfwd
+            | .ok (distL1, prevL1, v1) =>
+              have hfwd1 : dijkstraOuterFwd (F + 1) mL distL prevL doneL
+                  n settled = dijkstraOuterFwd F mL distL1 prevL1 doneL1
+                  n settled1 := by
+                simp only [dijkstraOuterFwd, hult, hsel, hconF,
+                  Bool.false_eq_true, hset, hrel, ite_true, ite_false]
+              rw [hfwd1] at hfwd
+              have hLensR := dijkstraRelaxFwd_lengths F mL distL prevL doneL1
+                n u1 0 distL1 prevL1 v1 hrel
+              have hLensS := dijkstraSettleFwd_length doneL u1 settled
+                doneL1 settled1 hset
+              have hih := ih _ _ _ _ _ _ _ _ hfwd
+              exact ⟨by rw [hih.1, hLensR.1],
+                by rw [hih.2.1, hLensR.2],
+                by rw [hih.2.2, hLensS]⟩
+    · have hultF : (settled.ult n) = false := Bool.eq_false_of_ne_true hult
+      have hfw : dijkstraOuterFwd (F + 1) mL distL prevL doneL n settled =
+          .ok (distL, prevL, doneL, settled) := by
+        simp only [dijkstraOuterFwd, hult, Bool.false_eq_true, ite_true,
+          ite_false]
+      rw [hfw] at hfwd
+      have h3 : (distL, prevL, doneL, settled) = (distL', prevL', doneL',
+          settled') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl, rfl⟩

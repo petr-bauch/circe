@@ -434,3 +434,70 @@ theorem dijkstraWalk_ok (F : Nat)
       simp only [Prod.mk.injEq] at h3
       obtain ⟨rfl, rfl, rfl⟩ := h3
       exact hev
+
+/-- Walk forward preserves the path length on every `.ok` run (fuel
+    induction; error legs contradict `hfwd`). -/
+theorem dijkstraWalkFwd_length (F : Nat)
+    (pathL prevL : List (BitVec 32))
+    (len cur src : BitVec 64)
+    (pathL' : List (BitVec 32)) (len' cur' : BitVec 64)
+    (hfwd : dijkstraWalkFwd F pathL prevL len cur src =
+      .ok (pathL', len', cur')) :
+    pathL'.length = pathL.length := by
+  induction F generalizing pathL len cur pathL' len' cur' with
+  | zero =>
+    by_cases hne : (cur != src) = true
+    · have hunfold : dijkstraWalkFwd 0 pathL prevL len cur src =
+          (if cur != src then .error .AssertFail
+            else .ok (pathL, len, cur)) := rfl
+      rw [hunfold, hne] at hfwd
+      cases hfwd
+    · have hunfold : dijkstraWalkFwd 0 pathL prevL len cur src =
+          (if cur != src then .error .AssertFail
+            else .ok (pathL, len, cur)) := rfl
+      have hneF : (cur != src) = false := Bool.eq_false_of_ne_true hne
+      rw [hunfold, hneF] at hfwd
+      simp only [Bool.false_eq_true, ite_true, ite_false] at hfwd
+      have h3 : (pathL, len, cur) = (pathL', len', cur') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl⟩ := h3
+      exact rfl
+  | succ F ih =>
+    by_cases hne : (cur != src) = true
+    · match hgetL : pathL[len.toNat]? with
+      | none =>
+        have hcon : dijkstraWalkFwd (F + 1) pathL prevL len cur src =
+            .error .AssertFail := by
+          simp only [dijkstraWalkFwd, hne, hgetL, ite_true]
+        rw [hcon] at hfwd
+        cases hfwd
+      | some _ =>
+        match hgetP : prevL[cur.toNat]? with
+        | none =>
+          have hcon : dijkstraWalkFwd (F + 1) pathL prevL len cur src =
+              .error .AssertFail := by
+            simp only [dijkstraWalkFwd, hne, hgetL, hgetP, ite_true,
+              ite_false]
+          rw [hcon] at hfwd
+          cases hfwd
+        | some pv =>
+          have hfwd1 : dijkstraWalkFwd (F + 1) pathL prevL len cur src =
+              dijkstraWalkFwd F (pathL.set len.toNat (BitVec.ofNat 32 cur.toNat))
+                prevL (len + 1) (pv.signExtend 64) src := by
+            simp only [dijkstraWalkFwd, hne, hgetL, hgetP, ite_true,
+              ite_false]
+          rw [hfwd1] at hfwd
+          have hih := ih _ _ _ _ _ _ hfwd
+          rw [hih, List.length_set]
+    · have hneF : (cur != src) = false := Bool.eq_false_of_ne_true hne
+      have hfw : dijkstraWalkFwd (F + 1) pathL prevL len cur src =
+          .ok (pathL, len, cur) := by
+        simp only [dijkstraWalkFwd, hne, Bool.false_eq_true, ite_true,
+          ite_false]
+      rw [hfw] at hfwd
+      have h3 : (pathL, len, cur) = (pathL', len', cur') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl⟩ := h3
+      exact rfl

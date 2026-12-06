@@ -1385,3 +1385,82 @@ theorem dijkstraSeed_miss_prev (F : Nat)
   rw [hseed]
   exact evalStmtFuel_seq_fallthrough_trans F _ _ _ _ _ hifD hifP
 
+/-- Init forward preserves list lengths on every `.ok` run (fuel
+    induction; error legs contradict `hfwd`). -/
+theorem dijkstraInitFwd_lengths (F : Nat)
+    (distL prevL doneL : List (BitVec 32))
+    (n i : BitVec 64)
+    (distL' prevL' doneL' : List (BitVec 32)) (i' : BitVec 64)
+    (hfwd : dijkstraInitFwd F distL prevL doneL n i =
+      .ok (distL', prevL', doneL', i')) :
+    distL'.length = distL.length ∧
+      prevL'.length = prevL.length ∧ doneL'.length = doneL.length := by
+  induction F generalizing distL prevL doneL i distL' prevL' doneL' i' with
+  | zero =>
+    by_cases hult : i.ult n = true
+    · have hunfold : dijkstraInitFwd 0 distL prevL doneL n i =
+          (if i.ult n then .error .AssertFail
+            else .ok (distL, prevL, doneL, i)) := rfl
+      rw [hunfold, hult] at hfwd
+      cases hfwd
+    · have hunfold : dijkstraInitFwd 0 distL prevL doneL n i =
+          (if i.ult n then .error .AssertFail
+            else .ok (distL, prevL, doneL, i)) := rfl
+      have hultF : (i.ult n) = false := Bool.eq_false_of_ne_true hult
+      rw [hunfold, hultF] at hfwd
+      simp only [Bool.false_eq_true, ite_true, ite_false] at hfwd
+      have h3 : (distL, prevL, doneL, i) = (distL', prevL', doneL', i') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl, rfl⟩
+  | succ F ih =>
+    by_cases hult : i.ult n = true
+    · match hgetD : distL[i.toNat]? with
+      | none =>
+        have hcon : dijkstraInitFwd (F + 1) distL prevL doneL n i =
+            .error .AssertFail := by
+          simp only [dijkstraInitFwd, hult, hgetD, ite_true]
+        rw [hcon] at hfwd
+        cases hfwd
+      | some _ =>
+        match hgetP : prevL[i.toNat]? with
+        | none =>
+          have hcon : dijkstraInitFwd (F + 1) distL prevL doneL n i =
+              .error .AssertFail := by
+            simp only [dijkstraInitFwd, hult, hgetD, hgetP, ite_true,
+              ite_false]
+          rw [hcon] at hfwd
+          cases hfwd
+        | some _ =>
+          match hgetO : doneL[i.toNat]? with
+          | none =>
+            have hcon : dijkstraInitFwd (F + 1) distL prevL doneL n i =
+                .error .AssertFail := by
+              simp only [dijkstraInitFwd, hult, hgetD, hgetP, hgetO, ite_true,
+                ite_false]
+            rw [hcon] at hfwd
+            cases hfwd
+          | some _ =>
+            have hfwd1 : dijkstraInitFwd (F + 1) distL prevL doneL n i =
+                dijkstraInitFwd F (distL.set i.toNat dijkstraInf)
+                  (prevL.set i.toNat dijkstraNegOne)
+                  (doneL.set i.toNat (BitVec.ofNat 32 0)) n (i + 1) := by
+              simp only [dijkstraInitFwd, hult, hgetD, hgetP, hgetO, ite_true,
+                ite_false]
+            rw [hfwd1] at hfwd
+            have hih := ih _ _ _ _ _ _ _ _ hfwd
+            exact ⟨by rw [hih.1, List.length_set],
+              by rw [hih.2.1, List.length_set],
+              by rw [hih.2.2, List.length_set]⟩
+    · have hultF : (i.ult n) = false := Bool.eq_false_of_ne_true hult
+      have hfw : dijkstraInitFwd (F + 1) distL prevL doneL n i =
+          .ok (distL, prevL, doneL, i) := by
+        simp only [dijkstraInitFwd, hult, Bool.false_eq_true, ite_true,
+          ite_false]
+      rw [hfw] at hfwd
+      have h3 : (distL, prevL, doneL, i) = (distL', prevL', doneL', i') := by
+        injection hfwd
+      simp only [Prod.mk.injEq] at h3
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h3
+      exact ⟨rfl, rfl, rfl⟩
