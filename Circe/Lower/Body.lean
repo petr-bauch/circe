@@ -22,6 +22,7 @@ The allowlist admits only shapes whose bodies lower identically to the
 canonical `Func`s; dual-run proves it.
 -/
 import Circe.Lower.Sig
+import Circe.Lower.Shape
 import Circe.CirParse
 
 namespace Lower
@@ -46,11 +47,14 @@ structure LowerSt where
   ssaSlot : List (String × String)
   vals : List (String × CExpr)
   casts : List (String × String)
+  flds : List (String × (String × String × Nat))
+  fstores : List (String × List (String × Nat × CExpr))
+  stmts : List CStmt
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], none⟩
+  ⟨[], [], [], [], [], [], [], none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -160,6 +164,61 @@ def resolveStoreSlot (st : LowerSt) (ctx : LowerCtx)
       if (st.findSlot v).isSome then some v else none
     | _ => none
 
+/-- Struct type carried by a slot: the return slot takes the lowered
+    return type; a param slot takes its param type; anything else is
+    not a struct source. -/
+def slotStructTy (ctx : LowerCtx) (slot : String) : Option CType :=
+  if slot == "" then ctx.ret
+  else match ctx.argSlots.find? (fun p => p.1 == slot) with
+  | some (_, i) => match ctx.params[i]? with
+    | some (ty, _) => some ty
+    | none => none
+  | none => none
+
+/-- Resolve an SSA name to a plain variable name. -/
+def resolveVarName (st : LowerSt) (ctx : LowerCtx)
+    (s : String) : Option String :=
+  match resolveVal st ctx s with
+  | some (.var v) => some v
+  | _ => none
+
+/-- Whole-struct load of a slot with pending field stores (S2 return
+    assembly): every field must be stored, indexed by its struct
+    position; each is bound by a `let_` (`"q" ++ field`, mirroring the
+    canonical naming), and the value is the binary `pmk` of the
+    temporaries (2.2: two-field structs only). -/
+def buildStructLoad (st : LowerSt) (slot res : String)
+    (ty : CType) : Option (LowerSt × Option CExpr) :=
+  match ty with
+  | .struct _ fs =>
+    match st.fstores.find? (fun p => p.1 == slot) with
+    | none => none
+    | some (_, entries) =>
+      let ordered := (List.range fs.length).filterMap fun i =>
+        entries.find? (fun e => e.2.1 == i) |>.map
+          fun (fld, _, ex) => (fld, i, ex)
+      if ordered.length != fs.length then none
+      else
+        let step : Option (LowerSt × List CExpr) →
+            Nat × (String × Nat × CExpr) →
+            Option (LowerSt × List CExpr)
+          | none, _ => none
+          | some (st', vs), (i, (fld, _, ex)) =>
+            match fs[i]? with
+            | none => none
+            | some fty =>
+              some ({ st' with stmts := st'.stmts ++ [.let_ ("q" ++ fld) fty ex] },
+                .var ("q" ++ fld) :: vs)
+        match (List.range fs.length).zip ordered |>.foldl step (some (st, [])) with
+        | none => none
+        | some (st', vs) =>
+          match vs.reverse with
+          | [a, b] =>
+            let e := .pmk a b
+            some ({ st' with vals := (res, e) :: st'.vals }, some e)
+          | _ => none
+  | _ => none
+
 /-- Void return: exactly one stored `mutBorrow` param slot; return its
     final contents and record its type (functionalized borrow). -/
 def lowerVoidReturn (st : LowerSt) (ctx : LowerCtx) :
@@ -221,10 +280,36 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
         | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
       | "cir.load" =>
         match headPctToks op.head with
-        | [s] => match loadThrough st ctx s with
-          | none => none
-          | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
+        | [s] =>
+          match st.flds.find? (fun p => p.1 == s) with
+          | some (_, (slot, field, _)) =>
+            let e := .fget slot field
+            some ({ st with vals := (res, e) :: st.vals }, some e)
+          | none =>
+            match loadThrough st ctx s with
+            | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
+            | none =>
+              match resolveStoreSlot st ctx s with
+              | none => none
+              | some slot =>
+                match slotStructTy ctx slot with
+                | none => none
+                | some ty => buildStructLoad st slot res ty
         | _ => none
+      | "cir.get_member" =>
+        match headPctToks op.head, headDictName op.head,
+            headBracketIdx op.head with
+        | [b], some field, some idx =>
+          match resolveStoreSlot st ctx b with
+          | none => none
+          | some slot =>
+            match slotStructTy ctx slot with
+            | some (.struct _ fs) =>
+              if idx < fs.length then
+                some ({ st with flds := (res, (slot, field, idx)) :: st.flds }, none)
+              else none
+            | _ => none
+        | _, _, _ => none
       | "cir.add" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
@@ -302,16 +387,42 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
     | "cir.store" =>
       match headPctToks op.head with
       | [v, s] =>
-        match resolveStoreSlot st ctx s with
-        | none => none
-        | some slot => match resolveVal st ctx v with
+        match st.flds.find? (fun p => p.1 == s) with
+        | some (_, (slot, field, idx)) =>
+          match resolveVal st ctx v with
           | none => none
           | some e =>
-            match st.findSlot slot with
+            let cur := match st.fstores.find? (fun p => p.1 == slot) with
+              | some (_, es) => es
+              | none => []
+            let cur' := (field, idx, e) :: cur.filter (fun p => p.1 != field)
+            some ({ st with fstores := (slot, cur') ::
+              st.fstores.filter (fun p => p.1 != slot) }, none)
+        | none =>
+          match resolveStoreSlot st ctx s with
+          | none => none
+          | some slot => match resolveVal st ctx v with
             | none => none
-            | some info =>
-              some (st.setSlot slot { info with contents := some e, stored := true }, none)
+            | some e =>
+              match st.findSlot slot with
+              | none => none
+              | some info =>
+                some (st.setSlot slot { info with contents := some e, stored := true }, none)
       | _ => none
+    | "cir.call" =>
+      match op.result, op.callTargets with
+      | some res, [callee] =>
+        if op.head.any (fun | .dict _ => true | .tok _ => false) then none
+        else match (headPctToks op.head).mapM (resolveVarName st ctx) with
+          | none => none
+          | some names =>
+            -- Destination `"s"` mirrors the old canonical per-shape
+            -- naming (cf. `pointSumRefFunc`); admission guarantees the
+            -- exact entry shape, so no other name can occur here.
+            some ({ st with
+              stmts := st.stmts ++ [.callRet "s" callee names],
+              vals := (res, .var "s") :: st.vals }, none)
+      | _, _ => none
     | "cir.return" =>
       match ctx.ret, headPctToks op.head with
       | some _, [v] => match resolveVal st ctx v with
@@ -368,7 +479,9 @@ def collectArgSlots (f : CirFunc) : List (String × Nat) :=
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
     observable behavior on pure branches, which inline regions
-    guarantee); this is the canonical `choose` form. -/
+    guarantee); this is the canonical `choose` form. Statements pushed
+    during lowering (`callRet`, field-assembly `let_`) fold
+    left-to-right over the returned statement. -/
 def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
     (ret : Option CType) : Option (CStmt × CType) :=
   let argSlots := collectArgSlots f
@@ -383,9 +496,10 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
   | none => none
   | some (_, none) => none
   | some (st', some e) =>
-    let body := match e with
+    let retSt := match e with
       | .tif c t e' => .if_ c (.return_ t) (.return_ e')
       | _ => .return_ e
+    let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
     match ret with
     | some ty => some (body, ty)
     | none =>

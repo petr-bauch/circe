@@ -10,8 +10,10 @@
 -- robust add spellings (renamed/comment/dead-alloca), the four
 -- report-only negatives whose rejections come from the ported
 -- pre-pass (`alias`, `escape`, `float`, `throw`), the generic
--- ternary-max rejection, and both functions of the definition-order
--- pair. Everything else is out of scope until its family migrates.
+-- ternary-max rejection, both functions of the definition-order
+-- pair, and the 2.2 struct shapes (M2a leaf + entry, S2 `translate`).
+-- Everything else is out of scope until its family migrates. A final
+-- sweep asserts the allowlist admits nothing else across the corpus.
 --
 -- Run from the repo root: `lake env lean --run tests/lean/LowerParity.lean`
 -- The driver (`lake exe circe-test`) runs `LowerParity.main`.
@@ -56,6 +58,57 @@ def checkLower (file func : String) (fact : OracleFact) : IO Nat := do
   | some (_, .error ro), some (_, .ok _) =>
     throw (IO.userError s!"lower-parity: old rejects but new admits {func} in {file}: [{(repr ro.code).pretty}] {ro.message.take 200}")
 
+/-- `.cir` files under a directory, sorted (mirrors `CirParity.cirFiles`). -/
+def cirFiles (dir : String) : IO (List String) := do
+  let out ← IO.Process.run { cmd := "ls", args := #[dir] }
+  let fs := ((out.splitOn "\n").filter (·.endsWith ".cir")).map (fun f => dir ++ "/" ++ f)
+  pure (fs.toArray.qsort (· < ·)).toList
+
+/-- Every function the new pipeline admits across `tests/cir` +
+    `tests/robust` under an `unknown` verdict must be in this list
+    (precision guard: the allowlist may only admit migrated families).
+    Verdict-driven admits (`incr`'s `noalias`) are covered by the
+    dual-run cases above, not by the sweep. -/
+def knownAdmits : List (String × String) :=
+  [ ("tests/cir/add.cir", "add")
+  , ("tests/cir/choose_ptr.cir", "choose")
+  , ("tests/robust/robust_add_renamed.cir", "robust_add_renamed")
+  , ("tests/robust/robust_add_comment.cir", "robust_add_comment")
+  , ("tests/robust/robust_add_dead.cir", "robust_add_dead")
+  , ("tests/robust/robust_two_ab.cir", "ord_add_a")
+  , ("tests/robust/robust_two_ab.cir", "ord_add_b")
+  , ("tests/cir/point_sum_ref.cir", "_ZNK5Point3sumEv")
+  , ("tests/cir/point_sum_ref.cir", "_Z13point_sum_refRK5Point")
+  , ("tests/cir/struct_by_value.cir", "translate")
+  , ("tests/cir/move_int.cir", "_Z8move_intii")
+  , ("tests/cir/ns_add.cir", "_ZN2ns3addEii")
+  , ("tests/cir/overload_add.cir", "_Z3addii")
+  , ("tests/cir/tadd.cir", "_Z4taddIiET_S0_S0_")
+  , ("tests/robust/robust_two_ba.cir", "ord_add_a")
+  , ("tests/robust/robust_two_ba.cir", "ord_add_b")
+  ]
+
+/-- Corpus-wide precision sweep: run `lowerFunc` (unknown verdict) over
+    every function of every `.cir` file; anything admitted outside
+    `knownAdmits` is a loud failure. Returns the admitted count. -/
+def sweepNoSurprise : IO Nat := do
+  let mut admits := 0
+  let mut skipped := 0
+  for fp in (← cirFiles "tests/cir") ++ (← cirFiles "tests/robust") do
+    let text ← IO.FS.readFile fp
+    match parseCirModule text with
+    | .error _ => skipped := skipped + 1
+    | .ok m =>
+      for f in m.funcs do
+        match Lower.lowerFunc f ⟨f.sig.name, .unknown⟩ with
+        | .error _ => pure ()
+        | .ok _ =>
+          admits := admits + 1
+          unless knownAdmits.contains (fp, f.sig.name) do
+            throw (IO.userError s!"lower-parity: surprise admit {fp} {f.sig.name}")
+  IO.println s!"sweep admits={admits} skipped-parse={skipped}"
+  pure admits
+
 def main : IO Unit := do
   let mut checks := 0
   let cases : List (String × String × OracleFact) :=
@@ -72,9 +125,19 @@ def main : IO Unit := do
     , ("tests/robust/robust_max_ternary.cir", "robust_max", ⟨"robust_max", .unknown⟩)
     , ("tests/robust/robust_two_ab.cir", "ord_add_a", ⟨"ord_add_a", .unknown⟩)
     , ("tests/robust/robust_two_ab.cir", "ord_add_b", ⟨"ord_add_b", .unknown⟩)
+    , ("tests/cir/point_sum_ref.cir", "_ZNK5Point3sumEv", ⟨"_ZNK5Point3sumEv", .unknown⟩)
+    , ("tests/cir/point_sum_ref.cir", "_Z13point_sum_refRK5Point", ⟨"_Z13point_sum_refRK5Point", .unknown⟩)
+    , ("tests/cir/struct_by_value.cir", "translate", ⟨"translate", .unknown⟩)
+    , ("tests/cir/move_int.cir", "_Z8move_intii", ⟨"_Z8move_intii", .unknown⟩)
+    , ("tests/cir/ns_add.cir", "_ZN2ns3addEii", ⟨"_ZN2ns3addEii", .unknown⟩)
+    , ("tests/cir/overload_add.cir", "_Z3addii", ⟨"_Z3addii", .unknown⟩)
+    , ("tests/cir/tadd.cir", "_Z4taddIiET_S0_S0_", ⟨"_Z4taddIiET_S0_S0_", .unknown⟩)
+    , ("tests/robust/robust_two_ba.cir", "ord_add_a", ⟨"ord_add_a", .unknown⟩)
+    , ("tests/robust/robust_two_ba.cir", "ord_add_b", ⟨"ord_add_b", .unknown⟩)
     ]
   for (file, func, fact) in cases do
     checks := checks + (← checkLower file func fact)
+  checks := checks + (← sweepNoSurprise)
   IO.println s!"LOWERPARITY-OK checks={checks}"
 
 end LowerParity

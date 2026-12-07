@@ -25,8 +25,11 @@ Non-goals (documented divergences, each loud via generic fallback):
 -/
 import Circe.CirAST
 import Circe.Parser
+import Circe.CirNorm
 
 namespace Lower
+
+open CirNorm
 
 /-- Arithmetic op vocabulary (mirrors `arithOpCount`'s needle set). -/
 def arithOpNames : List String :=
@@ -78,6 +81,26 @@ def hasNonHeapCallAST (f : CirFunc) : Bool :=
 /-- `callsFunc` over the AST. -/
 def callsFuncAST (f : CirFunc) (callee : String) : Bool :=
   f.callTargets.contains callee
+
+/-- `{name = "..."}` dict entry in a head, if any (the `get_member`
+    field name). -/
+def headDictName : List HeadClause → Option String
+  | [] => none
+  | .tok _ :: rest => headDictName rest
+  | .dict es :: rest =>
+    match es.findSome? fun
+      | [.word "name", .equals, .str s] => some s
+      | _ => none with
+    | some s => some s
+    | none => headDictName rest
+
+/-- First bracketed index (`%b[i]`) in a head, if any (the
+    `get_member` field position). -/
+def headBracketIdx : List HeadClause → Option Nat
+  | [] => none
+  | .tok .openB :: .tok (.word n) :: .tok .closeB :: _ => n.toNat?
+  | .tok _ :: rest => headBracketIdx rest
+  | .dict _ :: rest => headBracketIdx rest
 
 /-- `isAddShape` over the AST (2.1 allowlist, `add` family). -/
 def isAddFrag (f : CirFunc) : Bool :=
@@ -131,5 +154,88 @@ def isChooseFrag (f : CirFunc) : Bool :=
     families port their exemption with their own slice). -/
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f
+
+/-- `isPointType` over the AST: the `!rec_Point` alias or any
+    Point-named spelling (mirrors the old gate exactly, including its
+    name-based admission; general struct admission is later work). -/
+def isPointTypeName (t : String) : Bool :=
+  t == "!rec_Point" || containsSubstr t "Point"
+
+/-- `cir.call @malloc` / `@free(` over the canonical rendering
+    (mirrors the old text needles exactly; `hasNonHeapCallAST` alone
+    would treat `@xmalloc`-style names differently). -/
+def hasMallocFreeText (f : CirFunc) : Bool :=
+  let text := renderNormFunc f
+  containsSubstr text "cir.call @malloc" ||
+  containsSubstr text "cir.call @free("
+
+/-- `isMethodSumShape` over the AST (2.2 allowlist, M2a leaf):
+    single `this` (single-reference-triple ptr to `Point`), `i32`
+    return, `get_member` reads + one `nsw` add, no calls/control/heap. -/
+def isMethodSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => isPointTypeName inner | none => false) &&
+    isI32 f.sig.ret &&
+    f.allNames.contains "cir.get_member" &&
+    hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- `isPointSumRefShape` over the AST (2.2 allowlist, M2a entry):
+    single `const&` (same triple-attr ptr to `Point`), `i32` return,
+    exactly one call site to the mangled method leaf, no local
+    arithmetic or field access. -/
+def isPointSumRefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype && p.singleRef &&
+    (match ptrInner p.ctype with | some inner => isPointTypeName inner | none => false) &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNK5Point3sumEv" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `isTranslateShape` over the AST (2.2 allowlist, S2): by-value
+    `Point` + two `i32` deltas, `Point` return, `get_member` reads +
+    `nsw` adds, no calls/control/heap. -/
+def isTranslateFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, dx, dy] =>
+    noBCSwitchAST f &&
+    isPointTypeName p.ctype && !isPtrType p.ctype &&
+    isI32 dx.ctype && isI32 dy.ctype &&
+    isPointTypeName f.sig.ret &&
+    f.allNames.contains "cir.get_member" &&
+    hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
 
 end Lower

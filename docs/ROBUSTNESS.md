@@ -105,3 +105,33 @@ Notable findings, all fixed in-tree:
 - `cir.try` (named by the old gate's out-of-subset rejection) is in
   the vocabulary so `robust_throw.cir` parses; admission still
   rejects it loudly downstream.
+
+## Step 2.2 — struct lowering: M2a leaf + entry, S2 `translate` (2026-12-07): done
+
+Signatures resolve structs through the module type table (flat
+scalar fields only; `!rec_Point` → `.struct "Point" [.i32, .i32]`),
+single-reference-triple pointers to structs are `owned` (M2a
+copy semantics), by-value structs and struct returns lower the
+same way. Bodies lower `cir.get_member` + `cir.load` fused into
+`fget`, the single mangled call into `.callRet "s" ...` (canonical
+destination, mirroring the old gate), and S2 field-stores through
+the return slot into `let_ qx/qy` + `pmk` (index-checked against
+the struct arity). The allowlist mirrors the three old predicates
+exactly, including the name-based `Point` admission and the
+`malloc`/`free(` text needles. `LowerParity` dual-runs 22 cases
+(all three struct shapes plus the add-family spellings the sweep
+found: `move_int`, `ns_add`, `overload_add`, `tadd`, both orders
+of the pair) and sweeps the whole corpus for surprise admits —
+`LOWERPARITY-OK checks=59`, full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The sweep (precision guard: every new-pipeline admit across
+  `tests/cir` + `tests/robust` must be listed) caught five
+  add-family members the 2.1 case list missed; each dual-runs
+  byte-identical, confirming the old gate admits them
+  name-agnostically. A `noalias`-verdict probe admits nothing
+  beyond `incr`/`choose`, so the allowlist is tight on both
+  verdicts.
+- `struct_by_value.cir`'s `translate` admits in the old gate
+  (`isTranslateShape` fires before the coerce-alloca rejection),
+  so it dual-runs as an admit, not a reject.

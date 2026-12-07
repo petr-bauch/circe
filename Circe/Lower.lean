@@ -3,8 +3,10 @@ Circe.Lower — compositional CIR → CoreIR lowering entry (Step 2).
 
 `lowerFunc` runs the safety pre-pass (byte-identical rejections),
 then the allowlist, then the slot-machine lowering:
-- allowlisted shapes (2.1: `addFunc`/`incrFunc`/`chooseFunc` families)
-  lower to byte-identical `Func`s (proved by the dual-run suite).
+- allowlisted shapes (2.1: `addFunc`/`incrFunc`/`chooseFunc`
+  families; 2.2: `methodSumFunc`/`pointSumRefFunc`/`translateFunc`
+  struct shapes) lower to byte-identical `Func`s (proved by the
+  dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
   mis-model. In particular the old gate's silent dropping of dead
@@ -35,10 +37,12 @@ def genericFallback (name : String) : Rejection :=
     s!"out-of-subset: function '{name}' is not in the admitted Phase-4 fragment (see `matchFrag` contract in `Circe.Emit`)"
   { func := name, code := .outOfSubset, message }
 
-/-- The 2.1 admission allowlist: exactly the three leaf families,
-    checked on the AST exactly as the old gate checks them on text. -/
+/-- The admission allowlist: the three 2.1 leaf families plus the 2.2
+    struct shapes (M2a leaf + entry, S2 `translate`), each checked on
+    the AST exactly as the old gate checks it on text. -/
 def isLowerableLeaf (f : CirFunc) : Bool :=
-  isAddFrag f || isIncrFrag f || isChooseFrag f
+  isAddFrag f || isIncrFrag f || isChooseFrag f ||
+  isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
