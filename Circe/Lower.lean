@@ -43,7 +43,7 @@ def genericFallback (name : String) : Rejection :=
 def isLowerableLeaf (f : CirFunc) : Bool :=
   isAddFrag f || isIncrFrag f || isChooseFrag f ||
   isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f ||
-  isWrPairFrag f
+  isWrPairFrag f || isCondPairFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/

@@ -149,3 +149,27 @@ op name and the pre-colon space). The writer+reader exemption now
 covers `choose` and `wr_pair` (the rejection message already listed
 both). `LowerParity` dual-runs 23 cases — `LOWERPARITY-OK checks=61`,
 sweep still 15 admits, full gate `707 jobs, 707 ok`.
+
+## Step 2.4 — branch writer `cond_pair` (2026-12-07): done
+
+The slot machine lowers a single `cir.if` over a labelless region by
+running the region ops against the current state and wrapping every
+changed slot's new contents in `tif cond new old` (regions that
+return or push statements fail closed). The allowlist mirrors
+`structuralCondPair` plus the branch pins: `condBranchPin`
+(condition chases to the `%arg2` cell) and `condBranchPlacement`
+(first run inside the `if` region, second outside) ported to
+structural region membership — stores have no `%result`, so
+membership tests match result-equality for value ops and operand
+patterns for stores. The writer+reader exemption now covers
+`choose`, `wr_pair`, and `cond_pair`. `LowerParity` dual-runs 24
+cases (`cond_pair` admits byte-identical) — `LOWERPARITY-OK checks=63`,
+sweep still 15 admits, full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- An `if`/`else` hybrid would pass the old line-based placement pin
+  (which does not distinguish the arms) but fails closed here (only
+  single-region `cir.if` lowers): same loud-reject divergence class
+  as the 2.1 hybrids, unobserved on the corpus.
+- The placement pin initially failed on `cond_pair` itself because
+  stores carry no result SSA; operand-pattern membership fixed it.

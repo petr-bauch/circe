@@ -219,6 +219,31 @@ def buildStructLoad (st : LowerSt) (slot res : String)
           | _ => none
   | _ => none
 
+/-- Slots whose contents or stored flag differ between the pre-branch
+    state and the post-region state. -/
+def changedSlots (st st' : LowerSt) : List String :=
+  st'.slots.filterMap fun (name, info') =>
+    match st.findSlot name with
+    | none => none
+    | some info =>
+      if info'.stored != info.stored || info'.contents != info.contents
+      then some name else none
+
+/-- Wrap each changed slot's new contents in `tif cv new old`
+    (conditional write functionalization). -/
+def wrapChanged (cv : CExpr) (st : LowerSt) : LowerSt → List String →
+    Option LowerSt
+  | acc, [] => some acc
+  | acc, slot :: rest =>
+    match st.findSlot slot, acc.findSlot slot with
+    | some pre, some post =>
+      match pre.contents, post.contents with
+      | some old, some new =>
+        wrapChanged cv st
+          (acc.setSlot slot { post with contents := some (.tif cv new old) }) rest
+      | _, _ => none
+    | _, _ => none
+
 /-- Void return through two stored `mutBorrow` slots (writer-pair
     functionalization): each slot's contents is bound under the
     canonical `a`/`b` names (first/second `i32` param in arg order)
@@ -432,6 +457,22 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
               | some info =>
                 some (st.setSlot slot { info with contents := some e, stored := true }, none)
       | _ => none
+    | "cir.if" =>
+      match op.regions, headPctToks op.head with
+      | [r], [c] =>
+        if !r.labels.isEmpty then none
+        else match resolveVal st ctx c with
+        | none => none
+        | some cv =>
+          match lowerTopOps f st ctx r.ops with
+          | none => none
+          | some (_, some _) => none
+          | some (st', none) =>
+            if st'.stmts.length != st.stmts.length then none
+            else match wrapChanged cv st st' (changedSlots st st') with
+            | none => none
+            | some st'' => some (st'', none)
+      | _, _ => none
     | "cir.call" =>
       match op.result, op.callTargets with
       | some res, [callee] =>
