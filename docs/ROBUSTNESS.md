@@ -39,3 +39,42 @@ close (compositional lowering first, surface widening after).
 - Double emission of every admitted corpus file is byte-identical.
 - Definition-order pair (`robust_two_ab.cir` / `robust_two_ba.cir`):
   per-function emitted bytes identical under reorder.
+
+## Step 1 — structured parser + normalisation (2026-12-07): done
+
+New modules beside the trusted string front end
+([Circe/Parser.lean](/home/hydergine/code/circe/Circe/Parser.lean));
+validation still uses the old path until Step 2:
+
+- [Circe/CirAST.lean](/home/hydergine/code/circe/Circe/CirAST.lean):
+  `CirModule`/`CirFunc`/`CirOp`/`CirRegion` (reuses `RawFunc`
+  signatures; heads stay token-level, loc dropped).
+- [Circe/CirParse.lean](/home/hydergine/code/circe/Circe/CirParse.lean):
+  tokenizer + fuel-bounded recursive-descent parser; 44-statement-op
+  vocabulary plus `cir.try`; unknown ops reject loudly with name +
+  line; ternary `true`/`false` inline regions attach as regions.
+- [Circe/CirNorm.lean](/home/hydergine/code/circe/Circe/CirNorm.lean):
+  canonical SSA (`%v0…`, scope-correct), sorted dicts, label
+  canonicalisation, canonical text rendering.
+- [tests/lean/CirParity.lean](/home/hydergine/code/circe/tests/lean/CirParity.lean)
+  (`cir-parity` gate job): differential suite over all 144
+  `tests/cir` + `tests/robust` files.
+
+Result: `CIRPARITY-OK funcs=654 checks=28782` in ~43s —
+same signatures, per-op counts, and call targets as the old parser
+on every file; norm idempotent everywhere; the three add spellings
+normalise identically modulo the function name; unknown ops reject
+loudly.
+
+Notable findings, all fixed in-tree:
+
+- The region-vs-dict probe re-parsed each region, compounding to
+  `2^depth` on nested `cir.if` chains (`ini_lookup` hung). Regions
+  now attach their single parse instead of handing the brace back.
+- The old parser truncates ctypes at the first space
+  (`!cir.array<!u32i x 4>` → `!cir.ptr<!cir.array<!u32i`); the new
+  parser keeps full types. The suite allows only this
+  prefix-extension, reported per function.
+- `cir.try` (named by the old gate's out-of-subset rejection) is in
+  the vocabulary so `robust_throw.cir` parses; admission still
+  rejects it loudly downstream.

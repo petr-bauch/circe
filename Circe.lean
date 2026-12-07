@@ -1,6 +1,9 @@
 import Circe.Base
 import Circe.CoreIR
 import Circe.Parser
+import Circe.CirAST
+import Circe.CirParse
+import Circe.CirNorm
 import Circe.Oracle
 import Circe.Eval
 import Circe.Mem
