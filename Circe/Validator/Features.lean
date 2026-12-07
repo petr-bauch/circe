@@ -59,6 +59,27 @@ def hasNonHeapCall (text : String) : Bool :=
 def opCount (text needle : String) : Nat :=
   ((text.splitOn needle).length - 1)
 
+/-- Is `c` an identifier-ish char (for needle boundaries)? -/
+def isBndChar : Char → Bool
+  | c => c.isAlphanum || c == '_' || c == '.' || c == '<'
+
+/-- Count non-overlapping occurrences of `needle` where the next char
+    is not identifier-ish (so `cir.const` does not match
+    `#cir.const_array<`, but `cir.call @free(` still matches). -/
+def countBounded (hay needle : String) : Nat :=
+  go hay.toList needle.toList 0
+where go : List Char → List Char → Nat → Nat
+  | [], _, n => n
+  | h :: hs, nd, n =>
+    if isPrefixOfList nd (h :: hs) then
+      let rest := (h :: hs).drop nd.length
+      match rest with
+      | [] => go hs nd (n + 1)
+      | c :: _ =>
+        if isBndChar c then go hs nd n
+        else go hs nd (n + 1)
+    else go hs nd n
+
 /-- Occurrences of `%N[idx]` (an SSA-indexed projection with constant
     index `idx`, e.g. `%5[1]`): ignores `distinct[idx]` loop-hint
     clauses, which are not projections. Upstream CIRGen tags every

@@ -28,27 +28,6 @@ namespace CirParity
 
 open CirParse CirNorm
 
-/-- Is `c` an identifier-ish char (for needle boundaries)? -/
-def isBndChar : Char → Bool
-  | c => c.isAlphanum || c == '_' || c == '.' || c == '<'
-
-/-- Count non-overlapping occurrences of `needle` in `hay` where the
-    next char is not identifier-ish (so `cir.const` does not match
-    `#cir.const_array<`). -/
-def countBounded (hay needle : String) : Nat :=
-  go hay.toList needle.toList 0
-where go : List Char → List Char → Nat → Nat
-  | [], _, n => n
-  | h :: hs, nd, n =>
-    if isPrefixOfList nd (h :: hs) then
-      let rest := (h :: hs).drop nd.length
-      match rest with
-      | [] => go hs nd (n + 1)
-      | c :: _ =>
-        if isBndChar c then go hs nd n
-        else go hs nd (n + 1)
-    else go hs nd n
-
 /-- Old-parser signature of `func` in `text`, by name. -/
 def oldFunc (text func : String) : IO RawFunc := do
   match parseModule text with
