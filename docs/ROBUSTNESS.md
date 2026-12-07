@@ -135,3 +135,17 @@ Notable findings:
 - `struct_by_value.cir`'s `translate` admits in the old gate
   (`isTranslateShape` fires before the coerce-alloca rejection),
   so it dual-runs as an admit, not a reject.
+
+## Step 2.3 — writer pair `wr_pair` (2026-12-07): done
+
+Void functionalization generalizes to two stored `mutBorrow` slots:
+each slot's contents binds under the canonical `a`/`b` names (first
+/ second `i32` param in arg order) and the function returns the
+`IPair` pair. The allowlist mirrors `structuralWrPair` plus the
+in-order dataflow pin (`chaseLoadAlloca`, `storeCellAlloca`,
+`allocaArgIdx` ported to SSA-resolution over the AST; the const /
+store needles are adapted to the canonical render, which drops the
+op name and the pre-colon space). The writer+reader exemption now
+covers `choose` and `wr_pair` (the rejection message already listed
+both). `LowerParity` dual-runs 23 cases — `LOWERPARITY-OK checks=61`,
+sweep still 15 admits, full gate `707 jobs, 707 ok`.

@@ -5,8 +5,8 @@ Circe.Lower — compositional CIR → CoreIR lowering entry (Step 2).
 then the allowlist, then the slot-machine lowering:
 - allowlisted shapes (2.1: `addFunc`/`incrFunc`/`chooseFunc`
   families; 2.2: `methodSumFunc`/`pointSumRefFunc`/`translateFunc`
-  struct shapes) lower to byte-identical `Func`s (proved by the
-  dual-run suite).
+  struct shapes; 2.3: `wrPairFunc`) lower to byte-identical `Func`s
+  (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
   mis-model. In particular the old gate's silent dropping of dead
@@ -42,7 +42,8 @@ def genericFallback (name : String) : Rejection :=
     the AST exactly as the old gate checks it on text. -/
 def isLowerableLeaf (f : CirFunc) : Bool :=
   isAddFrag f || isIncrFrag f || isChooseFrag f ||
-  isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f
+  isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f ||
+  isWrPairFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/

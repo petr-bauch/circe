@@ -18,10 +18,10 @@ Non-goals (documented divergences, each loud via generic fallback):
   (silently dropping the extra ops); the new pipeline rejects loudly.
   CIRGen output for reasonable value-fragment programs never contains
   them in these positions.
-- The writer+reader exemption list carries only `isChooseFrag` here;
-  sum_two / wr_pair / cond_pair / alias_cond / list_append /
-  list_merge / bst_inorder / xor_n / chacha20 / vec-grow exemptions
-  arrive with their families (Step 2.2+).
+- The writer+reader exemption list carries `isChooseFrag` and
+  `isWrPairFrag` here; sum_two / cond_pair / alias_cond /
+  list_append / list_merge / bst_inorder / xor_n / chacha20 /
+  vec-grow exemptions arrive with their families (Step 2.4+).
 -/
 import Circe.CirAST
 import Circe.Parser
@@ -29,7 +29,7 @@ import Circe.CirNorm
 
 namespace Lower
 
-open CirNorm
+open CirParse CirNorm
 
 /-- Arithmetic op vocabulary (mirrors `arithOpCount`'s needle set). -/
 def arithOpNames : List String :=
@@ -150,10 +150,121 @@ def isChooseFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
-/-- Writer+reader exemption for 2.1: exactly the `choose` shape (other
-    families port their exemption with their own slice). -/
+/-- Load chain to an alloca, AST port of `chaseLoadAlloca`: `v`
+    resolves when its defining op is `cir.alloca`, otherwise a
+    single-operand `cir.load` hops to its source. Multi-operand
+    definitions resolve to nothing. Fuel-bounded. -/
+def chaseAlloca : Nat → CirFunc → String → Option String
+  | 0, _, _ => none
+  | f + 1, func, v =>
+    match func.allOps.find? (fun op => op.result == some v) with
+    | none => none
+    | some op =>
+      if op.name == "cir.alloca" then some v
+      else if op.name == "cir.load" then
+        match headPctToks op.head with
+        | [src] => chaseAlloca f func src
+        | _ => none
+      else none
+termination_by f _ _ => f
+
+/-- Which `%argK` initializes an alloca result, AST port of
+    `allocaArgIdx`: the `cir.store %argK, %M` init pattern. -/
+def allocaArgIdxAST (f : CirFunc) (m : String) : Option Nat :=
+  f.allOps.findSome? fun op =>
+    if op.name != "cir.store" then none
+    else match headPctToks op.head with
+    | [a, dst] =>
+      if dst != m then none
+      else match a.toList with
+      | 'a' :: 'r' :: 'g' :: digs =>
+        if digs.isEmpty then none else (String.ofList digs).toNat?
+      | _ => none
+    | _ => none
+
+/-- The cell a writer store lands in, AST port of `storeCellAlloca`:
+    the dest operand chased to its alloca. -/
+def storeCellAllocaAST (f : CirFunc) (s : CirOp) : Option String :=
+  match headPctToks s.head with
+  | [_, dest] => chaseAlloca 8 f dest
+  | _ => none
+
+/-- `cir.const #cir.int<N> : !s32i` ops, in order. The canonical render
+    drops the op name and the pre-colon space, so the needles are
+    adapted (`#cir.int<1>: !s32i`), not copied, from the old gate. -/
+def intConsts (f : CirFunc) (n : String) : List CirOp :=
+  f.allOps.filter fun op =>
+    op.name == "cir.const" &&
+    containsSubstr (renderHead op.head) ("#cir.int<" ++ n ++ ">: !s32i")
+
+/-- Full dataflow pin for the writer pair, AST port of
+    `wrPairDataflow`: the `1`-add feeds the first store into `%arg0`'s
+    cell from that same cell, and the `2`-add feeds the second store
+    into `%arg1`'s cell from that same cell. Same-cell, swapped, and
+    cross-read near-misses fail exactly one conjunct. -/
+def wrPairDataflowAST (f : CirFunc) : Bool :=
+  match intConsts f "1", intConsts f "2",
+      f.allOps.filter (fun op => op.name == "cir.store" &&
+        containsSubstr (renderHead op.head) "align(4)"),
+      f.allOps.filter isNswAdd with
+  | [k1], [k2], [s1, s2], [a1, a2] =>
+    match k1.result, k2.result, a1.result, a2.result with
+    | some c1, some c2, some d1, some d2 =>
+      match headPctToks a1.head, headPctToks a2.head,
+          headPctToks s1.head, headPctToks s2.head with
+      | [e1, k1'], [e2, k2'], [v1, _], [v2, _] =>
+        k1' == c1 && k2' == c2 && v1 == d1 && v2 == d2 &&
+        match storeCellAllocaAST f s1, storeCellAllocaAST f s2 with
+        | some m1, some m2 =>
+          m1 != m2 && allocaArgIdxAST f m1 == some 0 &&
+          allocaArgIdxAST f m2 == some 1 &&
+          chaseAlloca 8 f e1 == some m1 &&
+          chaseAlloca 8 f e2 == some m2
+        | _, _ => false
+      | _, _, _, _ => false
+    | _, _, _, _ => false
+  | _, _, _, _ => false
+
+/-- `isWrPairShape` over the AST (2.3 allowlist, G2 writer pair):
+    the structural skeleton plus the in-order dataflow pin (each add
+    feeds its in-order store into its in-order param cell from that
+    same cell). -/
+def isWrPairFrag (f : CirFunc) : Bool :=
+  f.sig.ret == "" &&
+  f.countOp "cir.alloca" == 2 &&
+  f.countOp "cir.store" == 4 &&
+  f.countOp "cir.load" == 6 &&
+  f.countOp "cir.const" == 2 &&
+  List.countP isNswAdd f.allOps == 2 &&
+  arithOpCountAST f == 2 &&
+  f.countOp "cir.call" == 0 &&
+  f.countOp "cir.cmp" == 0 &&
+  f.countOp "cir.for" == 0 &&
+  !f.allNames.any (fun n => n.startsWith "cir.cleanup") &&
+  !f.allNames.contains "cir.trap" &&
+  !f.allNames.contains "cir.get_global" &&
+  !f.allNames.contains "cir.ptr_stride" &&
+  !f.allNames.contains "cir.get_member" &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.if" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.scope" &&
+  noBCSwitchAST f &&
+  !hasNonHeapCallAST f &&
+  (match f.sig.params with
+   | [p, q] =>
+     !p.singleRef && !q.singleRef &&
+     isPtrType p.ctype && isPtrType q.ctype &&
+     (match ptrInner p.ctype, ptrInner q.ctype with
+      | some i, some j => isI32 i && isI32 j
+      | _, _ => false)
+   | _ => false) &&
+  wrPairDataflowAST f
+
+/-- Writer+reader exemption: exactly the `choose` and `wr_pair` shapes
+    (other families port their exemption with their own slice). -/
 def isExemptWriterReader (f : CirFunc) : Bool :=
-  isChooseFrag f
+  isChooseFrag f || isWrPairFrag f
 
 /-- `isPointType` over the AST: the `!rec_Point` alias or any
     Point-named spelling (mirrors the old gate exactly, including its

@@ -219,6 +219,29 @@ def buildStructLoad (st : LowerSt) (slot res : String)
           | _ => none
   | _ => none
 
+/-- Void return through two stored `mutBorrow` slots (writer-pair
+    functionalization): each slot's contents is bound under the
+    canonical `a`/`b` names (first/second `i32` param in arg order)
+    and the function returns the `IPair` pair. Reachable only through
+    the writer-pair allowlist, which pins `i32` checked adds; the
+    names and carrier mirror the old canonical exactly. -/
+def lowerVoidPair (st : LowerSt) (ctx : LowerCtx) :
+    Option (LowerSt × Option CExpr) :=
+  match st.slots.find? (fun (_, info) => info.kind == .paramSlot 0 && info.stored),
+      st.slots.find? (fun (_, info) => info.kind == .paramSlot 1 && info.stored) with
+  | some (_, i0), some (_, i1) =>
+    match ctx.params[0]?, ctx.params[1]?, i0.contents, i1.contents with
+    | some (t0, r0), some (t1, r1), some e1, some e2 =>
+      match t0, r0, t1, r1 with
+      | .i 32, .mutBorrow _, .i 32, .mutBorrow _ =>
+        let st' := { st with
+          stmts := st.stmts ++ [.let_ "a" (.i 32) e1, .let_ "b" (.i 32) e2],
+          retTy := some (.struct "IPair" [.i 32, .i 32]) }
+        some (st', some (.pair (.var "a") (.var "b")))
+      | _, _, _, _ => none
+    | _, _, _, _ => none
+  | _, _ => none
+
 /-- Void return: exactly one stored `mutBorrow` param slot; return its
     final contents and record its type (functionalized borrow). -/
 def lowerVoidReturn (st : LowerSt) (ctx : LowerCtx) :
@@ -428,7 +451,10 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
       | some _, [v] => match resolveVal st ctx v with
         | none => none
         | some e => some (st, some e)
-      | none, [] => lowerVoidReturn st ctx
+      | none, [] =>
+        match lowerVoidReturn st ctx with
+        | some r => some r
+        | none => lowerVoidPair st ctx
       | _, _ => none
     | "cir.scope" =>
       match op.regions with
