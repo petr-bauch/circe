@@ -59,17 +59,34 @@ structure CirOp where
   deriving Repr
 end
 
+/-- A module type table: `!name` (without the bang) → canonical
+    rendered type text. Populated from `!name = <type>` alias lines;
+    used by lowering to resolve type aliases (`!rec_Point`) in
+    signatures. -/
+abbrev CirTypeTable := List (String × String)
+
+/-- Look up an alias (without the bang) in a type table. -/
+def lookupCirType (tab : CirTypeTable) (name : String) : Option String :=
+  match tab.find? (fun p => p.1 == name) with
+  | none => none
+  | some (_, ty) => some ty
+
 /-- One function definition: signature (reusing `RawFunc`), raw linkage
-    words, and the top-level region ops. -/
+    words, the top-level region ops, and the module type table
+    (threaded for lowering, which resolves aliases per function). -/
 structure CirFunc where
   sig : RawFunc
   linkage : String
   body : List CirOp
+  types : CirTypeTable
   deriving Repr
 
-/-- One parsed module: the defined functions in order. -/
+/-- One parsed module: the defined functions in order, the type table,
+    and the `cir.global` constant names (recorded, still unadmitted). -/
 structure CirModule where
   funcs : List CirFunc
+  types : CirTypeTable
+  globals : List String
   deriving Repr
 
 mutual

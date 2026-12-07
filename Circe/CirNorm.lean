@@ -166,13 +166,14 @@ def normFunc (f : CirFunc) : Except String CirFunc :=
   match normOps stScope f.body with
   | .error e => .error e
   | .ok (_, ops) =>
-    .ok ⟨⟨f.sig.name, params, f.sig.ret, f.sig.text⟩, f.linkage, ops⟩
+    .ok ⟨⟨f.sig.name, params, f.sig.ret, f.sig.text⟩, f.linkage, ops,
+      f.types⟩
 
-/-- Normalise a whole module. -/
+/-- Normalise a whole module (funcs keep their threaded type table). -/
 def normModule (m : CirModule) : Except String CirModule :=
   match m.funcs.mapM normFunc with
   | .error e => .error e
-  | .ok fs => .ok ⟨fs⟩
+  | .ok fs => .ok ⟨fs, m.types, m.globals⟩
 
 /-! ## Canonical rendering (comparison key) -/
 

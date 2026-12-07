@@ -60,11 +60,23 @@ validation still uses the old path until Step 2:
   (`cir-parity` gate job): differential suite over all 144
   `tests/cir` + `tests/robust` files.
 
-Result: `CIRPARITY-OK funcs=654 checks=28782` in ~43s —
+Result: `CIRPARITY-OK funcs=654 checks=30077` in ~35s —
 same signatures, per-op counts, and call targets as the old parser
 on every file; norm idempotent everywhere; the three add spellings
 normalise identically modulo the function name; unknown ops reject
 loudly.
+
+## Step 2.0 — module type table + globals (2026-12-07): done
+
+Prerequisite for lowering: the parser collects the module type table
+(`!name` → canonical type, from `!name = <type>` alias lines,
+possibly multi-line) and threads it into every `CirFunc`; `cir.global`
+constants are recorded by `@"…"` name (still unadmitted). Parity
+extended: alias-line count vs table size, per-alias definition +
+well-formedness, canonical int-width spellings, global-site count vs
+recorded names. Included in the `CIRPARITY-OK` above (no new
+mismatches; the old `takeToken` struct-alias truncation is the one
+documented prefix-extension).
 
 Notable findings, all fixed in-tree:
 

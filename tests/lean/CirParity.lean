@@ -113,6 +113,46 @@ def checkOps (old : RawFunc) (newF : CirFunc) : IO Nat := do
         s!"parity: {old.name}: call target @{c} not in slice")
   pure n
 
+/-- Module tables: every `!name =` line is recorded once with a
+    non-empty canonical type (int widths canonicalise to the uniform
+    spelling); every `cir.global` line contributes its `@"…"` name.
+    Alias lines are counted independently from raw text lines. -/
+def checkTables (f text : String) (m : CirModule) : IO Nat := do
+  let mut checks := 0
+  let aliasLines := (text.splitOn "\n").filter fun l =>
+    l.startsWith "!" && l.contains '='
+  unless aliasLines.length == m.types.length do
+    throw (IO.userError
+      s!"parity: {f}: alias lines {aliasLines.length} vs table {m.types.length}")
+  checks := checks + 1
+  for (alias, ty) in m.types do
+    unless containsSubstr text ("!" ++ alias ++ " =") do
+      throw (IO.userError s!"parity: {f}: alias '!{alias}' not defined in text")
+    unless !ty.isEmpty && (ty.startsWith "!" || ty.startsWith "#") do
+      throw (IO.userError s!"parity: {f}: alias '!{alias}' has bad type '{ty}'")
+    checks := checks + 1
+  for (n, want) in [("s32i", "!cir.int<s, 32>"), ("u32i", "!cir.int<u, 32>"),
+      ("s64i", "!cir.int<s, 64>"), ("u64i", "!cir.int<u, 64>"),
+      ("s8i", "!cir.int<s, 8>"), ("u8i", "!cir.int<u, 8>"),
+      ("void", "!cir.void")] do
+    match lookupCirType m.types n with
+    | none => pure ()
+    | some got =>
+      unless got == want do
+        throw (IO.userError
+          s!"parity: {f}: alias '{n}' is '{got}', want '{want}'")
+      checks := checks + 1
+  let gcount := countBounded text "cir.global"
+  unless gcount == m.globals.length do
+    throw (IO.userError
+      s!"parity: {f}: global sites {gcount} vs recorded {m.globals.length}")
+  checks := checks + 1
+  for g in m.globals do
+    unless containsSubstr text ("@\"" ++ g ++ "\"") do
+      throw (IO.userError s!"parity: {f}: global '@{g}' not in text")
+    checks := checks + 1
+  pure checks
+
 /-- Check one file end to end; returns `(funcs, checks)`. -/
 def checkFile (f : String) : IO (Nat × Nat) := do
   let text ← IO.FS.readFile f
@@ -127,6 +167,7 @@ def checkFile (f : String) : IO (Nat × Nat) := do
     throw (IO.userError
       s!"parity: {f}: function lists differ {oldDefs.map (·.name)} vs {newM.funcs.map (·.sig.name)}")
   let mut checks := 0
+  checks := checks + (← checkTables f text newM)
   for raw in oldDefs do
     let nf ← newFunc newM raw.name
     checks := checks + (← checkSig raw nf)
