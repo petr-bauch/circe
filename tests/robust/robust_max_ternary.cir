@@ -1,0 +1,10 @@
+module {
+  cir.func @robust_max(%arg0: !s32i {llvm.noundef} loc("robust":1:1), %arg1: !s32i {llvm.noundef} loc("robust":1:2)) -> !s32i attributes {"nothrow"} {
+    %0 = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i> loc("robust":2:1)
+    %c = cir.cmp slt %arg0, %arg1 : !s32i loc("robust":3:1)
+    %t = cir.ternary(%c, %arg1, %arg0) : (!cir.bool, !s32i, !s32i) -> !s32i loc("robust":3:1)
+    cir.store %t, %0 : !s32i, !cir.ptr<!s32i> loc("robust":4:1)
+    %r = cir.load %0 : !cir.ptr<!s32i>, !s32i loc("robust":4:1)
+    cir.return %r : !s32i loc("robust":4:1)
+  }
+}

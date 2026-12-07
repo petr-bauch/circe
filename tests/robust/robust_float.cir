@@ -1,0 +1,5 @@
+module {
+  cir.func @robust_float(%arg0: !cir.float {llvm.noundef}) -> !cir.float attributes {"nothrow"} {
+    cir.return %arg0 : !cir.float
+  }
+}

@@ -1,0 +1,7 @@
+module {
+  cir.func @robust_throw(%arg0: !s32i {llvm.noundef}, %arg1: !s32i {llvm.noundef}) -> !s32i attributes {"nothrow"} {
+    %s = cir.add nsw %arg0, %arg1 : !s32i
+    %t = cir.try %s : !s32i
+    cir.return %t : !s32i
+  }
+}

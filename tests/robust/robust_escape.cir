@@ -1,0 +1,6 @@
+module {
+  cir.func @robust_escape(%arg0: !u32i {llvm.noundef}) -> !cir.ptr<!u32i> attributes {"nothrow"} {
+    %c = cir.const 0 : !u32i
+    cir.return %c : !u32i
+  }
+}

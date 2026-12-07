@@ -1,0 +1,7 @@
+module {
+  cir.func private @helper(!s32i) -> !s32i attributes {"nothrow"}
+  cir.func @robust_caller(%arg0: !s32i {llvm.noundef} loc("robust":1:1)) -> !s32i attributes {"nothrow"} {
+    %r = cir.call @helper(%arg0) : (!s32i) -> !s32i loc("robust":2:1)
+    cir.return %r : !s32i loc("robust":2:1)
+  }
+}
