@@ -1,0 +1,396 @@
+/-
+Circe.Lower.Body — slot-machine body lowering (Step 2.1).
+
+CIRGen bodies are `alloca`/`store`/`load` over slot pointers. Lowering
+threads an environment through the ops in order:
+- `slots`: alloca-result SSA → slot name; slot name → current value.
+- `vals`: SSA → pure `CExpr` (temporaries).
+- `casts`: `bool_to_int` result SSA → operand SSA (chain fusion).
+- `args`: `%argK` SSA → `var` (slot name when stored to a slot,
+  else the raw parameter name).
+
+`var s` always denotes the entry value (params are immutable; stores
+rebind slot contents to pure value expressions). `cir.load` of a slot
+yields its contents; `cir.load` through an SSA holding `var s`
+resolves to the same slot. `cir.ternary` with two inline
+single-yield-pure regions lowers to `tif`. `cir.scope` is transparent.
+A `void` function returning through a single stored `mutBorrow` slot
+functionalizes to `return_` of its final contents.
+
+Everything unhandled returns `none` (→ generic fallback upstream).
+The allowlist admits only shapes whose bodies lower identically to the
+canonical `Func`s; dual-run proves it.
+-/
+import Circe.Lower.Sig
+import Circe.CirParse
+
+namespace Lower
+
+open CirParse
+
+/-- Slot kinds: the return slot (`""`), a parameter slot (by arg
+    index), or a local temporary slot. -/
+inductive SlotKind : Type
+  | retSlot | paramSlot (argIdx : Nat) | localSlot
+  deriving DecidableEq, Repr
+
+/-- Per-slot state. -/
+structure SlotInfo where
+  kind : SlotKind
+  contents : Option CExpr
+  stored : Bool
+
+/-- Lowering state. -/
+structure LowerSt where
+  slots : List (String × SlotInfo)
+  ssaSlot : List (String × String)
+  vals : List (String × CExpr)
+  casts : List (String × String)
+  retTy : Option CType
+
+/-- Empty state. -/
+def LowerSt.empty : LowerSt :=
+  ⟨[], [], [], [], none⟩
+
+/-- Find a slot by name. -/
+def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
+  match st.slots.find? (fun p => p.1 == name) with
+  | none => none
+  | some (_, info) => some info
+
+/-- Update (or insert) a slot. -/
+def LowerSt.setSlot (st : LowerSt) (name : String) (info : SlotInfo) : LowerSt :=
+  { st with slots := (name, info) :: st.slots.filter (fun p => p.1 != name) }
+
+/-- Lowering context: static per-function info. -/
+structure LowerCtx where
+  args : List (String × CExpr)
+  params : List (CType × BorrowRole)
+  ret : Option CType
+  argSlots : List (String × Nat)
+
+/-- Resolve an SSA name to a value: temporaries, then `%argK`. -/
+def resolveVal (st : LowerSt) (ctx : LowerCtx)
+    (s : String) : Option CExpr :=
+  match st.vals.find? (fun p => p.1 == s) with
+  | some (_, e) => some e
+  | none => ctx.args.find? (fun p => p.1 == s) |>.map (·.2)
+
+/-- Does a head start with the bare word `w`? -/
+def headStartsWord (h : List HeadClause) (w : String) : Bool :=
+  match h with
+  | .tok (.word v) :: _ => v == w
+  | _ => false
+
+/-- Tokens after the top-level `:` in a head (the result-type
+    signature). Heads of handled ops never contain a pre-signature
+    dict; one fails closed. -/
+def headSigToks : List HeadClause → Option (List CirTok)
+  | [] => none
+  | .tok (.colon) :: rest =>
+    some (rest.filterMap fun | .tok t => some t | _ => none)
+  | .tok _ :: rest => headSigToks rest
+  | .dict _ :: _ => none
+
+/-- First string literal in a head (alloca slot names). -/
+def headFirstStr : List HeadClause → Option String
+  | [] => none
+  | .tok (.str s) :: _ => some s
+  | _ :: rest => headFirstStr rest
+
+/-- Load through an SSA name: slots directly, or SSA holding a slot
+    variable. -/
+def loadThrough (st : LowerSt) (ctx : LowerCtx)
+    (s : String) : Option CExpr :=
+  match st.ssaSlot.find? (fun p => p.1 == s) with
+  | some (_, slot) =>
+    match st.findSlot slot with
+    | some info => info.contents
+    | none => none
+  | none =>
+    match resolveVal st ctx s with
+    | some (.var v) =>
+      match st.findSlot v with
+      | some info => info.contents
+      | none => none
+    | _ => none
+
+/-- Binary arithmetic over resolved operands, bound to `res`. -/
+def arith2b (st : LowerSt) (ctx : LowerCtx) (res : String)
+    (a b : String) (mk : CExpr → CExpr → CExpr) :
+    Option (LowerSt × Option CExpr) :=
+  match resolveVal st ctx a, resolveVal st ctx b with
+  | some x, some y =>
+    let r := mk x y
+    some ({ st with vals := (res, r) :: st.vals }, some r)
+  | _, _ => none
+
+/-- `cir.const` head to literal. Only integer widths and booleans;
+    anything else (arrays, records, `null`) is a later slice. -/
+def lowerConst (h : List HeadClause) : Option CExpr :=
+  match h with
+  | .tok (.hash "false") :: _ => some (.lit (.b false))
+  | .tok (.hash "true") :: _ => some (.lit (.b true))
+  | .tok (.hash w) :: .tok .openA :: rest =>
+    if w == "cir.int" then
+      match rest with
+      | .tok (.word n) :: _ =>
+        match n.toNat?, headSigToks h with
+        | some v, some ty =>
+          let rt := renderToks ty
+          if isI32 rt then some (.lit (.i32 (BitVec.ofNat 32 v)))
+          else if isU32 rt then some (.lit (.u32 (BitVec.ofNat 32 v)))
+          else if isI64 rt then some (.lit (.i64 (BitVec.ofNat 64 v)))
+          else if isU64 rt then some (.lit (.u64 (BitVec.ofNat 64 v)))
+          else none
+        | _, _ => none
+      | _ => none
+    else none
+  | _ => none
+
+/-- Resolve a store target: an alloca result, or an SSA holding a slot
+    variable. -/
+def resolveStoreSlot (st : LowerSt) (ctx : LowerCtx)
+    (s : String) : Option String :=
+  match st.ssaSlot.find? (fun p => p.1 == s) with
+  | some (_, slot) => some slot
+  | none =>
+    match resolveVal st ctx s with
+    | some (.var v) =>
+      if (st.findSlot v).isSome then some v else none
+    | _ => none
+
+/-- Void return: exactly one stored `mutBorrow` param slot; return its
+    final contents and record its type (functionalized borrow). -/
+def lowerVoidReturn (st : LowerSt) (ctx : LowerCtx) :
+    Option (LowerSt × Option CExpr) :=
+  let cands := st.slots.filterMap fun (name, info) =>
+    match info.kind with
+    | .paramSlot i =>
+      match ctx.params.drop i with
+      | (ty, .mutBorrow _) :: _ =>
+        if info.stored then
+          match info.contents with
+          | some e => some (name, e, ty)
+          | none => none
+        else none
+      | _ => none
+    | _ => none
+  match cands with
+  | [(_, e, ty)] => some ({ st with retTy := some ty }, some e)
+  | _ => none
+
+mutual
+/-- Lower a pure region (ternary branch): no labels, ops must be
+    effect-free, exactly one trailing `yield` of a pure value. -/
+def lowerPureRegion : Nat → LowerSt → LowerCtx → CirRegion →
+    Option CExpr
+  | 0, _, _, _ => none
+  | f + 1, st, ctx, ⟨_, labs, ops⟩ =>
+    if !labs.isEmpty then none
+    else lowerPureOps f st ctx ops
+termination_by f _ _ _ => f
+/-- Lower a pure op list ending in a single `yield`. -/
+def lowerPureOps : Nat → LowerSt → LowerCtx → List CirOp →
+    Option CExpr
+  | 0, _, _, _ => none
+  | _ + 1, _, _, [] => none
+  | _ + 1, st, ctx, [op] =>
+    if op.name != "cir.yield" then none
+    else match headPctToks op.head with
+      | [v] => resolveVal st ctx v
+      | _ => none
+  | f + 1, st, ctx, op :: rest =>
+    match lowerPureOp f st ctx op with
+    | none => none
+    | some (st', _) => lowerPureOps f st' ctx rest
+termination_by f _ _ _ => f
+/-- Lower one pure op; the `CExpr` (when any) is the bound value
+    (`bool_to_int` only records its chain link). -/
+def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
+    Option (LowerSt × Option CExpr)
+  | 0, _, _, _ => none
+  | f + 1, st, ctx, op =>
+    match op.result with
+    | none => none
+    | some res =>
+      match op.name with
+      | "cir.const" =>
+        match lowerConst op.head with
+        | none => none
+        | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
+      | "cir.load" =>
+        match headPctToks op.head with
+        | [s] => match loadThrough st ctx s with
+          | none => none
+          | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
+        | _ => none
+      | "cir.add" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if !(headStartsWord op.head "nsw") then none
+          else
+            let rt := renderToks ty
+            if isI32 rt then arith2b st ctx res a b (fun x y => .add x y)
+            else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y)
+            else none
+        | _, _ => none
+      | "cir.cast" =>
+        if headStartsWord op.head "bool_to_int" then
+          match headPctToks op.head with
+          | [v] => some ({ st with casts := (res, v) :: st.casts }, none)
+          | _ => none
+        else if headStartsWord op.head "int_to_bool" then
+          match headPctToks op.head with
+          | [v] => match st.casts.find? (fun p => p.1 == v) with
+            | none => none
+            | some (_, src) => match resolveVal st ctx src with
+              | none => none
+              | some e => some ({ st with vals := (res, e) :: st.vals }, some e)
+          | _ => none
+        else none
+      | "cir.ternary" =>
+        match op.regions with
+        | [t, e] =>
+          match headPctToks op.head with
+          | [c] => match resolveVal st ctx c with
+            | none => none
+            | some cv => match lowerPureRegion f st ctx t with
+              | none => none
+              | some tv => match lowerPureRegion f st ctx e with
+                | none => none
+                | some ev =>
+                  let r := .tif cv tv ev
+                  some ({ st with vals := (res, r) :: st.vals }, some r)
+          | _ => none
+        | _ => none
+      | _ => none
+termination_by f _ _ _ => f
+/-- Lower a top-level op sequence; stops at the first `return` (later
+    ops are dead) and yields its expression. -/
+def lowerTopOps : Nat → LowerSt → LowerCtx → List CirOp →
+    Option (LowerSt × Option CExpr)
+  | 0, _, _, _ => none
+  | _ + 1, st, _, [] => some (st, none)
+  | f + 1, st, ctx, op :: rest =>
+    match lowerTopOp f st ctx op with
+    | none => none
+    | some (st', some e) => some (st', some e)
+    | some (st', none) => lowerTopOps f st' ctx rest
+termination_by f _ _ _ => f
+/-- Lower one top-level op; a returned `CExpr` is the function result. -/
+def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
+    Option (LowerSt × Option CExpr)
+  | 0, _, _, _ => none
+  | f + 1, st, ctx, op =>
+    match op.name with
+    | "cir.alloca" =>
+      match op.result, headFirstStr op.head with
+      | some res, some name =>
+        if (st.findSlot name).isSome then none
+        else
+          let kind := match ctx.argSlots.find? (fun p => p.1 == name) with
+            | some (_, i) => SlotKind.paramSlot i
+            | none => if name == "" then SlotKind.retSlot else SlotKind.localSlot
+          let init := match kind with
+            | .paramSlot _ => some (.var name)
+            | _ => none
+          some ({ st with
+            slots := (name, ⟨kind, init, false⟩) :: st.slots,
+            ssaSlot := (res, name) :: st.ssaSlot }, none)
+      | _, _ => none
+    | "cir.store" =>
+      match headPctToks op.head with
+      | [v, s] =>
+        match resolveStoreSlot st ctx s with
+        | none => none
+        | some slot => match resolveVal st ctx v with
+          | none => none
+          | some e =>
+            match st.findSlot slot with
+            | none => none
+            | some info =>
+              some (st.setSlot slot { info with contents := some e, stored := true }, none)
+      | _ => none
+    | "cir.return" =>
+      match ctx.ret, headPctToks op.head with
+      | some _, [v] => match resolveVal st ctx v with
+        | none => none
+        | some e => some (st, some e)
+      | none, [] => lowerVoidReturn st ctx
+      | _, _ => none
+    | "cir.scope" =>
+      match op.regions with
+      | [r] =>
+        if !r.labels.isEmpty then none
+        else lowerTopOps f st ctx r.ops
+      | _ => none
+    -- Pure ops bind their value into the state; the bound value is
+    -- NOT a return (only `cir.return` terminates).
+    | _ => match lowerPureOp f st ctx op with
+      | none => none
+      | some (st', _) => some (st', none)
+termination_by f _ _ _ => f
+end
+
+/-- Index of a name in a list, if present. -/
+def indexOfName : List String → String → Option Nat
+  | [], _ => none
+  | n :: rest, s =>
+    if n == s then some 0
+    else match indexOfName rest s with
+    | none => none
+    | some i => some (i + 1)
+
+/-- Pre-scan: slot name → arg index for stores of `%argK` (first wins).
+    Order-independent naming for `%arg` uses anywhere. -/
+def collectArgSlots (f : CirFunc) : List (String × Nat) :=
+  let allocs := f.allOps.filterMap fun op =>
+    match op.name, op.result, headFirstStr op.head with
+    | "cir.alloca", some res, some name => some (res, name)
+    | _, _, _ => none
+  let rec go : List CirOp → List (String × Nat) → List (String × Nat)
+    | [], acc => acc.reverse
+    | op :: rest, acc =>
+      if op.name != "cir.store" then go rest acc
+      else match headPctToks op.head with
+        | [v, s] =>
+          match allocs.find? (fun p => p.1 == s),
+                indexOfName (f.sig.params.map (·.name)) v with
+          | some (_, slot), some i =>
+            if acc.any (fun p => p.2 == i) then go rest acc
+            else go rest ((slot, i) :: acc)
+          | _, _ => go rest acc
+        | _ => go rest acc
+  go f.allOps []
+
+/-- Lower a body to its returned statement and type. `params` come
+    from `lowerSig`; names follow slots (raw names as fallback). A
+    top-level `tif` normalizes to `if_` with `return_` branches (same
+    observable behavior on pure branches, which inline regions
+    guarantee); this is the canonical `choose` form. -/
+def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
+    (ret : Option CType) : Option (CStmt × CType) :=
+  let argSlots := collectArgSlots f
+  let args : List (String × CExpr) :=
+    ((List.range f.sig.params.length).zip f.sig.params).filterMap fun (i, p) =>
+      let name := match argSlots.find? (fun q => q.2 == i) with
+        | some (slot, _) => slot
+        | none => p.name
+      some (p.name, .var name)
+  let ctx : LowerCtx := ⟨args, ps, ret, argSlots⟩
+  match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx f.body with
+  | none => none
+  | some (_, none) => none
+  | some (st', some e) =>
+    let body := match e with
+      | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+      | _ => .return_ e
+    match ret with
+    | some ty => some (body, ty)
+    | none =>
+      match st'.retTy with
+      | none => none
+      | some ty => some (body, ty)
+
+end Lower

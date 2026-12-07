@@ -1,0 +1,103 @@
+/-
+Circe.Lower — compositional CIR → CoreIR lowering entry (Step 2).
+
+`lowerFunc` runs the safety pre-pass (byte-identical rejections),
+then the allowlist, then the slot-machine lowering:
+- allowlisted shapes (2.1: `addFunc`/`incrFunc`/`chooseFunc` families)
+  lower to byte-identical `Func`s (proved by the dual-run suite).
+- anything else (or any unhandled construct inside) fails closed
+  with the generic out-of-subset rejection — never a silent
+  mis-model. In particular the old gate's silent dropping of dead
+  code with dataflow effects (e.g. stray `cir.cmp`) becomes a loud
+  rejection here.
+
+`lowerModule` threads oracle facts like `validateModule` (same
+wiring rules: per-def lookup, synthetic `unknown` for single-ref /
+single-pointer entries, wiring-error otherwise). The call-graph
+fixpoint over callees is 2.4; until then multi-def modules lower
+each definition independently.
+-/
+import Circe.Lower.Safety
+import Circe.Lower.Sig
+import Circe.Lower.Body
+import Circe.Validator.Features
+import Circe.Oracle
+
+namespace Lower
+
+open CirParse
+
+open CirParse
+
+/-- Generic fallback: the exact old message for admitted-by-nothing. -/
+def genericFallback (name : String) : Rejection :=
+  let message :=
+    s!"out-of-subset: function '{name}' is not in the admitted Phase-4 fragment (see `matchFrag` contract in `Circe.Emit`)"
+  { func := name, code := .outOfSubset, message }
+
+/-- The 2.1 admission allowlist: exactly the three leaf families,
+    checked on the AST exactly as the old gate checks them on text. -/
+def isLowerableLeaf (f : CirFunc) : Bool :=
+  isAddFrag f || isIncrFrag f || isChooseFrag f
+
+/-- Lower one body, naming params via slots (raw names as fallback).
+    Returns param names, the returned statement, and its type. -/
+def lowerBodyNames (f : CirFunc) (params : List Param)
+    (ret : Option CType) : Option (List String × CStmt × CType) :=
+  let argSlots := collectArgSlots f
+  let names := (List.range f.sig.params.length).map fun i =>
+    match argSlots.find? (fun q => q.2 == i) with
+    | some (slot, _) => slot
+    | none => match f.sig.params.drop i with
+      | p :: _ => p.name
+      | [] => s!"arg{i}"
+  match lowerBody f (params.map fun p => (p.ty, p.role)) ret with
+  | none => none
+  | some (body, ty) => some (names, body, ty)
+
+/-- Lower one function: safety, allowlist, slot lowering; non-admitted
+    inputs fall through the post-allowlist escape checks (mirroring
+    the old gate order) to the generic fallback. -/
+def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
+  match lowerSafety f o with
+  | .error e => .error e
+  | .ok _ =>
+    if !isLowerableLeaf f then
+      match lowerPostChecks f o with
+      | .error e => .error e
+      | .ok _ => .error (genericFallback f.sig.name)
+    else match lowerSig f with
+    | none => .error (genericFallback f.sig.name)
+    | some (tys, ret) =>
+      let params := tys.map fun (ty, r) => ({ name := "", ty := ty, role := r } : Param)
+      match lowerBodyNames f params ret with
+      | none => .error (genericFallback f.sig.name)
+      | some (names, body, retTy) =>
+        let params' := (params.zip names).map fun (p, n) => ({ p with name := n } : Param)
+        .ok ⟨f.sig.name, params', retTy, body⟩
+
+/-- Lower every defined function in one `.cir` file text. Same wiring
+    as `validateModule`: declarations skipped (the new parser keeps
+    only defs), per-def oracle lookup, synthetic `unknown` for
+    single-reference / single-pointer defs, wiring-error otherwise.
+    No call-graph fixpoint yet (2.4). -/
+def lowerModule (text : String) (facts : List OracleFact) :
+    List (String × Except Rejection Func) :=
+  match parseCirModule text with
+  | .error e =>
+    let message := s!"out-of-subset: parse failed: {e}"
+    [("module", .error { func := "module", code := .outOfSubset, message })]
+  | .ok m =>
+    m.funcs.map fun f =>
+      match lookupOracle facts f.sig.name with
+      | none =>
+        if f.sig.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
+            (oracleParams f.sig).length == 1 then
+          (f.sig.name, lowerFunc f ⟨f.sig.name, .unknown⟩)
+        else
+          let message :=
+            s!"out-of-subset: function '{f.sig.name}' is defined but has no oracle fact (wiring error; refusing to translate)"
+          (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message })
+      | some fact => (f.sig.name, lowerFunc f fact)
+
+end Lower

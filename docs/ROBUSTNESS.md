@@ -78,6 +78,21 @@ recorded names. Included in the `CIRPARITY-OK` above (no new
 mismatches; the old `takeToken` struct-alias truncation is the one
 documented prefix-extension).
 
+## Step 2.1 — safety pre-pass + slot lowering, add/incr/choose (2026-12-07): done
+
+Compositional CIR→CoreIR lowering (`Circe/Lower/`): a safety pre-pass
+on the AST ports forbiddenOp + alias/writer+reader + small-width
+exactly (all rejection strings byte-identical to the old gate), then
+signature lowering (params/result via the module type table, noalias
+memo) and a slot machine whose `var` always denotes entry values (pure
+ternary→`tif`, void + single stored `mutBorrow` slot functionalizes).
+Admission stays a separate AST-mirrored allowlist, so dual-run
+failures are loud, never silent. `LowerParity` dual-runs old gate vs
+`lowerFunc` on 13 cases (add/incr/choose + renamed/comment/dead/text
+variants + 4 loud rejects + multi-func order pair): admits must be
+byte-identical `Func`s, rejects must match code + message —
+`LOWERPARITY-OK checks=26`. Full gate `707 jobs, 707 ok`.
+
 Notable findings, all fixed in-tree:
 
 - The region-vs-dict probe re-parsed each region, compounding to

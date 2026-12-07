@@ -108,6 +108,16 @@ def CirFunc.allNames (f : CirFunc) : List String :=
 def CirFunc.countOp (f : CirFunc) (name : String) : Nat :=
   (f.allNames.filter (· == name)).length
 
+/-- All SSA `%`-uses in head clauses, in order (dicts included;
+    dicts never contain SSA in practice, so this is the operand list). -/
+def headPctToks : List HeadClause → List String
+  | [] => []
+  | .tok (.pct s) :: rest => s :: headPctToks rest
+  | .tok _ :: rest => headPctToks rest
+  | .dict es :: rest =>
+    (es.flatMap fun e => e.filterMap fun
+      | .pct s => some s | _ => none) ++ headPctToks rest
+
 mutual
 /-- Callee names of `cir.call` ops in one op, in order. -/
 def CirOp.callTargets : CirOp → List String
@@ -129,3 +139,18 @@ def CirFunc.callTargets (f : CirFunc) : List String :=
 /-- Find a function by name. -/
 def CirModule.find? (m : CirModule) (name : String) : Option CirFunc :=
   m.funcs.find? (fun f => f.sig.name == name)
+
+mutual
+/-- All ops in one op, self plus nested regions, in order. -/
+def CirOp.allOps : CirOp → List CirOp
+  | ⟨res, n, ln, h, rs⟩ => ⟨res, n, ln, h, rs⟩ :: rs.flatMap CirRegion.allOps
+termination_by op => sizeOf op
+/-- All ops in one region, in order. -/
+def CirRegion.allOps : CirRegion → List CirOp
+  | ⟨_, _, ops⟩ => ops.flatMap CirOp.allOps
+termination_by r => sizeOf r
+end
+
+/-- All ops in one function body, in order. -/
+def CirFunc.allOps (f : CirFunc) : List CirOp :=
+  f.body.flatMap CirOp.allOps
