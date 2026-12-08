@@ -80,12 +80,6 @@ def resolveVal (st : LowerSt) (ctx : LowerCtx)
   | some (_, e) => some e
   | none => ctx.args.find? (fun p => p.1 == s) |>.map (·.2)
 
-/-- Does a head start with the bare word `w`? -/
-def headStartsWord (h : List HeadClause) (w : String) : Bool :=
-  match h with
-  | .tok (.word v) :: _ => v == w
-  | _ => false
-
 /-- Tokens after the top-level `:` in a head (the result-type
     signature). Heads of handled ops never contain a pre-signature
     dict; one fails closed. -/
@@ -367,6 +361,48 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
             else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y)
             else none
           else if isU64 rt then arith2b st ctx res a b (fun x y => .uadd x y)
+          else none
+        | _, _ => none
+      | "cir.minus" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a], some ty =>
+          if headStartsWord op.head "nsw" && isI32 (renderToks ty) then
+            match resolveVal st ctx a with
+            | none => none
+            | some x =>
+              let e := .neg x
+              some ({ st with vals := (res, e) :: st.vals }, some e)
+          else none
+        | _, _ => none
+      | "cir.div" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if isI32 (renderToks ty) then arith2b st ctx res a b (fun x y => .sdiv x y)
+          else none
+        | _, _ => none
+      | "cir.xor" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bxor x y)
+          else none
+        | _, _ => none
+      | "cir.and" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .band x y)
+          else none
+        | _, _ => none
+      | "cir.or" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bor x y)
+          else none
+        | _, _ => none
+      | "cir.shift" =>
+        match headPctToks op.head, headShiftDir op.head with
+        | [a, b], some d =>
+          if d == "left" then arith2b st ctx res a b (fun x y => .bshl x y)
+          else if d == "right" then arith2b st ctx res a b (fun x y => .bshr x y)
           else none
         | _, _ => none
       | "cir.cast" =>

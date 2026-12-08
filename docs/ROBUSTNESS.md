@@ -193,3 +193,23 @@ Notable findings:
   canonical `let_` needs an ANF-ization policy the slot machine
   does not have yet. Same for the N6 single-op leaves (`neg`,
   `sdiv`, bitwise): new pure-op arms, next slice.
+
+## Step 2.6 — N6 single-op leaves (2026-12-07): done
+
+Seven pure leaves lower through one new arm each (`cir.minus nsw`
+→ `neg`, `cir.div` → `sdiv`, `cir.xor`/`and`/`or` → bitwise,
+`cir.shift(left/right, …)` → `bshl`/`bshr`), reusing the `arith2b`
+resolving-and-binding helper; `headStartsWord` is now shared from
+the admission module (single definition). The allowlist mirrors
+the seven old predicates over a shared `leafSkeleton` (single
+arith op, no control flow, no calls). `LowerParity` dual-runs 34
+cases — `LOWERPARITY-OK checks=93`, sweep 25 admits, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- `add3` stays out (ANF `let_`-policy question, unchanged).
+- `rotl_u32` and `xor_n` keep rejecting loudly (no frag matches:
+  `rotl` has no canonical leaf, `xor_n` is a loop); the sweep
+  confirms neither newly admits.
+- A `noalias`-verdict probe admits nothing beyond the four known
+  verdict-driven cases (`incr`, `choose`, `wr_pair`, `cond_pair`).

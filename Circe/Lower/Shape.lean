@@ -51,6 +51,13 @@ def arithOpNames : List String :=
 def arithOpCountAST (f : CirFunc) : Nat :=
   (arithOpNames.map f.countOp).sum
 
+/-- Does a head start with the bare word `w`? (Duplicates the slot
+    machine's helper; admission and lowering stay import-acyclic.) -/
+def headStartsWord (h : List HeadClause) (w : String) : Bool :=
+  match h with
+  | .tok (.word v) :: _ => v == w
+  | _ => false
+
 /-- Does any head token equal `w` (dicts included)? -/
 def headHasWord (h : List HeadClause) (w : String) : Bool :=
   h.any fun
@@ -178,6 +185,79 @@ def isAddu64Frag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.cond_br" &&
     !f.allNames.contains "cir.ptr_stride" &&
     !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- Shared skeleton for the N6 single-op leaves: no control flow,
+    no calls, single arithmetic op. -/
+def leafSkeleton (f : CirFunc) : Bool :=
+  noBCSwitchAST f && !hasNonHeapCallAST f &&
+  arithOpCountAST f == 1 &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.for" &&
+  !f.allNames.contains "cir.if" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.cond_br" &&
+  !f.allNames.contains "cir.ptr_stride" &&
+  !f.allNames.contains "cir.get_member"
+
+/-- `isNegShape` over the AST (2.6 allowlist): one by-value `i32`,
+    `i32` return, `nsw` unary minus. -/
+def isNegFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x] =>
+    isI32 x.ctype && isI32 f.sig.ret &&
+    f.allOps.any (fun op => op.name == "cir.minus" &&
+      headStartsWord op.head "nsw") &&
+    leafSkeleton f
+  | _ => false
+
+/-- `isSdivShape` over the AST (2.6 allowlist): two by-value `i32`s,
+    signed `cir.div` (no flag; unsigned spellings stay out via the
+    `i32` signature pin). -/
+def isSdivFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    f.allNames.contains "cir.div" &&
+    leafSkeleton f
+  | _ => false
+
+/-- Shift direction of a `cir.shift` head (`(left,` / `(right,`),
+    mirroring the old text needles. -/
+def headShiftDir : List HeadClause → Option String
+  | .tok .openP :: .tok (.word d) :: _ => some d
+  | _ => none
+
+/-- `isXorU32Shape` / `isAndU32Shape` / `isOrU32Shape` over the AST
+    (2.6 allowlist): two by-value `u32`s, the bitwise op. -/
+def isBitwiseFrag (opName : String) (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isU32 a.ctype && isU32 b.ctype && isU32 f.sig.ret &&
+    f.allNames.contains opName &&
+    leafSkeleton f
+  | _ => false
+
+/-- `isShlU32Shape` over the AST (2.6 allowlist): `cir.shift(left, …)`
+    on `u32`s. -/
+def isShlFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isU32 a.ctype && isU32 b.ctype && isU32 f.sig.ret &&
+    f.allOps.any (fun op => op.name == "cir.shift" &&
+      headShiftDir op.head == some "left") &&
+    leafSkeleton f
+  | _ => false
+
+/-- `isShrU32Shape` over the AST (2.6 allowlist): `cir.shift(right, …)`
+    on `u32`s. -/
+def isShrFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isU32 a.ctype && isU32 b.ctype && isU32 f.sig.ret &&
+    f.allOps.any (fun op => op.name == "cir.shift" &&
+      headShiftDir op.head == some "right") &&
+    leafSkeleton f
   | _ => false
 
 /-- `isChooseShape` over the AST (2.1 allowlist, `choose` family). -/

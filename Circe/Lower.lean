@@ -6,8 +6,9 @@ then the allowlist, then the slot-machine lowering:
 - allowlisted shapes (2.1: `addFunc`/`incrFunc`/`chooseFunc`
   families; 2.2: `methodSumFunc`/`pointSumRefFunc`/`translateFunc`
   struct shapes; 2.3: `wrPairFunc`; 2.4: `condPairFunc`;
-  2.5: `add64Func`/`addu64Func`) lower to byte-identical `Func`s
-  (proved by the dual-run suite).
+  2.5: `add64Func`/`addu64Func`;
+  2.6: N6 leaves (`negFunc`/`sdivFunc`/u32 bitwise)) lower to
+  byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
   mis-model. In particular the old gate's silent dropping of dead
@@ -45,7 +46,10 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isAddFrag f || isIncrFrag f || isChooseFrag f ||
   isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f ||
   isWrPairFrag f || isCondPairFrag f ||
-  isAdd64Frag f || isAddu64Frag f
+  isAdd64Frag f || isAddu64Frag f ||
+  isNegFrag f || isSdivFrag f ||
+  isBitwiseFrag "cir.xor" f || isBitwiseFrag "cir.and" f ||
+  isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
