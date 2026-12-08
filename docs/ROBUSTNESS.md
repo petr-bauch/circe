@@ -536,6 +536,36 @@ Notable findings:
   only by a char-diff against `Emit.XorBuf` (eyeballing passed it
   twice). Always diff, never trust a retype.
 
+## Step 2.21 — N9 `std::array<uint32_t, 4>` sort (2026-12-08): done
+
+`_S_ref`, the mutating `operator[]`, `insertion_sort`, and the
+`array_sort_sum` closed entry join the allowlist — the u32
+sequel to 2.18, reusing its sig/naming setup plus 2.20's
+`arrSet`/`idxu` emission. All four fuse: the leaves project to
+`idxu` reads, the sort loop (for + ternary-short-circuit while +
+swap via temp) and the entry (const-record init, one `callProg`
+into `insertion_sort`, four indexed reads, three wrapping adds)
+are fully pinned, so the canonicals emit verbatim (N=4 expanded;
+callee names inlined as literals). The old substring-count pins
+(`cir.const` × 11/13 incl. the record payload, `cir.const_record`,
+`trailing_zeros`, `cmp lt/gt`) mirror onto the canonical render
+via an occurrence-count helper — AST op counts would undercount
+the record line. `LowerParity` dual-runs 101 file cases + 6
+inline box cases (all eight new cases admit byte-identically
+under both verdicts) — `LOWERPARITY-OK checks=282`, sweep 66
+admits (62 + 4), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- Monomorph discipline is load-bearing: the N4 predicate prefix
+  (`!cir.ptr<!cir.array<!u32i`) also matches N8, which the sweep
+  caught as a surprise admit. The `x 4>` extent pin (and the
+  `4UL` marker / call-count pins on the other three frags) keeps
+  N4 disjoint; N8 is the natural next slice.
+- The array-size confusion (`4096` vs `4`) is caught only by
+  `matchFrag`'s defense-in-depth (`four.toNat == sz`): sum/xor
+  use 4096-bound slices, N9 uses exact-4 stack arrays. Copy the
+  bound from the canonical params, not from the nearest slice.
+
 ## Step 2.19 — bare-pointer `incr` sig (2026-12-08): done
 
 `conc_incr_racy` (structurally a void `nsw` load-add-store, no

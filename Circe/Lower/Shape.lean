@@ -1711,4 +1711,161 @@ def isXorNFrag (f : CirFunc) : Bool :=
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f ||
   isXorNFrag f
+
+/-- Count substring occurrences (mirrors `opCount` text semantics for
+    needles that span op names and payloads, e.g. `cir.const` also
+    matching the `cir.const_record`/`cir.const_array` payload line). -/
+def countSubstrOcc (text needle : String) : Nat :=
+  (text.splitOn needle).length - 1
+
+/-- The N9 `std::array<unsigned int, 4UL>` object type (mirrors
+    `isStdArrayU4Type`; the `unsigned` pin keeps it disjoint from the
+    N4d-i `int` monomorph). -/
+def isStdArrayU4TypeAST (t : String) : Bool :=
+  containsSubstr t "array" && containsSubstr t "4UL" &&
+    containsSubstr t "unsigned"
+
+/-- The u32 `_S_ref` unchecked-index leaf: single `const&` to the
+    raw 4-word `u32` array with the single-reference triple, `u64`
+    index, pointer-to-`u32` return, one `cir.get_element`.
+    Mirrors `isArrayRefU32Shape`. The `x 4>` pin keeps the N4
+    monomorph disjoint from N8 (same precedent as `4UL`); the
+    `operator[]`/`insertion_sort`/`sort_sum` frags are disjoint by
+    construction (`4UL` marker / call counts). -/
+def isArrayRefU32Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [t, n] =>
+    noBCSwitchAST f &&
+    isPtrType t.ctype && t.singleRef &&
+    isPrefixOfList "!cir.ptr<!cir.array<!u32i".toList t.ctype.toList &&
+    containsSubstr t.ctype "x 4>" &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isU32 inner | none => false) &&
+    f.allNames.contains "cir.get_element" &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- The mutating `operator[]` single-delegation entry for
+    `std::array<uint32_t, 4>`: single `&mut` with the
+    single-reference triple, `u64` index, pointer-to-`u32` return,
+    exactly one call site to the u32 `_S_ref` leaf, one
+    `cir.get_member`. Mirrors `isArrayAtU32Shape`. -/
+def isArrayAtU32Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArrayU4TypeAST a.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isU32 inner | none => false) &&
+    callsFuncAST f "_ZNSt14__array_traitsIjLm4EE6_S_refERA4_Kjm" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    f.allNames.contains "cir.get_member" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The `insertion_sort` loop over `std::array<uint32_t, 4>`:
+    single `&mut` with the single-reference triple, void return, one
+    `cir.for` (`i in [1,4)`), one `cir.while` (short-circuit `&&`
+    via one `cir.ternary`), six call sites into the mutating
+    `operator[]`. Mirrors `isInsertionSortShape`. -/
+def isInsertionSortFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArrayU4TypeAST a.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNSt5arrayIjLm4EEixEm" &&
+    callCountTo f "_ZNSt5arrayIjLm4EEixEm" == 6 &&
+    f.countOp "cir.call" == 6 &&
+    !callsFuncAST f f.sig.name &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.condition" == 2 &&
+    f.countOp "cir.cmp" == 3 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp gt" == 2 &&
+    f.countOp "cir.sub" == 3 &&
+    f.countOp "cir.dec" == 1 &&
+    f.countOp "cir.alloca" == 4 &&
+    f.countOp "cir.store" == 8 &&
+    f.countOp "cir.load" == 22 &&
+    countSubstrOcc (renderNormFunc f) "cir.const" == 13 &&
+    f.countOp "cir.yield" == 5 &&
+    f.countOp "cir.return" == 1 &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.add nsw" &&
+    !f.allNames.contains "cir.mul" &&
+    !f.allNames.contains "cir.div" &&
+    !f.allNames.contains "cir.trap"
+  | _ => false
+
+/-- The `array_sort_sum` closed entry: no params, `u32` return,
+    exactly one call into `insertion_sort` plus four into the
+    mutating `operator[]`, const-record init with `trailing_zeros`,
+    three wrapping `u32` adds. Mirrors `isArraySortSumShape` (the
+    `cir.const`/`cir.const_record`/`cir.const_array`/
+    `trailing_zeros` pins count occurrences on the render, since
+    the record line carries all three spellings). -/
+def isArraySortSumFrag (f : CirFunc) : Bool :=
+  noBCSwitchAST f &&
+  isU32 f.sig.ret &&
+  match f.sig.params with
+  | [] =>
+    !callsFuncAST f f.sig.name &&
+    callsFuncAST f "_Z14insertion_sortRSt5arrayIjLm4EE" &&
+    callCountTo f "_Z14insertion_sortRSt5arrayIjLm4EE" == 1 &&
+    callsFuncAST f "_ZNSt5arrayIjLm4EEixEm" &&
+    callCountTo f "_ZNSt5arrayIjLm4EEixEm" == 4 &&
+    f.countOp "cir.call" == 5 &&
+    countSubstrOcc (renderNormFunc f) "cir.const_record" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.const_array" == 1 &&
+    countSubstrOcc (renderNormFunc f) "trailing_zeros" == 1 &&
+    f.countOp "cir.add" == 3 &&
+    countSubstrOcc (renderNormFunc f) "cir.const" == 11 &&
+    f.countOp "cir.alloca" == 2 &&
+    f.countOp "cir.store" == 2 &&
+    f.countOp "cir.load" == 5 &&
+    f.countOp "cir.return" == 1 &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.dec" &&
+    !f.allNames.contains "cir.sub" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.cmp"
+  | _ => false
 end Lower

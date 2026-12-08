@@ -908,6 +908,54 @@ def xorEntryBody : CStmt :=
   (.seq xorLoop
         (.return_ (.var "out")))
 
+/-- Fused u32 `_S_ref` leaf body (mirrors `arrayRefU32Func`). -/
+def arrayRefU32EntryBody : CStmt :=
+  .return_ (.idxu "t" (.var "n"))
+
+/-- Fused mutating `operator[]` body (mirrors `arrayAtU32Func`). -/
+def arrayAtU32EntryBody : CStmt :=
+  .return_ (.idxu "a" (.var "n"))
+
+/-- Fused `insertion_sort` body for N=4 (mirrors
+    `insertionSortFunc 4`). -/
+def insertionSortEntryBody : CStmt :=
+  .seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.while_ (.ult (.var "i") (.lit (.u64 (BitVec.ofNat 64 4))))
+  (.seq (.let_ "j" (.u 64) (.var "i"))
+  (.seq (.while_
+  (.tif (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.var "j"))
+  (.ult (.idxu "a" (.var "j"))
+  (.idxu "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))))
+  (.lit (.b false)))
+  (.seq (.let_ "t" (.u 32) (.idxu "a" (.var "j")))
+  (.seq (.arrSet "a" (.var "j")
+  (.idxu "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))))
+  (.seq (.arrSet "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.var "t"))
+  (.assign "j" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1)))))))))
+  (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1))))))))
+  (.return_ (.var "a")))
+
+/-- Fused `array_sort_sum` entry body (mirrors
+    `arraySortSumEntryFunc`; the `insertionSortName` /
+    `arrayAtU32Name` references are inlined as literal callees,
+    since `Lower` cannot import `Emit`). -/
+def arraySortSumEntryBody : CStmt :=
+  .seq (.let_ "a" (.array (.u 32) 4)
+  (.lit (.arr32 [BitVec.ofNat 32 3, BitVec.ofNat 32 1,
+  BitVec.ofNat 32 2, BitVec.ofNat 32 0])))
+  (.seq (.callProg "s" "_Z14insertion_sortRSt5arrayIjLm4EE" ["a"])
+  (.seq (.let_ "i0" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.callRet "e0" "_ZNSt5arrayIjLm4EEixEm" ["s", "i0"])
+  (.seq (.let_ "i1" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.callRet "e1" "_ZNSt5arrayIjLm4EEixEm" ["s", "i1"])
+  (.seq (.let_ "i2" (.u 64) (.lit (.u64 (BitVec.ofNat 64 2))))
+  (.seq (.callRet "e2" "_ZNSt5arrayIjLm4EEixEm" ["s", "i2"])
+  (.seq (.let_ "i3" (.u 64) (.lit (.u64 (BitVec.ofNat 64 3))))
+  (.seq (.callRet "e3" "_ZNSt5arrayIjLm4EEixEm" ["s", "i3"])
+  (.return_ (.uadd (.uadd (.uadd (.var "e0") (.var "e1"))
+  (.var "e2")) (.var "e3"))))))))))))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -1010,26 +1058,38 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                           match isXorNFrag f with
                           | true => some (xorEntryBody, .array (.u 32) 4096)
                           | false =>
-                            match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                                  | none => none
-                                  | some (st', none) =>
-                                    match st'.doneBody with
-                                    | some b =>
-                                      match ret with
-                                      | some ty => some (b, ty)
-                                      | none => none
-                                    | none => none
-                                  | some (st', some e) =>
-                                    let retSt := match e with
-                                    | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                                    | _ => .return_ e
-                                  let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                                  let body := if st'.cleanupPending then .cleanup body else body
-                                  match ret with
-                                  | some ty => some (body, ty)
-                                  | none =>
-                                    match st'.retTy with
-                                    | none => none
-                                    | some ty => some (body, ty)
+                            match isArrayRefU32Frag f with
+                            | true => some (arrayRefU32EntryBody, .u 32)
+                            | false =>
+                              match isArrayAtU32Frag f with
+                              | true => some (arrayAtU32EntryBody, .u 32)
+                              | false =>
+                                match isInsertionSortFrag f with
+                                | true => some (insertionSortEntryBody, .array (.u 32) 4)
+                                | false =>
+                                  match isArraySortSumFrag f with
+                                  | true => some (arraySortSumEntryBody, .u 32)
+                                  | false =>
+                                    match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                                          | none => none
+                                          | some (st', none) =>
+                                            match st'.doneBody with
+                                            | some b =>
+                                              match ret with
+                                              | some ty => some (b, ty)
+                                              | none => none
+                                            | none => none
+                                          | some (st', some e) =>
+                                            let retSt := match e with
+                                            | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                                            | _ => .return_ e
+                                          let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                                          let body := if st'.cleanupPending then .cleanup body else body
+                                          match ret with
+                                          | some ty => some (body, ty)
+                                          | none =>
+                                            match st'.retTy with
+                                            | none => none
+                                            | some ty => some (body, ty)
 
 end Lower

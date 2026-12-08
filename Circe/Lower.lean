@@ -18,7 +18,8 @@ then the allowlist, then the slot-machine lowering:
   2.17: fused S3a loops (`nestedFunc` / `skipFunc` / `findEqFunc`);
   2.18: fused N4d-i array (`arrayRefFunc` / `arrayAtFunc` / `arraySumFunc`);
   2.19: fixed `incr` sig (bare L-ptr `conc_incr_racy`);
-  2.20: K2 `xor_n` writer loop (fused `xorNFunc`, first `arrSet`/`idxu`))
+  2.20: K2 `xor_n` writer loop (fused `xorNFunc`, first `arrSet`/`idxu`);
+  2.21: N9 `std::array<uint32_t, 4>` sort (fused leaves + `insertion_sort`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -70,7 +71,9 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isSumFrag f || isSumTwoFrag f || isSumCallerFrag f ||
   isNestedFrag f || isSkipFrag f || isFindEqFrag f ||
   isArrayRefFrag f || isArrayAtFrag f || isArraySumFrag f ||
-  isXorNFrag f
+  isXorNFrag f ||
+  isArrayRefU32Frag f || isArrayAtU32Frag f || isInsertionSortFrag f ||
+  isArraySortSumFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -89,6 +92,9 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   let names := if isBoxThroughFrag f then ["x"]
     else if isArrayRefFrag f then ["t", "n"]
     else if isArrayAtFrag f then ["a", "n"]
+    else if isArrayRefU32Frag f then ["t", "n"]
+    else if isArrayAtU32Frag f then ["a", "n"]
+    else if isInsertionSortFrag f then ["a"]
     else (List.range f.sig.params.length).map fun i =>
     match argSlots.find? (fun q => q.2 == i) with
     | some (slot, _) => slot
@@ -103,9 +109,11 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     (array reader → 4096-bound `sharedBorrow` array, length narrowed
     to `u32`), N4d-i `std::array<int, 4>` (element array → 4-bound
     `sharedBorrow` array, `u64` index kept), `incr` (bare or
-    `noalias` `i32` pointer → `mutBorrow`, void return), and `xor_n`
-    (writer + two reader 4096-arrays + `u64` length, array return).
-    Admission pins the exact shapes, so the fixed sigs are sound. -/
+    `noalias` `i32` pointer → `mutBorrow`, void return), `xor_n`
+    (writer + two reader 4096-arrays + `u64` length, array return),
+    and N9 `std::array<uint32_t, 4>` (element reads + mutating sort
+    + closed entry). Admission pins the exact shapes, so the fixed
+    sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
   let arr : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
@@ -114,6 +122,8 @@ def lowerSigSum (f : CirFunc) :
   let u64len : CType × BorrowRole := ((.u 64), .owned)
   let marr32 : CType × BorrowRole := ((.array (.u 32) 4096), .mutBorrow 0)
   let arr32 : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
+  let uarr4 : CType × BorrowRole := ((.array (.u 32) 4), .sharedBorrow)
+  let muarr4 : CType × BorrowRole := ((.array (.u 32) 4), .mutBorrow 0)
   if isSumFrag f || isSumCallerFrag f then
     some ([arr, len], some (.u 32))
   else if isSumTwoFrag f then
@@ -126,6 +136,14 @@ def lowerSigSum (f : CirFunc) :
     some ([iarr], some (.i 32))
   else if isXorNFrag f then
     some ([marr32, arr32, arr32, u64len], some (.array (.u 32) 4096))
+  else if isArrayRefU32Frag f then
+    some ([uarr4, u64len], some (.u 32))
+  else if isArrayAtU32Frag f then
+    some ([muarr4, u64len], some (.u 32))
+  else if isInsertionSortFrag f then
+    some ([muarr4], some (.array (.u 32) 4))
+  else if isArraySortSumFrag f then
+    some ([], some (.u 32))
   else if isIncrFrag f then
     -- Fixed `incr` sig: the caller-asserted (`noalias`) and bare
     -- (L-ptr, `unknown`-verdict) spellings lower identically to a
