@@ -106,11 +106,38 @@ def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
           let params' := (params.zip names).map fun (p, n) => ({ p with name := n } : Param)
           .ok ⟨f.sig.name, params', retTy, body⟩
 
+/-- Known runtime callees (never "unknown"): the heap allocator
+    family the admission allowlist already treats as heap. -/
+def knownRuntimeCallees : List String :=
+  ["malloc", "free", "_Znwm", "_ZdlPvm"]
+
+/-- Rewrite a generic-fallback rejection when the function calls an
+    undefined, non-runtime callee (mirror of the old finalize step's
+    unknown-callee arm; the recursion/cycle/unadmitted-callee arms
+    belong to the call-graph fixpoint, 2.25). Self-calls keep the
+    generic message (recursion unsupported, separately deferred). -/
+def rewriteUnknownCall (defined : List String) (f : CirFunc)
+    (r : Except Rejection Func) : Except Rejection Func :=
+  match r with
+  | .ok _ => r
+  | .error e =>
+    if e.message != (genericFallback f.sig.name).message then r
+    else
+      let unknown := f.callTargets.find? fun c =>
+        c != f.sig.name && !(defined.contains c) &&
+        !(knownRuntimeCallees.contains c)
+      match unknown with
+      | none => r
+      | some u => .error
+          { func := f.sig.name, code := .outOfSubset,
+            message := s!"generic caller '{f.sig.name}' calls unknown function '{u}' (callee must be defined in the module)" }
+
 /-- Lower every defined function in one `.cir` file text. Same wiring
     as `validateModule`: declarations skipped (the new parser keeps
     only defs), per-def oracle lookup, synthetic `unknown` for
     single-reference / single-pointer defs, wiring-error otherwise.
-    No call-graph fixpoint yet (2.4). -/
+    Unknown-callee generic fallbacks are rewritten with the caller
+    message (see `rewriteUnknownCall`). No call-graph fixpoint yet. -/
 def lowerModule (text : String) (facts : List OracleFact) :
     List (String × Except Rejection Func) :=
   match parseCirModule text with
@@ -118,16 +145,18 @@ def lowerModule (text : String) (facts : List OracleFact) :
     let message := s!"out-of-subset: parse failed: {e}"
     [("module", .error { func := "module", code := .outOfSubset, message })]
   | .ok m =>
+    let defined := m.funcs.map (·.sig.name)
     m.funcs.map fun f =>
       match lookupOracle facts f.sig.name with
       | none =>
         if f.sig.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
             (oracleParams f.sig).length == 1 then
-          (f.sig.name, lowerFunc f ⟨f.sig.name, .unknown⟩)
+          (f.sig.name, rewriteUnknownCall defined f
+            (lowerFunc f ⟨f.sig.name, .unknown⟩))
         else
           let message :=
             s!"out-of-subset: function '{f.sig.name}' is defined but has no oracle fact (wiring error; refusing to translate)"
           (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message })
-      | some fact => (f.sig.name, lowerFunc f fact)
+      | some fact => (f.sig.name, rewriteUnknownCall defined f (lowerFunc f fact))
 
 end Lower

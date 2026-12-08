@@ -341,6 +341,28 @@ Notable findings:
   question, different helper (`allocaHoldsStruct`).
 - A `noalias` probe adds only the four known verdict-driven cases.
 
+## Step 2.13 — reject parity for the remaining robust negatives (2026-12-07): done
+
+Three more rejection families ported with byte-identical messages,
+in old-gate arm order: the `oob-possible` stride check, the
+struct-field-outside-admitted message, and the generic-caller
+unknown-callee rewrite (a `lowerModule` post-pass over
+generic-fallback rejects; recursion/cycle/unadmitted-callee arms
+stay with the 2.25 call-graph fixpoint). `LowerParity` dual-runs 59
+cases — `LOWERPARITY-OK checks=167`, sweep still 45 admits, full
+gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `robust_sum_extratemp` is NOT a parity gap: the old gate admits
+  it as an array-sum loop shape (unmigrated family, 2.16+). Left
+  out of the suite deliberately; the sweep confirms the new side
+  never admits it.
+- `robust_sum_while` dual-runs per verdict: `aliasReject` under
+  `unknown` (both sides), `oobPossible` under `noalias` (new arm).
+- The struct message is long and shape-listing; the old text is
+  copied verbatim, and the `N4d-i`/`M2c` names it cites are future
+  slices that will keep it accurate as they land.
+
 ## Step 2.12 — entries `scope_early` + `move_acc`, move-ctor leaf (2026-12-07): done
 
 `scope_early` threads through the new statement-level `cir.if`:

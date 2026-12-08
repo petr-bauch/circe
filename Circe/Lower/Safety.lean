@@ -233,15 +233,12 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
       rejectAt f.sig.name RejectCode.aliasReject msg
     else .ok ()
 
-/-- Post-allowlist checks: borrow-after-free, escaping borrows,
-    non-`choose` pointer returns, and the deferred sequential-reborrow
-    shape (dedicated message, mirroring the old gate arm). -/
+/-- Post-allowlist checks in old-gate order: borrow-after-free,
+    escaping borrows, non-`choose` pointer returns, then the
+    `oob-possible` stride check, the struct-field-outside-admitted
+    message, and the deferred sequential-reborrow shape (each with
+    the byte-identical old message). -/
 def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
-  if isSequentialReborrowFrag f then
-    let msg :=
-      s!"out-of-subset: function '{f.sig.name}' reborrows one root through two sequential writers (the L2 live ranges are disjoint in order): writer admission is deferred — mutable writers need Iris framing over `Mem` (see docs/DELIVERED.md L.)"
-    rejectAt f.sig.name RejectCode.outOfSubset msg
-  else
   let frees := f.callTargets.filter (fun c => c == "free" || c == "_ZdlPvm")
   if isPtrType f.sig.ret && !frees.isEmpty then
     let msg :=
@@ -256,6 +253,18 @@ def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
     let msg :=
       s!"escape-reject: function '{f.sig.name}' returns pointer type '{f.sig.ret}' outside the borrow-return (`choose`) shape: the return must be exactly one of the `noalias` inputs (see docs/SUBSET.md rule 6)"
     rejectAt f.sig.name RejectCode.escapeReject msg
+  else if f.allNames.contains "cir.ptr_stride" then
+    let msg :=
+      s!"oob-possible: function '{f.sig.name}' indexes via `cir.ptr_stride` without the length-paired bound form (`(ptr, n)` params + `cir.for`): unbounded indexing cannot be functionalized (see docs/SUBSET.md rule 4)"
+    rejectAt f.sig.name RejectCode.oobPossible msg
+  else if f.allNames.contains "cir.get_member" then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' uses struct field access (`cir.get_member`) outside the admitted `translate` shape (S2: by-value `Point` + two `i32` deltas with `nsw` field adds only), the admitted M2a method shapes (M2a: single `this` / `const&` with the single-reference triple, `get_member` x/y + one `nsw` add in the leaf, exactly one mangled method call in the entry), the admitted M2b `Acc` leaf shapes (M2b: single `this` with the single-reference triple, `cxx_ctor` field-init / `add` one-`nsw`-add / `get` identity), the admitted N4d-i `operator[]` shape (N4d-i: single `const&` to `std::array<int, 4>` with the single-reference triple, one `_M_elems` `get_member` + exactly one call into the `_S_ref` leaf), and the admitted M2c `box_through` entry shape (M2c: `new` + `Box.x` field write/read + at most one sized `delete`; see docs/SUBSET.md)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else if isSequentialReborrowFrag f then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' reborrows one root through two sequential writers (the L2 live ranges are disjoint in order): writer admission is deferred — mutable writers need Iris framing over `Mem` (see docs/DELIVERED.md L.)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
   else .ok ()
 
 /-- Full safety pre-pass in old order: wiring, forbidden ops, alias
