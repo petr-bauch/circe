@@ -1548,4 +1548,95 @@ def isFindEqFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member" &&
     noBCSwitchAST f
   | _ => false
+
+/-- The N4d-i `std::array<int32_t, 4>` object type: contains `array`
+    and the `4UL` extent (mirrors `isStdArray4Type`). -/
+def isStdArray4TypeAST (t : String) : Bool :=
+  containsSubstr t "array" && containsSubstr t "4UL"
+
+/-- `_S_ref` unchecked-index leaf: single `const&` to the raw 4-word
+    `i32` array with the single-reference triple, `u64` index,
+    pointer-to-`i32` return, one `cir.get_element`, no calls or
+    arithmetic. Mirrors `isArrayRefShape` exactly (the extractor
+    truncates the array ctype at the first space — hence the prefix
+    pin). -/
+def isArrayRefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [t, n] =>
+    noBCSwitchAST f &&
+    isPtrType t.ctype && t.singleRef &&
+    isPrefixOfList "!cir.ptr<!cir.array<!s32i".toList t.ctype.toList &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isI32 inner | none => false) &&
+    f.allNames.contains "cir.get_element" &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `operator[]` single-delegation entry: single `const&` to the
+    `std::array<int, 4>` object with the single-reference triple,
+    `u64` index, pointer-to-`i32` return, exactly one call site to
+    the `_S_ref` leaf, one `cir.get_member`. Mirrors
+    `isArrayAtShape` exactly. -/
+def isArrayAtFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArray4TypeAST a.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isI32 inner | none => false) &&
+    callsFuncAST f "_ZNSt14__array_traitsIiLm4EE6_S_refERA4_Kim" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    f.allNames.contains "cir.get_member" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- `array_sum` 4-call entry: single `const&` to the
+    `std::array<int, 4>` object with the single-reference triple,
+    `i32` return, exactly four call sites to `operator[]`, three
+    threaded `nsw` adds over eight `cir.const` index spellings.
+    Mirrors `isArraySumShape` exactly (fused: the const indices
+    become `let_`-bound words downstream). -/
+def isArraySumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArray4TypeAST a.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt5arrayIiLm4EEixEm" &&
+    f.countOp "cir.call" == 4 &&
+    !callsFuncAST f f.sig.name &&
+    f.countOp "cir.add" == 3 &&
+    f.countOp "cir.const" == 8 &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
 end Lower

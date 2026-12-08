@@ -866,6 +866,30 @@ def findEntryBody : CStmt :=
   (.seq findLoop
         (.return_ (.var "n")))
 
+/-- Fused `_S_ref` leaf body (mirrors `arrayRefFunc`). -/
+def arrayRefEntryBody : CStmt :=
+  .return_ (.idxi "t" (.var "n"))
+
+/-- Fused `operator[]` body: the `_M_elems` projection + `_S_ref`
+    call fused into the `idxi` read (mirrors `arrayAtFunc`). -/
+def arrayAtEntryBody : CStmt :=
+  .return_ (.idxi "a" (.var "n"))
+
+/-- Fused `array_sum` entry body (mirrors `arraySumFunc`; the
+    `arrayAtName` reference is inlined as the literal callee — same
+    string, since `Lower` cannot import `Emit`). -/
+def arraySumEntryBody : CStmt :=
+  .seq (.let_ "i0" (.u 64) (.lit (.u64 0)))
+  (.seq (.callRet "e0" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i0"])
+  (.seq (.let_ "i1" (.u 64) (.lit (.u64 1)))
+  (.seq (.callRet "e1" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i1"])
+  (.seq (.let_ "i2" (.u 64) (.lit (.u64 2)))
+  (.seq (.callRet "e2" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i2"])
+  (.seq (.let_ "i3" (.u 64) (.lit (.u64 3)))
+  (.seq (.callRet "e3" "_ZNKSt5arrayIiLm4EEixEm" ["a", "i3"])
+         (.return_ (.add (.add (.add (.var "e0") (.var "e1"))
+           (.var "e2")) (.var "e3"))))))))))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -956,26 +980,35 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                   match isFindEqFrag f with
                   | true => some (findEntryBody, .u 32)
                   | false =>
-                    match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                      | none => none
-                      | some (st', none) =>
-                        match st'.doneBody with
-                        | some b =>
-                          match ret with
-                          | some ty => some (b, ty)
-                          | none => none
-                        | none => none
-                      | some (st', some e) =>
-                        let retSt := match e with
-                        | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                        | _ => .return_ e
-                      let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                      let body := if st'.cleanupPending then .cleanup body else body
-                      match ret with
-                      | some ty => some (body, ty)
-                      | none =>
-                        match st'.retTy with
-                        | none => none
-                        | some ty => some (body, ty)
+                    match isArrayRefFrag f with
+                    | true => some (arrayRefEntryBody, .i 32)
+                    | false =>
+                      match isArrayAtFrag f with
+                      | true => some (arrayAtEntryBody, .i 32)
+                      | false =>
+                        match isArraySumFrag f with
+                        | true => some (arraySumEntryBody, .i 32)
+                        | false =>
+                          match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                            | none => none
+                            | some (st', none) =>
+                              match st'.doneBody with
+                              | some b =>
+                                match ret with
+                                | some ty => some (b, ty)
+                                | none => none
+                              | none => none
+                            | some (st', some e) =>
+                              let retSt := match e with
+                              | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                              | _ => .return_ e
+                            let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                            let body := if st'.cleanupPending then .cleanup body else body
+                            match ret with
+                            | some ty => some (body, ty)
+                            | none =>
+                              match st'.retTy with
+                              | none => none
+                              | some ty => some (body, ty)
 
 end Lower

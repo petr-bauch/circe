@@ -477,6 +477,34 @@ Notable findings:
   `sumBody`/`sumTwoBody`/entry bodies from `Emit.Sum`/`SumTwo`
   keeps them identical by construction.
 
+## Step 2.18 — N4d-i `std::array<int, 4>` reads (2026-12-08): done
+
+`_S_ref`, `operator[]`, and `array_sum` join the allowlist. The
+leaves fuse (`cir.get_element` + `cir.get_member` have no threaded
+counterpart); `array_sum` fuses too — its canonical `let_`-binds
+the const indices (`callRet` args are environment names), which
+threading cannot produce, so the fully-pinned shape (4 calls, 3
+`nsw` adds, 8 consts) licenses direct emission. Single-reference
+params skip the alias block entirely (verdict-independent admits);
+`lowerSigSum` maps the element array to a 4-bound `sharedBorrow`
+array (`u64` index kept, `i32` return), and `lowerBodyNames` pins
+the canonical `t`/`n` + `a`/`n` names (slots are
+`__t`/`__n`/`this`). `LowerParity` dual-runs 88 file cases + 6
+inline box cases (all six new cases admit byte-identically under
+both verdicts) — `LOWERPARITY-OK checks=251`, sweep 61 admits
+(58 + 3), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `array_sum` is the first fused *entry with calls*: fusion is
+  still right because the canonical names intermediate values
+  (`i0`..`i3`, `e0`..`e3`) that threading never materializes
+  (consts inline as literals, so `callRet` args would not
+  resolve). The machine threads calls fine (`sum_caller`); it is
+  the `let_`-bound const indices that force fusion.
+- The `arrayAtName` reference in the canonical body is inlined as
+  the literal callee string (`Lower` cannot import `Emit`); the
+  splice is token-checked modulo that one substitution.
+
 ## Step 2.17 — S3a loop trio (2026-12-08): done
 
 `nested_sum`, `skip_sum`, and `find_eq` join the allowlist — the

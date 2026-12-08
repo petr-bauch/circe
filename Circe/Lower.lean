@@ -15,7 +15,8 @@ then the allowlist, then the slot-machine lowering:
   2.13: reject parity; 2.14: `cls*` switch leaves;
   2.15: fused `boxThroughFunc` (M2c);
   2.16: fused `sumFunc` / `sumTwoFunc` + threaded `sumCallerFunc`;
-  2.17: fused S3a loops (`nestedFunc` / `skipFunc` / `findEqFunc`))
+  2.17: fused S3a loops (`nestedFunc` / `skipFunc` / `findEqFunc`);
+  2.18: fused N4d-i array (`arrayRefFunc` / `arrayAtFunc` / `arraySumFunc`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -65,7 +66,8 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isClsAddFrag f ||
   isClsBreakFrag f || isBoxThroughFrag f ||
   isSumFrag f || isSumTwoFrag f || isSumCallerFrag f ||
-  isNestedFrag f || isSkipFrag f || isFindEqFrag f
+  isNestedFrag f || isSkipFrag f || isFindEqFrag f ||
+  isArrayRefFrag f || isArrayAtFrag f || isArraySumFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -79,7 +81,11 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   let argSlots := collectArgSlots f
   -- Fused `box_through` keeps the canonical param name (`x`): the
   -- leak spelling has no allocas, so no slot would supply it.
+  -- Same for the N4d-i leaves (slots are `__t`/`__n`/`this`,
+  -- canonicals use `t`/`n` and `a`/`n`).
   let names := if isBoxThroughFrag f then ["x"]
+    else if isArrayRefFrag f then ["t", "n"]
+    else if isArrayAtFrag f then ["a", "n"]
     else (List.range f.sig.params.length).map fun i =>
     match argSlots.find? (fun q => q.2 == i) with
     | some (slot, _) => slot
@@ -90,22 +96,27 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   | none => none
   | some (body, ty) => some (names, body, ty)
 
-/-- Lower a signature for the sum/find_eq family: the array
-    reader (`noalias` `u32` pointer) becomes a 4096-bound
-    `sharedBorrow` array, the `u64`/`u32` length narrows to owned
-    `u32` (C `size_t` lengths must fit 32 bits — the old gate narrows
-    them; runtime excess is `OOB`). Admission pins the exact shapes,
-    so the fixed sigs are sound. -/
+/-- Lower a signature for the fixed-sig families: sum/find_eq
+    (array reader → 4096-bound `sharedBorrow` array, length narrowed
+    to `u32`) and N4d-i `std::array<int, 4>` (element array → 4-bound
+    `sharedBorrow` array, `u64` index kept). Admission pins the exact
+    shapes, so the fixed sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
   let arr : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
   let len : CType × BorrowRole := ((.u 32), .owned)
+  let iarr : CType × BorrowRole := ((.array (.i 32) 4), .sharedBorrow)
+  let u64len : CType × BorrowRole := ((.u 64), .owned)
   if isSumFrag f || isSumCallerFrag f then
     some ([arr, len], some (.u 32))
   else if isSumTwoFrag f then
     some ([arr, arr, len], some (.u 32))
   else if isFindEqFrag f then
     some ([arr, len, len], some (.u 32))
+  else if isArrayRefFrag f || isArrayAtFrag f then
+    some ([iarr, u64len], some (.i 32))
+  else if isArraySumFrag f then
+    some ([iarr], some (.i 32))
   else lowerSig f
 
 /-- Lower one function: safety, then the fused M2b leaves, then
