@@ -285,8 +285,30 @@ Notable findings:
   sequential message) on old and new. No corpus file exercises the
   sequential-reject arm, so it has no committed dual-run case.
 - A `noalias` probe admits only the two new verdict-independent
-  cases beyond the known set. A
-  singleRef-`i32`→`mutBorrow` role mapping was tried and removed
-  again: unreached by any allowlisted shape, hence unproven.
+  cases beyond the known set.
 - `sum_caller` stays out: single call, but array-typed
   `sharedBorrow` params need array signatures first.
+
+## Step 2.10 — M2b leaves (2026-12-07): done
+
+The four `Acc` leaves (ctor/add/get/dtor, in `acc_two`, `move_acc`,
+and `scope_early` corpora) lower through fused emission: the
+single-field-struct `this` erases to an owned `i32` word (ctor drops
+it and returns literal `0`; add/get name it `s`; the dtor threads
+opaque `t`). The slot machine has no field-erasing state, so the
+frags license direct emission of the fixed canonicals, exactly as
+the old gate does. This needed one parser change: `func_info<…>`
+markers (`cxx_ctor`/`cxx_dtor`) are captured into the linkage
+string (previously dropped; the field is write-only, so nothing
+else observes it). `LowerParity` dual-runs 51 cases —
+`LOWERPARITY-OK checks=143`, sweep 41 admits, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- The sweep surfaced the same four leaves in two more files
+  (`move_acc`, `scope_early`); all twelve dual-run byte-identical,
+  confirming the old predicates are file-agnostic.
+- Acc-shaped inputs that fail fused emission (e.g. an unnamed
+  delta spill, impossible from CIRGen) fall back loudly via a
+  dedicated `isAccLeaf` gate — never threaded, since the machine
+  cannot express field-erasing signatures.

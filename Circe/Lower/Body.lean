@@ -597,6 +597,32 @@ def collectArgSlots (f : CirFunc) : List (String × Nat) :=
         | _ => go rest acc
   go f.allOps []
 
+/-- Fused M2b leaf emission (complete `Func`). The `this` pointer
+    erases to an owned `i32` word: the ctor drops it (field-init
+    `0`), `add` names the delta from its spill, `get` reads the
+    field word, the trivial dtor threads an opaque word through.
+    Names mirror the canonicals exactly, as the old gate does. -/
+def lowerAccLeafFull (f : CirFunc) : Option Func :=
+  let aname (i : Nat) : Option String :=
+    (collectArgSlots f).find? (fun q => q.2 == i) |>.map (·.1)
+  if isAccCtorFrag f then
+    some ⟨f.sig.name, [], .i 32, .return_ (.lit (.i32 0))⟩
+  else if isAccAddFrag f then
+    match aname 1 with
+    | some v =>
+      some ⟨f.sig.name,
+        [{ name := "s", ty := .i 32, role := .owned },
+         { name := v, ty := .i 32, role := .owned }],
+        .i 32, .return_ (.add (.var "s") (.var v))⟩
+    | none => none
+  else if isAccGetFrag f then
+    some ⟨f.sig.name, [{ name := "s", ty := .i 32, role := .owned }],
+      .i 32, .return_ (.var "s")⟩
+  else if isAccDtorFrag f then
+    some ⟨f.sig.name, [{ name := "t", ty := .i 32, role := .owned }],
+      .i 32, .return_ (.var "t")⟩
+  else none
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same

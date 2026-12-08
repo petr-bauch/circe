@@ -8,8 +8,10 @@ then the allowlist, then the slot-machine lowering:
   struct shapes; 2.3: `wrPairFunc`; 2.4: `condPairFunc`;
   2.5: `add64Func`/`addu64Func`;
   2.6: N6 leaves (`negFunc`/`sdivFunc`/u32 bitwise);
-  2.7: `addCallerFunc` + singleRef `incr`) lower to byte-identical
-  `Func`s (proved by the dual-run suite).
+  2.7: `addCallerFunc` + singleRef `incr`;
+  2.8: `add3Func`; 2.9: reborrow leaves;
+  2.10: M2b leaves (fused)) lower to byte-identical `Func`s
+  (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
   mis-model. In particular the old gate's silent dropping of dead
@@ -40,9 +42,10 @@ def genericFallback (name : String) : Rejection :=
     s!"out-of-subset: function '{name}' is not in the admitted Phase-4 fragment (see `matchFrag` contract in `Circe.Emit`)"
   { func := name, code := .outOfSubset, message }
 
-/-- The admission allowlist: the three 2.1 leaf families plus the 2.2
-    struct shapes (M2a leaf + entry, S2 `translate`), each checked on
-    the AST exactly as the old gate checks it on text. -/
+/-- The admission allowlist: every family the slot machine lowers,
+    each checked on the AST exactly as the old gate checks it on
+    text. (The M2b leaves are fused separately in `lowerFunc`, not
+    threaded through the machine.) -/
 def isLowerableLeaf (f : CirFunc) : Bool :=
   isAddFrag f || isIncrFrag f || isChooseFrag f ||
   isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f ||
@@ -53,6 +56,10 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
   isAddCallerFrag f || isAdd3Frag f ||
   isReborrowFrag f || isReborrow34Frag f
+
+/-- An M2b leaf shape (fused emission, never threaded). -/
+def isAccLeaf (f : CirFunc) : Bool :=
+  isAccCtorFrag f || isAccAddFrag f || isAccGetFrag f || isAccDtorFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
@@ -69,26 +76,33 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   | none => none
   | some (body, ty) => some (names, body, ty)
 
-/-- Lower one function: safety, allowlist, slot lowering; non-admitted
-    inputs fall through the post-allowlist escape checks (mirroring
-    the old gate order) to the generic fallback. -/
+/-- Lower one function: safety, then the fused M2b leaves, then
+    allowlist + slot lowering; non-admitted inputs fall through the
+    post-allowlist escape checks (mirroring the old gate order) to
+    the generic fallback. Acc-shaped inputs that fail fused emission
+    fall back loudly (never threaded: the machine cannot express
+    field-erasing signatures). -/
 def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
   match lowerSafety f o with
   | .error e => .error e
   | .ok _ =>
-    if !isLowerableLeaf f then
-      match lowerPostChecks f o with
-      | .error e => .error e
-      | .ok _ => .error (genericFallback f.sig.name)
-    else match lowerSig f with
-    | none => .error (genericFallback f.sig.name)
-    | some (tys, ret) =>
-      let params := tys.map fun (ty, r) => ({ name := "", ty := ty, role := r } : Param)
-      match lowerBodyNames f params ret with
+    match lowerAccLeafFull f with
+    | some fn => .ok fn
+    | none =>
+      if isAccLeaf f then .error (genericFallback f.sig.name)
+      else if !isLowerableLeaf f then
+        match lowerPostChecks f o with
+        | .error e => .error e
+        | .ok _ => .error (genericFallback f.sig.name)
+      else match lowerSig f with
       | none => .error (genericFallback f.sig.name)
-      | some (names, body, retTy) =>
-        let params' := (params.zip names).map fun (p, n) => ({ p with name := n } : Param)
-        .ok ⟨f.sig.name, params', retTy, body⟩
+      | some (tys, ret) =>
+        let params := tys.map fun (ty, r) => ({ name := "", ty := ty, role := r } : Param)
+        match lowerBodyNames f params ret with
+        | none => .error (genericFallback f.sig.name)
+        | some (names, body, retTy) =>
+          let params' := (params.zip names).map fun (p, n) => ({ p with name := n } : Param)
+          .ok ⟨f.sig.name, params', retTy, body⟩
 
 /-- Lower every defined function in one `.cir` file text. Same wiring
     as `validateModule`: declarations skipped (the new parser keeps

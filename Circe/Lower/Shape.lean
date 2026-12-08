@@ -754,6 +754,101 @@ def isSequentialReborrowFrag (f : CirFunc) : Bool :=
 def isPointTypeName (t : String) : Bool :=
   t == "!rec_Point" || containsSubstr t "Point"
 
+/-- `isAccType` over the AST: the `!rec_Acc` alias or any Acc-named
+    spelling (mirrors the old gate exactly). -/
+def isAccTypeName (t : String) : Bool :=
+  t == "!rec_Acc" || containsSubstr t "Acc"
+
+/-- The M2b ctor leaf: single `this` (single-reference triple ptr to
+    `Acc`), void return, `cxx_ctor` marker, `get_member` + `cir.const
+    0` + store, no arithmetic. -/
+def isAccCtorFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    f.sig.ret == "" &&
+    containsSubstr f.linkage "cxx_ctor" &&
+    f.allNames.contains "cir.get_member" &&
+    f.allNames.contains "cir.const" &&
+    containsSubstr (renderNormFunc f) "#cir.int<0>" &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The M2b `add` method leaf: `this` + one `i32`, void return,
+    `get_member` + one `nsw` add (the store-back is functionalized). -/
+def isAccAddFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this, v] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    isI32 v.ctype && !isPtrType v.ctype &&
+    f.sig.ret == "" &&
+    f.allNames.contains "cir.get_member" &&
+    hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The M2b `get` const-getter leaf: single `this`, `i32` return,
+    `get_member` read with no arithmetic (identity). -/
+def isAccGetFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    isI32 f.sig.ret &&
+    f.allNames.contains "cir.get_member" &&
+    !hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The M2b trivial-dtor leaf: single `this`, void return, the
+    `cxx_dtor` marker, empty body (no `get_member`, no arithmetic). -/
+def isAccDtorFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    f.sig.ret == "" &&
+    containsSubstr f.linkage "cxx_dtor" &&
+    !f.allNames.contains "cir.get_member" &&
+    !hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
 /-- `isMethodSumShape` over the AST (2.2 allowlist, M2a leaf):
     single `this` (single-reference-triple ptr to `Point`), `i32`
     return, `get_member` reads + one `nsw` add, no calls/control/heap. -/

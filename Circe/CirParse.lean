@@ -693,6 +693,26 @@ def parseRetToks : Nat → Nat → List (CirTok × Nat) → Except String String
         | some (_, after) => parseRetToks f sl after
       else parseRetToks f sl rest
 
+/-- Capture a `func_info<…>` clause's rendered text, if present on the
+    signature line (M2b `cxx_ctor` / `cxx_dtor` markers; appended to
+    the linkage string, which otherwise drops them). Never runs past
+    the signature line. -/
+def takeFuncInfo : Nat → Nat → List (CirTok × Nat) → Option String
+  | 0, _, _ => none
+  | _ + 1, _, [] => none
+  | f + 1, sl, ((t, ln) :: rest) =>
+    if ln != sl then none
+    else match t with
+    | .word "func_info" =>
+      match rest with
+      | ((.openA, _) :: rest') =>
+        match takeBalanced f .openA rest' with
+        | none => none
+        | some (inner, _) => some (renderToks (inner.map (·.1)))
+      | _ => none
+    | _ => takeFuncInfo f sl rest
+termination_by f _ _ => f
+
 /-- Collect linkage tokens (up to `@name`), rendered canonically. -/
 def takeLinkage : Nat → List (CirTok × Nat) → List CirTok →
     Option (String × String × List (CirTok × Nat))
@@ -727,6 +747,9 @@ def parseFuncAt : Nat → Nat → List (CirTok × Nat) →
         | some (pin, t2) =>
           -- Def-vs-decl first: declarations carry bare types (no `%`
           -- names), so params are parsed only for definitions.
+          let linkage := match takeFuncInfo f sl t2 with
+            | some fi => linkage ++ " func_info<" ++ fi ++ ">"
+            | none => linkage
           match findBody f sl t2 with
           | .error e => .error e
           | .ok none =>
