@@ -569,11 +569,71 @@ def isCondPairFrag (f : CirFunc) : Bool :=
    | _ => false) &&
   condPairDataflowAST f
 
-/-- Writer+reader exemption: exactly the `choose`, `wr_pair`, and
-    `cond_pair` shapes (other families port their exemption with
-    their own slice). -/
+/-- `sum_array`: `noalias`-recoverable pointer + length, `u32` return,
+    bounded `cir.for` loop over `cir.ptr_stride`, no non-heap calls.
+    Mirrors `isSumShape` exactly (op names on the AST, `cir.for` /
+    `cir.ptr_stride` presence on the AST). The extra-dead-const
+    spelling (`robust_sum_extratemp`) admits identically: the frag
+    pins no const counts, and the fused emission drops the dead
+    binding exactly as the old gate does. -/
+def isSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    f.allNames.contains "cir.for" &&
+    f.allNames.contains "cir.ptr_stride" &&
+    !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `sum_two`: two pointers + length, `u32` return, exactly one
+    bounded loop reading both arrays (`s += a[i] + b[i]`: two plain
+    `cir.add`, two `cir.ptr_stride`, no `nsw`). Mirrors
+    `isSumTwoShape` exactly. -/
+def isSumTwoFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && isPtrType b.ctype &&
+    isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.ptr_stride" == 2 &&
+    f.countOp "cir.add" == 2 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.switch"
+  | _ => false
+
+/-- `sum_caller` (S1): pointer + length, `u32` return, one DAG call
+    into `sum_array`. Mirrors `isSumCallerShape` exactly. -/
+def isSumCallerFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    callsFuncAST f "sum_array" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "add" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- Writer+reader exemption: exactly the `choose`, `wr_pair`,
+    `cond_pair`, and `sum_two` (N2a two-reader) shapes (other
+    families port their exemption with their own slice). -/
 def isExemptWriterReader (f : CirFunc) : Bool :=
-  isChooseFrag f || isWrPairFrag f || isCondPairFrag f
+  isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f
 
 
 /-- Per-callee `cir.call` count on the AST (mirrors

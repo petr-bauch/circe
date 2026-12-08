@@ -764,6 +764,38 @@ def lowerAccLeafFull (f : CirFunc) : Option Func :=
       .i 32, .return_ (.var "s")⟩
   else none
 
+/-- Fused `sum_array` loop body: `s = s + a[i]; i = i + 1`
+    (mirrors `sumBody` in `Circe.Emit.Sum`; the `1` is `1#32`). -/
+def sumLoopBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 1#32))))
+
+/-- Fused `sum_array` loop: `while (i < n) ...` (mirrors `sumWhile`). -/
+def sumLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) sumLoopBody
+
+/-- Fused `sum_array` entry body (mirrors `sumFunc`). -/
+def sumEntryBody : CStmt :=
+  .seq (.let_ "s" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 0)))
+  (.seq sumLoop
+        (.return_ (.var "s"))))
+
+/-- Fused `sum_two` loop body: `s = s + (a[i] + b[i]); i = i + 1`
+    (mirrors `sumTwoBody`). -/
+def sumTwoLoopBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s")
+    (.uadd (.idx "a" (.var "i")) (.idx "b" (.var "i")))))
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 1#32))))
+
+/-- Fused `sum_two` entry body (mirrors `sumTwoFunc`). -/
+def sumTwoEntryBody : CStmt :=
+  .seq (.let_ "s" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 0)))
+  (.seq (.while_ (.ult (.var "i") (.var "n")) sumTwoLoopBody)
+        (.return_ (.var "s"))))
+
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -781,6 +813,7 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         | none => p.name
       some (p.name, .var name)
   let callDsts := if isAddCallerFrag f then ["t", "r"]
+    else if isSumCallerFrag f then ["s"]
     else if isAccTwoFrag f then ["s0", "s1", "s2", "s3", "u"]
     else if isScopeEarlyFrag f then ["s0", "s1", "r1", "s2", "r", "u"]
     else []
@@ -838,26 +871,32 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
             (.seq (.boxFree "p")
               (.return_ (.var "r")))), .i 32)
         | false =>
-          match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-          | none => none
-          | some (st', none) =>
-            match st'.doneBody with
-            | some b =>
-              match ret with
-              | some ty => some (b, ty)
-              | none => none
-            | none => none
-          | some (st', some e) =>
-            let retSt := match e with
-            | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-            | _ => .return_ e
-          let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-          let body := if st'.cleanupPending then .cleanup body else body
-          match ret with
-          | some ty => some (body, ty)
-          | none =>
-            match st'.retTy with
-            | none => none
-            | some ty => some (body, ty)
+          match isSumFrag f with
+          | true => some (sumEntryBody, .u 32)
+          | false =>
+            match isSumTwoFrag f with
+            | true => some (sumTwoEntryBody, .u 32)
+            | false =>
+              match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                | none => none
+                | some (st', none) =>
+                  match st'.doneBody with
+                  | some b =>
+                    match ret with
+                    | some ty => some (b, ty)
+                    | none => none
+                  | none => none
+                | some (st', some e) =>
+                  let retSt := match e with
+                  | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                  | _ => .return_ e
+                let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                let body := if st'.cleanupPending then .cleanup body else body
+                match ret with
+                | some ty => some (body, ty)
+                | none =>
+                  match st'.retTy with
+                  | none => none
+                  | some ty => some (body, ty)
 
 end Lower

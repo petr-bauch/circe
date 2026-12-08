@@ -17,16 +17,17 @@ byte-identical messages and codes:
 Deferred with loud fallback (documented divergences, all caught by
 dual-run when the owning family migrates):
 - `isVecGrowShape` / `isXorNShape` / `isChacha20EncryptShape` /
-  `isSumTwoShape` / `isWrPairShape` / `isCondPairShape` /
   `isAliasCondShape` / `isListAppendShape` / `isListMergeShape` /
-  `isBstInorderShape` writer+reader exemptions (growth/crypto/list).
+  `isBstInorderShape` writer+reader exemptions (growth/crypto/list;
+  `sum_two` ports its exemption with 2.16).
 - `cir.cleanup` / `cir.trap` / `cir.switch` / non-plumbing
   `cir.get_global` / `cir.br` exemptions (`Acc`/move/scope_early/
   vec-dtor/opt-value/range-check/view/at/abort/switch shapes):
   without them these constructs reject here (`box_through` ports its
   exemption with 2.15).
-- `isRecoveredParam` / `isVecGrowErasedParam` carve-outs (treated as
-  non-recovered/erased): sum_norestrict and growth shapes reject here.
+- `isVecGrowErasedParam` carve-out (treated as erased) and the
+  `findEq` disjunct of `isRecoveredParam`: growth and `findEq`
+  shapes reject here (`sum`/`sum_caller` recovery ports with 2.16).
 -/
 import Circe.Lower.Shape
 import Circe.Validator.Features
@@ -94,13 +95,29 @@ def hasWrappingSignedArithAST (f : CirFunc) : Bool :=
       containsSubstr h "<s, 64>" || containsSubstr h "<s,64>") &&
     !headHasWord op.head "nsw")
 
+/-- Single-reader noalias recovery over the AST: exactly one live
+    oracle param and a recovered-reader shape (`sum`, `sum_caller`;
+    `findEq` ports its disjunct with its own slice). Mirrors
+    `recoveredNoalias` for the 2.16 shapes. -/
+def recoveredNoaliasAST (f : CirFunc) : Bool :=
+  match oracleParams f.sig with
+  | [_] => isSumFrag f || isSumCallerFrag f
+  | _ => false
+
+/-- A param whose missing `llvm.noalias` is recovered from
+    construction (the recovered-reader shape's single live array).
+    Mirrors `isRecoveredParam` for the 2.16 shapes (growth erasure
+    stays deferred). -/
+def isRecoveredReaderParamAST (f : CirFunc) (p : RawParam) : Bool :=
+  recoveredNoaliasAST f && (oracleParams f.sig).any (·.name == p.name)
+
 /-- `singleBarePointer`: exactly one oracle-governed pointer that is
     bare (no `noalias`, no single-reference triple). The growth
-    carve-outs (`isRecoveredParam`, `isVecGrowErasedParam`) are
-    deferred to the growth slices and read as `false` here. -/
+    carve-out (`isVecGrowErasedParam`) stays deferred and reads as
+    `false` here; the recovery carve-out ports with 2.16. -/
 def singleBarePointerAST (f : CirFunc) : Bool :=
   match oracleParams f.sig with
-  | [p] => !p.noalias && !p.singleRef
+  | [p] => !p.noalias && !p.singleRef && !isRecoveredReaderParamAST f p
   | _ => false
 
 /-- Small-width rejection over the AST (canonical render normalizes
@@ -213,7 +230,8 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
     if 2 ≤ (oracleParams f.sig).length || !singleBarePointerAST f ||
         o.verdict != .unknown then
       f.sig.params.find? fun p =>
-        isPtrType p.ctype && !p.noalias && !p.singleRef
+        isPtrType p.ctype && !p.noalias && !p.singleRef &&
+        !isRecoveredReaderParamAST f p
     else none
   match offender with
   | some p =>
@@ -222,7 +240,7 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
     rejectAt f.sig.name RejectCode.aliasReject msg
   | none =>
     if !(oracleParams f.sig).isEmpty && !singleBarePointerAST f &&
-        !verdictAdmits o.verdict then
+        !verdictAdmits o.verdict && !recoveredNoaliasAST f then
       let why := match o.verdict with
         | .mayAlias => "reports `mayAlias`"
         | .unknown => "is inconclusive (`unknown`)"

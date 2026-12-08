@@ -440,3 +440,39 @@ Notable findings:
   to their slices: `wsz`-class inputs need only the
   `new`/`delete` arm, and anything else fails loudly via the
   generic fallback.
+
+## Step 2.16 — array-sum loop family (2026-12-08): done
+
+`sum_array`, `sum_two`, and `sum_caller` join the allowlist.
+`sum_array`/`sum_two` fuse: the bounded `cir.for` loop (cond/body/
+step regions with `cir.condition`, bool casts, `cir.inc`, and
+`cir.ptr_stride` reads) has no threaded counterpart, so the frags
+pin the exact shapes and emit the `sumFunc`/`sumTwoFunc` bodies
+verbatim. `sum_caller` threads through the existing call machinery
+(single `sum_array` delegation, `callDsts` extended with `"s"`).
+Signature mapping is sum-specific (`lowerSigSum`): the `noalias`
+`u32` pointer becomes a 4096-bound `sharedBorrow` array, the `u64`
+length narrows to owned `u32`. The alias pre-pass ports the old
+single-reader recovery (`recoveredNoaliasAST` for `sum`/`sum_caller`;
+`findEq` ports its disjunct later) and the N2a two-reader
+writer+reader exemption. `LowerParity` dual-runs 76 file cases +
+6 inline box cases (new: `sum_array`, `extratemp`, `norestrict`,
+and `sum_caller` under both verdicts; `sum_two` admits under
+`noalias`, rejects under `unknown` — all byte-identical) —
+`LOWERPARITY-OK checks=221`, sweep 55 admits (51 + 4; `sum_two`
+rejects under the sweep's `unknown` verdict), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- `robust_sum_extratemp` admits identically to `sum_array`: the
+  frag pins no const counts, and the fused emission drops the dead
+  binding exactly as the old gate does (this closes the 2.13
+  deliberate exclusion).
+- The old `noalias`-less `sum_norestrict` admits via the same
+  recovery rule — the attr is a claim the shape confirms, so the
+  honest `unknown` verdict suffices (L-ptr-style reasoning for a
+  single reader).
+- Fused bodies must be spliced token-verbatim from the canonicals:
+  hand-nesting `.seq`/`.let_` parens drifts silently; extracting
+  `sumBody`/`sumTwoBody`/entry bodies from `Emit.Sum`/`SumTwo`
+  keeps them identical by construction.
