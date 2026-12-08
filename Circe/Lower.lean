@@ -12,7 +12,8 @@ then the allowlist, then the slot-machine lowering:
   2.8: `add3Func`; 2.9: reborrow leaves;
   2.10: M2b leaves (fused); 2.11: `accTwoFunc`;
   2.12: `scopeEarlyFunc` + fused `moveAccFunc`;
-  2.13: reject parity; 2.14: `cls*` switch leaves (2.15: mstore))
+  2.13: reject parity; 2.14: `cls*` switch leaves;
+  2.15: fused `boxThroughFunc` (M2c))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -60,7 +61,7 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isReborrowFrag f || isReborrow34Frag f ||
   isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
   isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isClsAddFrag f ||
-  isClsBreakFrag f
+  isClsBreakFrag f || isBoxThroughFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -72,7 +73,10 @@ def isAccLeaf (f : CirFunc) : Bool :=
 def lowerBodyNames (f : CirFunc) (params : List Param)
     (ret : Option CType) : Option (List String × CStmt × CType) :=
   let argSlots := collectArgSlots f
-  let names := (List.range f.sig.params.length).map fun i =>
+  -- Fused `box_through` keeps the canonical param name (`x`): the
+  -- leak spelling has no allocas, so no slot would supply it.
+  let names := if isBoxThroughFrag f then ["x"]
+    else (List.range f.sig.params.length).map fun i =>
     match argSlots.find? (fun q => q.2 == i) with
     | some (slot, _) => slot
     | none => match f.sig.params.drop i with

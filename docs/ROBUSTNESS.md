@@ -412,3 +412,31 @@ Notable findings:
   `lowerSwitchCases` breaks `termination_by`, and the fuel match
   (`f + 1` → predecessor `f` into `lowerTopOps`) is what licenses
   the per-case recursive lowering.
+
+## Step 2.15 — M2c `box_through` entry (2026-12-08): done
+
+`box_through` fuses: one by-value `i32`, 4-byte `new` (size const +
+call + bitcast + `Box.x` field store) + read-back, at most one
+null-guarded `cleanup`-scoped sized `delete`. `isBoxThroughFrag`
+mirrors `isBoxThroughShape` exactly (substring checks on the
+canonical render, counts/calls on the AST); the leak spelling
+(1-`new`/0-`delete`, no `cleanup`) validates to the same body, and
+the fused emission keeps the canonical param name `x` (the leak
+spelling has no allocas, so no slot would supply it). Two old-gate
+arms port to the post-allowlist checks in old order: the
+double-`delete` affine reject and the `new`/`delete`-outside-box
+reject. `LowerParity` dual-runs 66 file cases + 6 inline box cases
+(entry admit, leak admit, five adversarials — all byte-identical)
+— `LOWERPARITY-OK checks=197`, sweep 51 admits (50 + 1), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- The `cleanup`-bearing box adversarials cannot live in
+  `tests/cir` (the M2 setup gate rejects `cir.cleanup` in unpaired
+  C-corpus files), so crafted spellings dual-run inline via
+  `checkLowerText` — leak + five rejects, strings copied from
+  `GoldenBox`.
+- The `malloc`/`free`/`realloc`-outside-shape arms stay deferred
+  to their slices: `wsz`-class inputs need only the
+  `new`/`delete` arm, and anything else fails loudly via the
+  generic fallback.

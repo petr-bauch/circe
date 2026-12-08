@@ -22,8 +22,9 @@ dual-run when the owning family migrates):
   `isBstInorderShape` writer+reader exemptions (growth/crypto/list).
 - `cir.cleanup` / `cir.trap` / `cir.switch` / non-plumbing
   `cir.get_global` / `cir.br` exemptions (`Acc`/move/scope_early/
-  box_through/vec-dtor/opt-value/range-check/view/at/abort/switch
-  shapes): without them these constructs reject here.
+  vec-dtor/opt-value/range-check/view/at/abort/switch shapes):
+  without them these constructs reject here (`box_through` ports its
+  exemption with 2.15).
 - `isRecoveredParam` / `isVecGrowErasedParam` carve-outs (treated as
   non-recovered/erased): sum_norestrict and growth shapes reject here.
 -/
@@ -199,7 +200,7 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
   | none =>
     match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
         isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
-        isClsAddFrag f || isClsBreakFrag f
+        isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f
       then none else forbiddenOpMidAST f) with
     | some w => some w
     | none => forbiddenOpPostAST f text
@@ -259,6 +260,15 @@ def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
     let msg :=
       s!"oob-possible: function '{f.sig.name}' indexes via `cir.ptr_stride` without the length-paired bound form (`(ptr, n)` params + `cir.for`): unbounded indexing cannot be functionalized (see docs/SUBSET.md rule 4)"
     rejectAt f.sig.name RejectCode.oobPossible msg
+  else if callCountTo f "_Znwm" < callCountTo f "_ZdlPvm" then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' calls sized `delete` more times than `new`: double-`delete` is rejected (heap boxes are deleted at most once; leak is allowed, double-`delete` is not, see docs/SUBSET.md rule 15)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else if containsSubstr (renderNormFunc f) "_Znwm" ||
+      containsSubstr (renderNormFunc f) "_ZdlPvm" then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' uses `new`/`delete` outside the admitted `box_through` shape (single `new` of a 4-byte `Box` + field read + at most one null-guarded `cleanup`-scoped sized `delete` (leak allowed, M1d); double-`delete` is rejected, see docs/ROADMAP.md M2c)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
   else if f.allNames.contains "cir.get_member" then
     let msg :=
       s!"out-of-subset: function '{f.sig.name}' uses struct field access (`cir.get_member`) outside the admitted `translate` shape (S2: by-value `Point` + two `i32` deltas with `nsw` field adds only), the admitted M2a method shapes (M2a: single `this` / `const&` with the single-reference triple, `get_member` x/y + one `nsw` add in the leaf, exactly one mangled method call in the entry), the admitted M2b `Acc` leaf shapes (M2b: single `this` with the single-reference triple, `cxx_ctor` field-init / `add` one-`nsw`-add / `get` identity), the admitted N4d-i `operator[]` shape (N4d-i: single `const&` to `std::array<int, 4>` with the single-reference triple, one `_M_elems` `get_member` + exactly one call into the `_S_ref` leaf), and the admitted M2c `box_through` entry shape (M2c: `new` + `Box.x` field write/read + at most one sized `delete`; see docs/SUBSET.md)"

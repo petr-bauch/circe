@@ -6,14 +6,15 @@
 -- - both reject: same `RejectCode` and byte-identical message;
 -- - mixed verdicts fail loudly.
 --
--- Corpus: the three leaf families (`add`, `incr`, `choose`), the
--- robust add spellings (renamed/comment/dead-alloca), the four
--- report-only negatives whose rejections come from the ported
--- pre-pass (`alias`, `escape`, `float`, `throw`), the generic
--- ternary-max rejection, both functions of the definition-order
--- pair, and the 2.2 struct shapes (M2a leaf + entry, S2 `translate`).
--- Everything else is out of scope until its family migrates. A final
--- sweep asserts the allowlist admits nothing else across the corpus.
+-- Corpus: every migrated family through 2.15 (leaf/entry shapes with
+-- their file cases), the robust negatives, old-gate-adversarial
+-- rejects, and inline crafted spellings: the `box_through` leak
+-- (1-`new`/0-`delete`, same golden) plus the five box adversarials
+-- (missing `new`, unguarded `delete`, double-`delete`, wrong size,
+-- `cir.try`). Inline texts stay in this file: the `cleanup`-bearing
+-- adversarials cannot live in `tests/cir` (the M2 setup gate rejects
+-- `cir.cleanup` in unpaired C-corpus files). A final sweep asserts
+-- the allowlist admits nothing else across the corpus.
 --
 -- Run from the repo root: `lake env lean --run tests/lean/LowerParity.lean`
 -- The driver (`lake exe circe-test`) runs `LowerParity.main`.
@@ -25,38 +26,50 @@ namespace LowerParity
 
 open CirParse
 
-/-- One dual-run case. -/
-def checkLower (file func : String) (fact : OracleFact) : IO Nat := do
-  let text ← IO.FS.readFile file
+/-- One dual-run comparison over module text (`label` names the case in
+    reports; file cases pass their path, inline cases a tag). -/
+def checkLowerCore (label text func : String) (fact : OracleFact) : IO Nat := do
   let oldM := validateModule text [fact]
   let newM := Lower.lowerModule text [fact]
   let oldR := oldM.find? (fun p => p.1 == func)
   let newR := newM.find? (fun p => p.1 == func)
   match oldR, newR with
-  | none, _ => throw (IO.userError s!"lower-parity: old gate missing {func} in {file}")
-  | _, none => throw (IO.userError s!"lower-parity: new gate missing {func} in {file}")
+  | none, _ => throw (IO.userError s!"lower-parity: old gate missing {func} in {label}")
+  | _, none => throw (IO.userError s!"lower-parity: new gate missing {func} in {label}")
   | some (_, .ok fo), some (_, .ok fn) =>
     let to := emitFileText (emitFunc fo)
     let tn := emitFileText (emitFunc fn)
     if to == "" then
-      throw (IO.userError s!"lower-parity: old emit empty for {func} in {file}")
+      throw (IO.userError s!"lower-parity: old emit empty for {func} in {label}")
     if tn == "" then
-      throw (IO.userError s!"lower-parity: new gate admits but does not emit {func} in {file}")
+      throw (IO.userError s!"lower-parity: new gate admits but does not emit {func} in {label}")
     unless to == tn do
-      throw (IO.userError s!"lower-parity: emit mismatch for {func} in {file}")
-    IO.println s!"PASS lower {file} {func} [admit, identical]"
+      throw (IO.userError s!"lower-parity: emit mismatch for {func} in {label}")
+    IO.println s!"PASS lower {label} {func} [admit, identical]"
     pure 2
   | some (_, .error ro), some (_, .error rn) =>
     unless ro.code == rn.code do
-      throw (IO.userError s!"lower-parity: reject-code mismatch for {func} in {file}: old {(repr ro.code).pretty} vs new {(repr rn.code).pretty}")
+      throw (IO.userError s!"lower-parity: reject-code mismatch for {func} in {label}: old {(repr ro.code).pretty} vs new {(repr rn.code).pretty}")
     unless ro.message == rn.message do
-      throw (IO.userError s!"lower-parity: reject-message mismatch for {func} in {file}:\n--- old ---\n{ro.message}\n--- new ---\n{rn.message}")
-    IO.println s!"PASS lower {file} {func} [reject {(repr ro.code).pretty}]"
+      throw (IO.userError s!"lower-parity: reject-message mismatch for {func} in {label}:\n--- old ---\n{ro.message}\n--- new ---\n{rn.message}")
+    IO.println s!"PASS lower {label} {func} [reject {(repr ro.code).pretty}]"
     pure 2
   | some (_, .ok _), some (_, .error rn) =>
-    throw (IO.userError s!"lower-parity: old admits but new rejects {func} in {file}: [{(repr rn.code).pretty}] {rn.message.take 200}")
+    throw (IO.userError s!"lower-parity: old admits but new rejects {func} in {label}: [{(repr rn.code).pretty}] {rn.message.take 200}")
   | some (_, .error ro), some (_, .ok _) =>
-    throw (IO.userError s!"lower-parity: old rejects but new admits {func} in {file}: [{(repr ro.code).pretty}] {ro.message.take 200}")
+    throw (IO.userError s!"lower-parity: old rejects but new admits {func} in {label}: [{(repr ro.code).pretty}] {ro.message.take 200}")
+
+
+/-- One dual-run case over a `.cir` file. -/
+def checkLower (file func : String) (fact : OracleFact) : IO Nat := do
+  let text ← IO.FS.readFile file
+  checkLowerCore file text func fact
+
+/-- One dual-run case over inline module text (crafted spellings that
+    cannot live in `tests/cir`: the `cleanup`-bearing adversarials are
+    rejected from the unpaired C corpus by the M2 setup gate). -/
+def checkLowerText (label text func : String) (fact : OracleFact) : IO Nat :=
+  checkLowerCore label text func fact
 
 /-- `.cir` files under a directory, sorted (mirrors `CirParity.cirFiles`). -/
 def cirFiles (dir : String) : IO (List String) := do
@@ -119,6 +132,7 @@ def knownAdmits : List (String × String) :=
   , ("tests/cir/cls_fall.cir", "cls_fall")
   , ("tests/cir/cls_add.cir", "cls_add")
   , ("tests/cir/cls_break.cir", "cls_break")
+  , ("tests/cir/box_through.cir", "_Z11box_throughi")
   , ("tests/cir/acc_two.cir", "_Z7acc_twoii")
   , ("tests/cir/move_acc.cir", "_Z8move_accii")
   , ("tests/cir/move_acc.cir", "_ZN3AccC2EOS_")
@@ -149,6 +163,78 @@ def sweepNoSurprise : IO Nat := do
             throw (IO.userError s!"lower-parity: surprise admit {fp} {f.sig.name}")
   IO.println s!"sweep admits={admits} skipped-parse={skipped}"
   pure admits
+
+/-- Leak spelling (M1d): 1 `new`, 0 `delete`, no `cleanup` — same
+    golden as the entry (copied from `GoldenBox.checkLeakBox`). -/
+def boxLeakText : String :=
+  "module {\n  cir.func @_Z11box_throughi(%arg0: !s32i {llvm.noundef}) -> (!s32i {llvm.noundef}) attributes {\"nothrow\"} {\n"
+  ++ "    %s = cir.const #cir.int<4> : !u64i\n"
+  ++ "    %p = cir.call @_Znwm(%s) {allocsize = array<i32: 0>, builtin} : (!u64i) -> (!cir.ptr<!void>)\n"
+  ++ "    %b = cir.cast bitcast %p : !cir.ptr<!void> -> !cir.ptr<!rec_Box>\n"
+  ++ "    %m = cir.get_member %b[0] {name = \"x\"} : !cir.ptr<!rec_Box> -> !cir.ptr<!s32i>\n"
+  ++ "    cir.store %arg0, %m : !s32i, !cir.ptr<!s32i>\n"
+  ++ "    %v = cir.load %m : !cir.ptr<!s32i>, !s32i\n"
+  ++ "    cir.return %v : !s32i\n  }\n}"
+  ++ "  cir.func private @_Znwm(!u64i) -> (!cir.ptr<!void>) attributes {allocsize = array<i32: 0>} loc(#loc)\n}"
+
+/-- Missing `new`: a `cleanup`-scoped delete without `_Znwm` (copied
+    from `GoldenBox.advNoNew`). -/
+def boxAdvNoNew : String :=
+  "module {\n  cir.func @nnew(%arg0: !s32i {llvm.noundef}) -> (!s32i {llvm.noundef}) attributes {\"nothrow\"} {\n"
+  ++ "    %n = cir.const #cir.ptr<null> : !cir.ptr<!rec_Box>\n"
+  ++ "    %c = cir.cmp ne %arg0, %n : !cir.ptr<!rec_Box>\n"
+  ++ "    cir.if %c {\n"
+  ++ "      cir.cleanup.scope {\n        cir.yield\n      } cleanup normal {\n"
+  ++ "        %b = cir.cast bitcast %arg0 : !s32i -> !cir.ptr<!void>\n"
+  ++ "        %s = cir.const #cir.int<4> : !u64i\n"
+  ++ "        cir.call @_ZdlPvm(%b, %s) : (!cir.ptr<!void>, !u64i) -> ()\n"
+  ++ "        cir.yield\n      }\n    }\n"
+  ++ "    cir.return %arg0 : !s32i\n  }\n}"
+
+/-- Unguarded `delete` (copied from `GoldenBox.advNoGuard`). -/
+def boxAdvNoGuard : String :=
+  "module {\n  cir.func @ngrd(%arg0: !s32i {llvm.noundef}) -> (!s32i {llvm.noundef}) attributes {\"nothrow\"} {\n"
+  ++ "    %s = cir.const #cir.int<4> : !u64i\n"
+  ++ "    %p = cir.call @_Znwm(%s) : (!u64i) -> (!cir.ptr<!void>)\n"
+  ++ "    %b = cir.cast bitcast %p : !cir.ptr<!void> -> !cir.ptr<!rec_Box>\n"
+  ++ "    %m = cir.get_member %b[0] {name = \"x\"} : !cir.ptr<!rec_Box> -> !cir.ptr<!s32i>\n"
+  ++ "    cir.store %arg0, %m : !s32i, !cir.ptr<!s32i>\n"
+  ++ "    cir.cleanup.scope {\n      cir.yield\n    } cleanup normal {\n"
+  ++ "      %d = cir.cast bitcast %b : !cir.ptr<!rec_Box> -> !cir.ptr<!void>\n"
+  ++ "      cir.call @_ZdlPvm(%d, %s) : (!cir.ptr<!void>, !u64i) -> ()\n"
+  ++ "      cir.yield\n    }\n"
+  ++ "    %v = cir.load %m : !cir.ptr<!s32i>, !s32i\n"
+  ++ "    cir.return %v : !s32i\n  }\n}"
+
+/-- Double-`delete` (copied from `GoldenBox.advDoubleDelete`). -/
+def boxAdvDoubleDelete : String :=
+  "module {\n  cir.func @ddel(%arg0: !s32i {llvm.noundef}) -> (!s32i {llvm.noundef}) attributes {\"nothrow\"} {\n"
+  ++ "    %s = cir.const #cir.int<4> : !u64i\n"
+  ++ "    %p = cir.call @_Znwm(%s) : (!u64i) -> (!cir.ptr<!void>)\n"
+  ++ "    %b = cir.cast bitcast %p : !cir.ptr<!void> -> !cir.ptr<!rec_Box>\n"
+  ++ "    %m = cir.get_member %b[0] {name = \"x\"} : !cir.ptr<!rec_Box> -> !cir.ptr<!s32i>\n"
+  ++ "    cir.store %arg0, %m : !s32i, !cir.ptr<!s32i>\n"
+  ++ "    %d = cir.cast bitcast %b : !cir.ptr<!rec_Box> -> !cir.ptr<!void>\n"
+  ++ "    cir.call @_ZdlPvm(%d, %s) : (!cir.ptr<!void>, !u64i) -> ()\n"
+  ++ "    cir.call @_ZdlPvm(%d, %s) : (!cir.ptr<!void>, !u64i) -> ()\n"
+  ++ "    %v = cir.load %m : !cir.ptr<!s32i>, !s32i\n"
+  ++ "    cir.return %v : !s32i\n  }\n}"
+
+/-- Wrong size const (copied from `GoldenBox.advWrongSize`). -/
+def boxAdvWrongSize : String :=
+  "module {\n  cir.func @wsz(%arg0: !s32i {llvm.noundef}) -> (!s32i {llvm.noundef}) attributes {\"nothrow\"} {\n"
+  ++ "    %s = cir.const #cir.int<8> : !u64i\n"
+  ++ "    %p = cir.call @_Znwm(%s) : (!u64i) -> (!cir.ptr<!void>)\n"
+  ++ "    %b = cir.cast bitcast %p : !cir.ptr<!void> -> !cir.ptr<!rec_Box>\n"
+  ++ "    %m = cir.get_member %b[0] {name = \"x\"} : !cir.ptr<!rec_Box> -> !cir.ptr<!s32i>\n"
+  ++ "    cir.store %arg0, %m : !s32i, !cir.ptr<!s32i>\n"
+  ++ "    %v = cir.load %m : !cir.ptr<!s32i>, !s32i\n"
+  ++ "    cir.return %v : !s32i\n  }\n}"
+
+/-- `cir.try` beside a valid shape (copied from `GoldenBox.advTryBox`). -/
+def boxAdvTry : String :=
+  "module {\n  cir.func @tbox(%arg0: !s32i {llvm.noundef}) -> !s32i attributes {\"nothrow\"} {\n"
+  ++ "    %r = cir.try {\n      cir.return %arg0 : !s32i\n    }\n    cir.return %r : !s32i\n  }\n}"
 
 def main : IO Unit := do
   let mut checks := 0
@@ -211,6 +297,7 @@ def main : IO Unit := do
     , ("tests/cir/cls_fall.cir", "cls_fall", ⟨"cls_fall", .unknown⟩)
     , ("tests/cir/cls_add.cir", "cls_add", ⟨"cls_add", .unknown⟩)
     , ("tests/cir/cls_break.cir", "cls_break", ⟨"cls_break", .unknown⟩)
+    , ("tests/cir/box_through.cir", "_Z11box_throughi", ⟨"_Z11box_throughi", .unknown⟩)
     , ("tests/cir/acc_two.cir", "_Z7acc_twoii", ⟨"_Z7acc_twoii", .unknown⟩)
     , ("tests/cir/move_acc.cir", "_Z8move_accii", ⟨"_Z8move_accii", .unknown⟩)
     , ("tests/cir/move_acc.cir", "_ZN3AccC2EOS_", ⟨"_ZN3AccC2EOS_", .unknown⟩)
@@ -222,6 +309,16 @@ def main : IO Unit := do
     ]
   for (file, func, fact) in cases do
     checks := checks + (← checkLower file func fact)
+  let textCases : List (String × String × String × OracleFact) :=
+    [ ("inline:box-leak", boxLeakText, "_Z11box_throughi", ⟨"_Z11box_throughi", .unknown⟩)
+    , ("inline:box-nnew", boxAdvNoNew, "nnew", ⟨"nnew", .unknown⟩)
+    , ("inline:box-ngrd", boxAdvNoGuard, "ngrd", ⟨"ngrd", .unknown⟩)
+    , ("inline:box-ddel", boxAdvDoubleDelete, "ddel", ⟨"ddel", .unknown⟩)
+    , ("inline:box-wsz", boxAdvWrongSize, "wsz", ⟨"wsz", .unknown⟩)
+    , ("inline:box-tbox", boxAdvTry, "tbox", ⟨"tbox", .unknown⟩)
+    ]
+  for (label, text, func, fact) in textCases do
+    checks := checks + (← checkLowerText label text func fact)
   checks := checks + (← sweepNoSurprise)
   IO.println s!"LOWERPARITY-OK checks={checks}"
 

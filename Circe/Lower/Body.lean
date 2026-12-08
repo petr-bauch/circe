@@ -831,26 +831,33 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
           (.seq (.if_ (.ueq (.var "x") (.lit (.u32 1))) (.assign "r" (.lit (.u32 20))) .skip)
             (.return_ (.var "r")))), .u 32)
       | false =>
-        match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-        | none => none
-        | some (st', none) =>
-          match st'.doneBody with
-          | some b =>
-            match ret with
-            | some ty => some (b, ty)
+        match isBoxThroughFrag f with
+        | true =>
+          some (.seq (.let_ "p" (.struct "Box" [.i 32]) (.boxNew (.var "x")))
+            (.seq (.let_ "r" (.i 32) (.boxGet "p"))
+            (.seq (.boxFree "p")
+              (.return_ (.var "r")))), .i 32)
+        | false =>
+          match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+          | none => none
+          | some (st', none) =>
+            match st'.doneBody with
+            | some b =>
+              match ret with
+              | some ty => some (b, ty)
+              | none => none
             | none => none
-          | none => none
-        | some (st', some e) =>
-          let retSt := match e with
-          | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-          | _ => .return_ e
-        let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-        let body := if st'.cleanupPending then .cleanup body else body
-        match ret with
-        | some ty => some (body, ty)
-        | none =>
-          match st'.retTy with
-          | none => none
+          | some (st', some e) =>
+            let retSt := match e with
+            | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+            | _ => .return_ e
+          let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+          let body := if st'.cleanupPending then .cleanup body else body
+          match ret with
           | some ty => some (body, ty)
+          | none =>
+            match st'.retTy with
+            | none => none
+            | some ty => some (body, ty)
 
 end Lower
