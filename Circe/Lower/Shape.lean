@@ -66,6 +66,29 @@ def headStartsWord (h : List HeadClause) (w : String) : Bool :=
   | .tok (.word v) :: _ => v == w
   | _ => false
 
+/-- Tokens after the top-level `:` in a head (the result-type
+    signature). Heads of handled ops never contain a pre-signature
+    dict; one fails closed. -/
+def headSigToks : List HeadClause → Option (List CirTok)
+  | [] => none
+  | .tok (.colon) :: rest =>
+    some (rest.filterMap fun | .tok t => some t | _ => none)
+  | .tok _ :: rest => headSigToks rest
+  | .dict _ :: _ => none
+
+/-- First string literal in a head (alloca slot names). -/
+def headFirstStr : List HeadClause → Option String
+  | [] => none
+  | .tok (.str s) :: _ => some s
+  | _ :: rest => headFirstStr rest
+
+/-- `%argK` → `K`. -/
+def argIdxOf (s : String) : Option Nat :=
+  match s.toList with
+  | 'a' :: 'r' :: 'g' :: digs =>
+    if digs.isEmpty then none else (String.ofList digs).toNat?
+  | _ => none
+
 /-- Does any head token equal `w` (dicts included)? -/
 def headHasWord (h : List HeadClause) (w : String) : Bool :=
   h.any fun
@@ -349,12 +372,7 @@ def allocaArgIdxAST (f : CirFunc) (m : String) : Option Nat :=
   f.allOps.findSome? fun op =>
     if op.name != "cir.store" then none
     else match headPctToks op.head with
-    | [a, dst] =>
-      if dst != m then none
-      else match a.toList with
-      | 'a' :: 'r' :: 'g' :: digs =>
-        if digs.isEmpty then none else (String.ofList digs).toNat?
-      | _ => none
+    | [a, dst] => if dst != m then none else argIdxOf a
     | _ => none
 
 /-- The cell a writer store lands in, AST port of `storeCellAlloca`:
@@ -547,6 +565,188 @@ def isCondPairFrag (f : CirFunc) : Bool :=
     their own slice). -/
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f
+
+/-- All `(result, name)` of `cir.alloca` ops, in source order. -/
+def allocaSlots (f : CirFunc) : List (String × String) :=
+  f.allOps.filterMap fun op =>
+    if op.name != "cir.alloca" then none
+    else match op.result, headFirstStr op.head with
+    | some res, some nm => some (res, nm)
+    | _, _ => none
+
+/-- Slot class of an alloca result: `Ref` iff the ctype's pointee is
+    itself a pointer (mirrors `slotKindOf`; unparseable ctypes are
+    `Val`, admitting less). -/
+def allocaIsRef (f : CirFunc) (ssa : String) : Bool :=
+  match f.allOps.find? (fun op => op.name == "cir.alloca" && op.result == some ssa) with
+  | none => false
+  | some op =>
+    match headSigToks op.head with
+    | some (.bang "cir.ptr" :: .openA :: .bang "cir.ptr" :: _) => true
+    | _ => false
+
+/-- 1-based op indices whose operands resolve (load-chase) to the
+    given alloca SSA; the alloca op itself never matches (no `%`
+    operands). Mirrors `rootUses` on region-free code. -/
+def slotUseIdxs (f : CirFunc) (m : String) : List Nat :=
+  (List.range f.allOps.length).zip f.allOps |>.filterMap fun (i, op) =>
+    if (headPctToks op.head).any fun v => chaseAlloca 8 f v == some m
+    then some (i + 1) else none
+
+/-- First/last use indices (`(0, 0)` when unobserved). -/
+def slotUseRange (f : CirFunc) (m : String) : Nat × Nat :=
+  match slotUseIdxs f m with
+  | [] => (0, 0)
+  | idxs => (idxs.min?.getD 0, idxs.max?.getD 0)
+
+/-- Sequential writer ranges, AST port of `hasSequentialWriterRanges`:
+    the 2nd and 3rd allocas' use ranges are ordered and disjoint. -/
+def hasSequentialWriterRangesAST (f : CirFunc) : Bool :=
+  match allocaSlots f with
+  | [_, (r, _), (s, _)] =>
+    match slotUseRange f r, slotUseRange f s with
+    | (af, al), (bf, _) => 0 < af && af ≤ al && al < bf
+  | _ => false
+
+/-- What a slot's content resolves to: a function param, a sibling
+    slot (address link, both ends `Ref`), or unknown. Mirrors
+    `RootRef`. -/
+inductive SlotRoot | Param (n : Nat) | Slot (name : String) | Unknown
+  deriving DecidableEq, Repr
+
+/-- First `cir.store` to an alloca SSA, if any: value plus whether it
+    is a `%argK` parameter. -/
+def firstStoreTo (f : CirFunc) (m : String) : Option (String × Bool) :=
+  f.allOps.findSome? fun op =>
+    if op.name != "cir.store" then none
+    else match headPctToks op.head with
+    | [v, dst] =>
+      if dst != m then none else some (v, (argIdxOf v).isSome)
+    | _ => none
+
+/-- The slot owning the visible copy of an SSA: the unique root whose
+    load-closure contains it. -/
+def copyOwner (f : CirFunc) (roots : List String) (v : String) : Option String :=
+  match roots.filterMap fun r => if chaseAlloca 8 f v == some r then some r else none with
+  | [r] => some r
+  | _ => none
+
+/-- Direct content root of an alloca SSA. Mirrors `contentRootOf` on
+    region-free code. -/
+def directRoot (f : CirFunc) (roots : List String) (m : String) : SlotRoot :=
+  match firstStoreTo f m with
+  | none => .Unknown
+  | some (v, true) =>
+    match argIdxOf v with
+    | some n => .Param n
+    | none => .Unknown
+  | some (v, false) =>
+    match copyOwner f roots v with
+    | none => .Unknown
+    | some r =>
+      match (allocaSlots f).find? (fun p => p.1 == r) with
+      | none => .Unknown
+      | some (_, nm) =>
+        if allocaIsRef f m && allocaIsRef f r then .Slot nm else .Unknown
+
+/-- Ultimate root following `Slot` links (fuel-bounded, cycle-safe).
+    Mirrors `ultimateRoot`. -/
+def ultimateRootAST (f : CirFunc) (byName : List (String × String))
+    (m : String) : SlotRoot :=
+  go 8 [] m
+where go : Nat → List String → String → SlotRoot
+  | 0, _, _ => .Unknown
+  | fuel + 1, vis, s =>
+    match directRoot f (byName.map (·.2)) s with
+    | .Param n => .Param n
+    | .Unknown => .Unknown
+    | .Slot nm =>
+      if vis.contains nm then .Unknown
+      else match byName.find? (fun b => b.1 == nm) with
+      | none => .Unknown
+      | some (_, s') => go fuel (nm :: vis) s'
+
+/-- Same-address pin, AST port of `reborrowSameAddress`: the 2nd and
+    3rd allocas' ultimate roots are both `param0`. -/
+def reborrowSameAddressAST (f : CirFunc) : Bool :=
+  match allocaSlots f with
+  | [_, (r, _), (s, _)] =>
+    let byName := (allocaSlots f).map fun (ssa, nm) => (nm, ssa)
+    ultimateRootAST f byName r == .Param 0 &&
+    ultimateRootAST f byName s == .Param 0
+  | _ => false
+
+/-- The two `nsw` adds consume the `n1`/`n2` consts in order (first
+    add reads the `n1`-const, never `n2`, and vice versa). AST port
+    of `reborrowConstUse` / `reborrow34ConstUse`; the `!s32i` suffix
+    discipline keeps `#cir.int<1>` from matching `#cir.int<10>`. -/
+def reborrowConstUseAST (f : CirFunc) (n1 n2 : String) : Bool :=
+  match intConsts f n1, intConsts f n2,
+      f.allOps.filter isNswAdd with
+  | [k1], [k2], [a1, a2] =>
+    match k1.result, k2.result with
+    | some c1, some c2 =>
+      let ops1 := headPctToks a1.head
+      let ops2 := headPctToks a2.head
+      ops1.contains c1 && !ops1.contains c2 &&
+      ops2.contains c2 && !ops2.contains c1
+    | _, _ => false
+  | _, _, _ => false
+
+/-- Structural sequential-rewriter skeleton, AST port of
+    `structuralSequentialReborrow`: void, three allocas, one
+    single-reference pointer param, no calls/comparisons/loops/
+    cleanup/traps/globals/strides. -/
+def structuralSequentialReborrowFrag (f : CirFunc) : Bool :=
+  f.sig.ret == "" &&
+  f.countOp "cir.alloca" == 3 &&
+  f.countOp "cir.call" == 0 &&
+  f.countOp "cir.cmp" == 0 &&
+  f.countOp "cir.for" == 0 &&
+  !f.allNames.any (fun n => n.startsWith "cir.cleanup") &&
+  !f.allNames.contains "cir.trap" &&
+  !f.allNames.contains "cir.get_global" &&
+  !f.allNames.contains "cir.ptr_stride" &&
+  match f.sig.params with
+  | [p] => p.singleRef && isPtrType p.ctype
+  | _ => false
+
+/-- Exact `alias_reborrow` admission shape (F1): the sequential-writer
+    skeleton (L2-ordered disjoint ranges, one shared address)
+    computing exactly `x + 1` then `x + 2`. -/
+def isReborrowFrag (f : CirFunc) : Bool :=
+  structuralSequentialReborrowFrag f &&
+  f.countOp "cir.store" == 5 &&
+  f.countOp "cir.load" == 6 &&
+  f.countOp "cir.const" == 2 &&
+  List.countP isNswAdd f.allOps == 2 &&
+  !f.allNames.contains "cir.if" &&
+  !f.allNames.contains "cir.scope" &&
+  reborrowConstUseAST f "1" "2" &&
+  hasSequentialWriterRangesAST f &&
+  reborrowSameAddressAST f
+
+/-- Exact `alias_reborrow34` admission shape (L1b): same skeleton with
+    `3`/`4` consts. Mutually exclusive with `isReborrowFrag` (the
+    const-use pins disagree). -/
+def isReborrow34Frag (f : CirFunc) : Bool :=
+  structuralSequentialReborrowFrag f &&
+  f.countOp "cir.store" == 5 &&
+  f.countOp "cir.load" == 6 &&
+  f.countOp "cir.const" == 2 &&
+  List.countP isNswAdd f.allOps == 2 &&
+  !f.allNames.contains "cir.if" &&
+  !f.allNames.contains "cir.scope" &&
+  reborrowConstUseAST f "3" "4" &&
+  hasSequentialWriterRangesAST f &&
+  reborrowSameAddressAST f
+
+/-- Sequential-writer recognition without a const-use pin (G2/L1b
+    deferred case): structural skeleton plus L2-ordered disjoint
+    ranges. Rejects loudly with the dedicated message. -/
+def isSequentialReborrowFrag (f : CirFunc) : Bool :=
+  structuralSequentialReborrowFrag f &&
+  hasSequentialWriterRangesAST f
 
 /-- `isPointType` over the AST: the `!rec_Point` alias or any
     Point-named spelling (mirrors the old gate exactly, including its

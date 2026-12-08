@@ -51,7 +51,8 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isNegFrag f || isSdivFrag f ||
   isBitwiseFrag "cir.xor" f || isBitwiseFrag "cir.and" f ||
   isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
-  isAddCallerFrag f || isAdd3Frag f
+  isAddCallerFrag f || isAdd3Frag f ||
+  isReborrowFrag f || isReborrow34Frag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/

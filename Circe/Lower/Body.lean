@@ -85,22 +85,6 @@ def resolveVal (st : LowerSt) (ctx : LowerCtx)
   | some (_, e) => some e
   | none => ctx.args.find? (fun p => p.1 == s) |>.map (·.2)
 
-/-- Tokens after the top-level `:` in a head (the result-type
-    signature). Heads of handled ops never contain a pre-signature
-    dict; one fails closed. -/
-def headSigToks : List HeadClause → Option (List CirTok)
-  | [] => none
-  | .tok (.colon) :: rest =>
-    some (rest.filterMap fun | .tok t => some t | _ => none)
-  | .tok _ :: rest => headSigToks rest
-  | .dict _ :: _ => none
-
-/-- First string literal in a head (alloca slot names). -/
-def headFirstStr : List HeadClause → Option String
-  | [] => none
-  | .tok (.str s) :: _ => some s
-  | _ :: rest => headFirstStr rest
-
 /-- Load through an SSA name: slots directly, or SSA holding a slot
     variable. -/
 def loadThrough (st : LowerSt) (ctx : LowerCtx)
@@ -125,11 +109,11 @@ def freshTemp (st : LowerSt) : LowerSt × String :=
 
 /-- ANF: computations bound as `let_` temporaries; reads (variables,
     literals, field projections) inline. The set is parity-driven:
-    only threaded arithmetic needs naming on the corpus (add3,
-    reborrow); projections stay inline for the struct shapes.
-    Reachable at top level in allowlisted shapes (pure regions
-    discard pushed statements, and no allowlisted region contains a
-    threaded computation). -/
+    only threaded arithmetic needs naming on the corpus (add3);
+    projections stay inline for the struct shapes. Reachable at top
+    level in allowlisted shapes (pure regions discard pushed
+    statements, and no allowlisted region contains a threaded
+    computation). -/
 def bindTemp (st : LowerSt) (ty : CType) (e : CExpr) : LowerSt × CExpr :=
   match e with
   | .var _ => (st, e)
@@ -631,6 +615,21 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
       some (p.name, .var name)
   let callDsts := if isAddCallerFrag f then ["t", "r"] else []
   let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts⟩
+  -- Fused reborrow leaves (F1/L1b): the value-slot machine cannot
+  -- thread multi-level pointer reloads (a load through a reloaded
+  -- pointer would read a stored int as an address, and it fails
+  -- closed). The frag pins — sequential ranges, one shared address,
+  -- exact consts — license direct emission of the fused canonical,
+  -- exactly as the old gate does.
+  match (if isReborrowFrag f then some (1, 2)
+    else if isReborrow34Frag f then some (3, 4) else none) with
+  | some (c1, c2) =>
+    match argSlots.find? (fun q => q.2 == 0) with
+    | some (slot, _) =>
+      some (.seq (.let_ "t" (.i 32) (.add (.var slot) (.lit (.i32 c1))))
+        (.return_ (.add (.var "t") (.lit (.i32 c2)))), .i 32)
+    | none => none
+  | none =>
   match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx f.body with
   | none => none
   | some (_, none) => none

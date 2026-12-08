@@ -209,11 +209,15 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
       rejectAt f.sig.name RejectCode.aliasReject msg
     else .ok ()
 
-/-- Post-allowlist checks that `2.1` dual-run inputs can hit
-    (borrow-after-free, escaping borrow, non-`choose` pointer return).
-    Heap/call disciplines, `oob`, struct/switch/loop checks, and
-    reborrow shapes belong to their families' slices. -/
+/-- Post-allowlist checks: borrow-after-free, escaping borrows,
+    non-`choose` pointer returns, and the deferred sequential-reborrow
+    shape (dedicated message, mirroring the old gate arm). -/
 def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
+  if isSequentialReborrowFrag f then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' reborrows one root through two sequential writers (the L2 live ranges are disjoint in order): writer admission is deferred — mutable writers need Iris framing over `Mem` (see docs/DELIVERED.md L.)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else
   let frees := f.callTargets.filter (fun c => c == "free" || c == "_ZdlPvm")
   if isPtrType f.sig.ret && !frees.isEmpty then
     let msg :=

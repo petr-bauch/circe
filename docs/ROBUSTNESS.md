@@ -254,7 +254,38 @@ Notable findings:
   known four (`add3` is verdict-independent); nothing else moved.
 - The reborrow trio stays out: its range analysis
   (`extractScopes`) and root analysis (`contentRoots`) are their
-  own slice (2.9). A
+  own slice (2.9).
+
+## Step 2.9 — sequential reborrowers (2026-12-07): done
+
+`alias_reborrow` + `alias_reborrow34` lower through a fused emit
+(`let t = x+c1; return t+c2`) licensed by three ported pins:
+structural skeleton, ordered const-use (`1/2`, `3/4` with the `!s32i`
+suffix discipline), L2-ordered disjoint use-ranges over op indices
+(AST port of `extractScopes`/`useFacts`, exact on region-free code),
+and the shared-address ultimate-root chase (AST port of
+`contentRoots`/`ultimateRoot`, with `Ref`-kinded slots). The
+dedicated sequential-reject arm is ported to the post-allowlist
+checks with the byte-identical message. `LowerParity` dual-runs 39
+cases — `LOWERPARITY-OK checks=107`, sweep 29 admits, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- The value-slot machine fundamentally cannot thread these bodies:
+  run 2's init copy observes run 1's stored int as a pointer, and
+  the `%11` load fails closed (proven by trace). Single-level
+  reloads (`incr`, pairs) are unaffected — only multi-level
+  pointer chains conflate. Fused emission under the full pins is
+  the honest mirror (the old gate does exactly the same).
+- The singleRef-`i32`→`mutBorrow` role tried and removed in 2.7 is
+  reinstated, now exercised by both admits (the old gate maps the
+  same shape to the `mutBorrow` canonical).
+- Pin strictness verified both directions on crafted variants:
+  swapped consts and `5/6` consts reject identically (dedicated
+  sequential message) on old and new. No corpus file exercises the
+  sequential-reject arm, so it has no committed dual-run case.
+- A `noalias` probe admits only the two new verdict-independent
+  cases beyond the known set. A
   singleRef-`i32`→`mutBorrow` role mapping was tried and removed
   again: unreached by any allowlisted shape, hence unproven.
 - `sum_caller` stays out: single call, but array-typed

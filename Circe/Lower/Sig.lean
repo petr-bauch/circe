@@ -127,7 +127,11 @@ def lowerRole (tab : CirTypeTable) (p : RawParam) : Option BorrowRole :=
       else if p.singleRef then
         match resolveStructDefAux 8 tab inner with
         | some _ => some .owned
-        | none => none
+        | none =>
+          -- Single-reference `i32` pointers lower as `mutBorrow`,
+          -- mirroring the old gate's sequential-reborrow mapping
+          -- (the F1/L1b leaves validate to `mutBorrow` canonicals).
+          if isI32 inner then some (.mutBorrow 0) else none
       else none
   else some .owned
 
