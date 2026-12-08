@@ -505,6 +505,37 @@ Notable findings:
   the literal callee string (`Lower` cannot import `Emit`); the
   splice is token-checked modulo that one substitution.
 
+## Step 2.19 — bare-pointer `incr` sig (2026-12-08): done
+
+`conc_incr_racy` (structurally a void `nsw` load-add-store, no
+lock calls survive in its CIR) joins the allowlist via a fixed
+`incr` sig arm: bare or `noalias` `i32` pointer → `mutBorrow`,
+void return. The old gate pins no attr on `incr` shapes, so both
+spellings lower identically; `lowerVoidReturn` recovers the stored
+value and its type downstream, yielding byte-identical `incrFunc`.
+Safety is untouched: under `noalias` the offender still fires
+(the bare param with a verdict claim rejects, as before), so the
+racy spelling admits only under the claim-free `unknown` verdict
+— the L-ptr exemption working exactly as designed. The DRF story
+stays where it belongs: the sequential gate functionalizes
+`*p = *p + 1`; the conc gate rejects the racy discipline
+separately. `LowerParity` dual-runs 90 file cases + 6 inline box
+cases (new: racy admit under `unknown`, `aliasReject` under
+`noalias` — both byte-identical) — `LOWERPARITY-OK checks=256`,
+sweep 62 admits (61 + 1), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `isIncrFrag` already admitted the racy shape (it pins no attr);
+  the gap was `lowerSig` alone: `lowerRole` maps only
+  `noalias`/`singleRef` pointers, so the bare param fell through
+  to the generic fallback. Fixed-sig arms keep closing these
+  attr-independent shapes one by one.
+- A side effect of the re-probe: the full-corpus gap sweep takes
+  5+ minutes now (more frags × more functions) and stdout to a
+  file is block-buffered, so a redirected run looks stuck until it
+  flushes. Stream through a pipe (`stdbuf -o0 ... | tee`) when
+  watching it.
+
 ## Step 2.17 — S3a loop trio (2026-12-08): done
 
 `nested_sum`, `skip_sum`, and `find_eq` join the allowlist — the
