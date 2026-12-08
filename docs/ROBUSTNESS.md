@@ -503,3 +503,13 @@ Notable findings:
   (including `break_`/`continue_`/`umul`) were extracted
   token-for-token from `Emit.Flow`; the one paren slip was caught
   by the build, not by review.
+
+## Tech debt (noted 2026-12-08, from 2.17 review)
+
+- `lowerBody`'s fused-entry chain is 9 match-levels deep
+  (reborrow → move_acc → cls_break → box → sum → sum_two →
+  nested → skip → find_eq → slot machine). It works and each arm
+  is a one-liner, but the next fused family should switch it to a
+  table-driven dispatch (`List (CirFunc → Bool × CoreIR)` first-match)
+  instead of adding a tenth level. Same for `isLowerableLeaf`'s
+  `||` chain and `lowerSigSum`'s if-chain if they keep growing.
