@@ -10,8 +10,10 @@ then the allowlist, then the slot-machine lowering:
   2.6: N6 leaves (`negFunc`/`sdivFunc`/u32 bitwise);
   2.7: `addCallerFunc` + singleRef `incr`;
   2.8: `add3Func`; 2.9: reborrow leaves;
-  2.10: M2b leaves (fused)) lower to byte-identical `Func`s
-  (proved by the dual-run suite).
+  2.10: M2b leaves (fused); 2.11: `accTwoFunc`;
+  2.12: `scopeEarlyFunc` + fused `moveAccFunc`;
+  2.13: reject parity; 2.14: `cls*` switch leaves (2.15: mstore))
+  lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
   mis-model. In particular the old gate's silent dropping of dead
@@ -56,7 +58,9 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
   isAddCallerFrag f || isAdd3Frag f ||
   isReborrowFrag f || isReborrow34Frag f ||
-  isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f
+  isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
+  isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isClsAddFrag f ||
+  isClsBreakFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=

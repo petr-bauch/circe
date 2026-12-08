@@ -54,11 +54,12 @@ structure LowerSt where
   ntmps : Nat
   topDst : Option String
   cleanupPending : Bool
+  doneBody : Option CStmt
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], [], [], [], 0, 0, none, false, none⟩
+  ⟨[], [], [], [], [], [], [], 0, 0, none, false, none, none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -384,6 +385,7 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
             else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y) (.i 64)
             else none
           else if isU64 rt then arith2b st ctx res a b (fun x y => .uadd x y) (.u 64)
+          else if isU32 rt then arith2b st ctx res a b (fun x y => .uadd x y) (.u 32)
           else none
         | _, _ => none
       | "cir.minus" =>
@@ -468,13 +470,16 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
       | _ => none
 termination_by f _ _ _ => f
 /-- Lower a top-level op sequence; stops at the first `return` (later
-    ops are dead) and yields its expression. -/
+    ops are dead) and yields its expression. Once `doneBody` is set
+    (exhaustive switch), the rest is dead: skip it without consuming
+    fuel. -/
 def lowerTopOps : Nat → LowerSt → LowerCtx → List CirOp →
     Option (LowerSt × Option CExpr)
   | 0, _, _, _ => none
   | _ + 1, st, _, [] => some (st, none)
   | f + 1, st, ctx, op :: rest =>
-    match lowerTopOp f st ctx op with
+    if st.doneBody.isSome then some (st, none)
+    else match lowerTopOp f st ctx op with
     | none => none
     | some (st', some e) => some (st', some e)
     | some (st', none) => lowerTopOps f st' ctx rest
@@ -629,12 +634,72 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
         if !r.labels.isEmpty then none
         else lowerTopOps f st ctx r.ops
       | _ => none
+    | "cir.switch" =>
+      match op.regions, headPctToks op.head with
+      | [r], [s] =>
+        match resolveVal st ctx s with
+        | none => none
+        | some sv =>
+          let cases := r.ops.filter (fun o => o.name == "cir.case")
+          let rest := r.ops.filter (fun o => o.name != "cir.case")
+          if !(rest.all isBareYield) then none
+          else match lowerSwitchCases f st ctx sv cases with
+          | none => none
+          | some (st', body) => some ({ st' with doneBody := some body }, none)
+      | _, _ => none
     -- Pure ops bind their value into the state; the bound value is
-    -- NOT a return (only `cir.return` terminates).
+    -- NOT a return (only `cir.return` terminates). -/
     | _ => match lowerPureOp f st ctx op with
       | none => none
       | some (st', _) => some (st', none)
 termination_by f _ _ _ => f
+
+/-- Thread switch cases into a nested `if_` chain. Each case lowers
+    against the pre-switch state and must return a value with no
+    pushed statements (pure value cases only). Fallthrough-empty
+    cases inherit the next case's ops. The last case must be the
+    default (no condition). -/
+def lowerSwitchCases : Nat → LowerSt → LowerCtx →
+    CExpr → List CirOp → Option (LowerSt × CStmt)
+  | 0, _, _, _, _ => none
+  | f + 1, st, ctx, sv, cases =>
+    let parseOne : CirOp → Option (Option CExpr × List CirOp) :=
+      fun op => match parseCaseHead op.head, caseBody op with
+      | some ("equal", some n), some r =>
+        match n.toNat? with
+        | none => none
+        | some k => some (some (.ueq sv (.lit (.u32 (BitVec.ofNat 32 k)))), r.ops)
+      | some ("default", none), some r => some (none, r.ops)
+      | _, _ => none
+    match cases.mapM parseOne with
+    | none => none
+    | some parsed =>
+      let filled := (parsed.reverse.foldl (fun acc_nxt p =>
+        match acc_nxt, p with
+        | (acc, next), (c, ops) =>
+          let ops' := if ops.all isBareYield then next else ops
+          ((c, ops') :: acc, ops')) ([], [])).1
+      match filled.mapM (fun cv =>
+        match cv with
+        | (c, ops) =>
+          match lowerTopOps f st ctx ops with
+          | some (st1, some e) =>
+            if st1.stmts.length != st.stmts.length then none
+            else some (c, e)
+          | _ => none) with
+      | none => none
+      | some vals =>
+        match vals.reverse with
+        | (none, vLast) :: rest =>
+          if rest.any (fun p => p.1.isNone) then none
+          else
+            let body := rest.foldl (fun acc cv =>
+              match cv with
+              | (some cond, v) => .if_ cond (.return_ v) acc
+              | (none, _) => acc) (.return_ vLast)
+            some (st, body)
+        | _ => none
+termination_by f _ _ _ _ => f
 end
 
 /-- Index of a name in a list, if present. -/
@@ -759,11 +824,24 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         (.seq (.callRet "u2" "_ZN3AccD2Ev" ["s1"])
               (.return_ (.var "r")))))))))), .i 32)
     | false =>
-      match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-      | none => none
-      | some (_, none) => none
-      | some (st', some e) =>
-        let retSt := match e with
+      match isClsBreakFrag f with
+      | true =>
+        some (.seq (.let_ "r" (.u 32) (.lit (.u32 99)))
+          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 0))) (.assign "r" (.lit (.u32 10))) .skip)
+          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 1))) (.assign "r" (.lit (.u32 20))) .skip)
+            (.return_ (.var "r")))), .u 32)
+      | false =>
+        match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+        | none => none
+        | some (st', none) =>
+          match st'.doneBody with
+          | some b =>
+            match ret with
+            | some ty => some (b, ty)
+            | none => none
+          | none => none
+        | some (st', some e) =>
+          let retSt := match e with
           | .tif c t e' => .if_ c (.return_ t) (.return_ e')
           | _ => .return_ e
         let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt

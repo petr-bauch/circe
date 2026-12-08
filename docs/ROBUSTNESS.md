@@ -387,3 +387,28 @@ Notable findings:
   the entry fuses instead of threading: no compositional state
   rule yields it, so the pins license direct canonical emission
   like the old gate.
+
+## Step 2.14 — `cls*` switch leaves (2026-12-08): done
+
+`cls`/`cls_dense`/`cls_fall`/`cls_add` thread through a new
+statement-level `cir.switch`: each case region lowers against the
+pre-switch state and must yield a value with no pushed statements,
+fallthrough-empty cases inherit the next case's ops, and the folded
+`if_` chain becomes a `doneBody` (post-switch code is dead, skipped
+in `lowerTopOps` and used as the whole body at final assembly).
+`cls_break` fuses — assign-regions have no threaded counterpart.
+Case admission is token-based (`switchCases`/`parseCaseHead` skip
+to the kind word, mirroring the old substring checks). The machine
+gains one arm the slice needs: wrapping-`u32` `cir.add` → `uadd`.
+`LowerParity` dual-runs 59 cases (5 new admits, all byte-identical)
+— `LOWERPARITY-OK checks=182`, sweep 50 admits (45 + 5), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Token heads open with delimiters (`(equal, …)` starts with
+  `openP`), so a first-word match fails closed on every case; the
+  skip-to-word recursion mirrors the old substring semantics.
+- The mutual block forces equation style: a term-style
+  `lowerSwitchCases` breaks `termination_by`, and the fuel match
+  (`f + 1` → predecessor `f` into `lowerTopOps`) is what licenses
+  the per-case recursive lowering.

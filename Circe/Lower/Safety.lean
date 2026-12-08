@@ -197,7 +197,9 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
   match forbiddenOpPreAST f text with
   | some w => some w
   | none =>
-    match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f
+    match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
+        isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
+        isClsAddFrag f || isClsBreakFrag f
       then none else forbiddenOpMidAST f) with
     | some w => some w
     | none => forbiddenOpPostAST f text
