@@ -122,9 +122,12 @@ def hasSmallWidthAST (f : CirFunc) : Bool :=
 /-- `forbiddenOp` over the AST: exact old needles and messages,
     in old order. Textual arms run on the canonical rendering (which
     preserves every needle: op names, `@`-callees, attrs, and type
-    spellings; locs and loop hints carry none of them). -/
-def forbiddenOpAST (f : CirFunc) : Option String :=
-  let text := renderNormFunc f
+    spellings; locs and loop hints carry none of them). Split in
+    three so the middle (`cleanup` / `trap` / `switch`) can be
+    skipped for exactly-admitted shapes carrying them (the old gate
+    checks those shapes before `forbiddenOp`; the messages name the
+    exemption). -/
+def forbiddenOpPreAST (f : CirFunc) (text : String) : Option String :=
   if f.allNames.contains "cir.try" then
     some "exception handling (`cir.try`/cleanup/EH)"
   else if containsSubstr text "landingpad" then
@@ -164,19 +167,39 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
     some "variable-length array (`stack_restore`: no VLAs in v0.1)"
   else if containsSubstr text "va_arg" then
     some "variadic arguments (`va_arg`: no variadics in v0.1)"
-  else if f.allNames.any (fun n => n.startsWith "cir.cleanup") then
+  else none
+
+/-- Middle `forbiddenOp` arms (`cleanup` / `trap` / `switch`):
+    skipped exactly for shapes the old gate admits carrying them. -/
+def forbiddenOpMidAST (f : CirFunc) : Option String :=
+  if f.allNames.any (fun n => n.startsWith "cir.cleanup") then
     some "cleanup region (`cir.cleanup`: destructor / EH cleanup lowering — outside the v0.1 Ownable-C subset; admitted only in the exact M2b / N4b / N4d-iv-b1-dtor shapes, see docs/ROADMAP.md M2)"
   else if f.allNames.contains "cir.trap" then
     some "trap (`cir.trap`: unreachable terminator — outside the v0.1 Ownable-C subset; admitted only in the exact M2b / N4b / O2 shapes, see docs/ROADMAP.md M2)"
   else if f.allNames.contains "cir.switch" then
     some "`switch` (`cir.switch`: lower to an if-chain before CIR or it is rejected)"
-  else if countBounded text "cir.br" != 0 then
+  else none
+
+/-- Trailing `forbiddenOp` arms. -/
+def forbiddenOpPostAST (f : CirFunc) (text : String) : Option String :=
+  if countBounded text "cir.br" != 0 then
     some "unstructured branch (`cir.br` from `goto`: no `goto` in v0.1; structured `cir.cond_br`/`cir.for` only)"
   else if containsSubstr text "bitfield" then
     some "bitfield (no bitfields in v0.1)"
   else if hasWrappingSignedArithAST f then
     some "signed wrapping arithmetic without `nsw` (signed overflow is UB in C: mark the op `nsw` or use unsigned arithmetic)"
   else none
+
+/-- `forbiddenOp` over the AST, in old order, with the middle arms
+    skipped for exactly-admitted shapes carrying them. -/
+def forbiddenOpAST (f : CirFunc) : Option String :=
+  let text := renderNormFunc f
+  match forbiddenOpPreAST f text with
+  | some w => some w
+  | none =>
+    match (if isAccTwoFrag f then none else forbiddenOpMidAST f) with
+    | some w => some w
+    | none => forbiddenOpPostAST f text
 
 
 /-- The alias-discipline pre-pass (rule 1 + verdict demand +

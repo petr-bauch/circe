@@ -312,3 +312,31 @@ Notable findings:
   delta spill, impossible from CIRGen) fall back loudly via a
   dedicated `isAccLeaf` gate — never threaded, since the machine
   cannot express field-erasing signatures.
+
+## Step 2.11 — M2b entry `acc_two` (2026-12-07): done
+
+The entry threads five calls through `cleanup.scope` regions: the
+body region returns its value, the `cleanup normal` region runs the
+dtor, and the whole is wrapped in `.cleanup`. New machinery:
+bare-`yield` skipping (cleanup-normal terminator), per-shape
+multi-call destinations (`s0`–`s3`, `u`), erased-object operands
+(the `Acc` alloca resolves to the threaded state var, dropped with
+no state yet), void calls (bind nothing, destination still
+threads), and a frag-gated trailing-`cir.trap` strip. The safety
+pre-pass splits `forbiddenOp` into pre/mid/post so the
+`cleanup`/`trap`/`switch` arms skip exactly the admitted entry
+(the old gate checks those shapes before `forbiddenOp`).
+`LowerParity` dual-runs 53 cases — `LOWERPARITY-OK checks=146`,
+sweep 42 admits, full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- A fuel-shape bug bit during the slice: the trap strip switched
+  the budget to top-level-only `bodyOps.length`, starving nested
+  region lowering (`choose` failed with an empty silent arm five
+  levels down). The budget stays `f.allOps.length` (which counts
+  nested ops, as in 2.10); the strip only shortens the list.
+- The entry's `Acc` operand resolves through the struct-typed
+  alloca (alias-aware via the type table), not the ptr-to-ptr
+  `Ref` check used for reborrow address identity — different
+  question, different helper (`allocaHoldsStruct`).
+- A `noalias` probe adds only the four known verdict-driven cases.

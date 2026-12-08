@@ -26,6 +26,7 @@ Non-goals (documented divergences, each loud via generic fallback):
 import Circe.CirAST
 import Circe.Parser
 import Circe.CirNorm
+import Circe.Lower.Sig
 
 namespace Lower
 
@@ -88,6 +89,14 @@ def argIdxOf (s : String) : Option Nat :=
   | 'a' :: 'r' :: 'g' :: digs =>
     if digs.isEmpty then none else (String.ofList digs).toNat?
   | _ => none
+
+/-- A region with the given kind occurs anywhere under the ops
+    (nested regions included; fuel-bounded). -/
+def hasRegionKindAux : Nat → List CirOp → String → Bool
+  | 0, _, _ => false
+  | f + 1, ops, k =>
+    ops.any fun op => op.regions.any fun r =>
+      r.kind == k || hasRegionKindAux f r.ops k
 
 /-- Does any head token equal `w` (dicts included)? -/
 def headHasWord (h : List HeadClause) (w : String) : Bool :=
@@ -566,6 +575,55 @@ def isCondPairFrag (f : CirFunc) : Bool :=
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f
 
+/-- Per-callee `cir.call` count on the AST (mirrors
+    `opCount text "cir.call @name("`: one op per line, exact name). -/
+def callCountTo (f : CirFunc) (callee : String) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.call" && op.callTargets == [callee]).length
+
+/-- `isAccTwoExemptText` over the AST: a `cir.cleanup.scope` /
+    `cleanup normal` region pair closed by the unreachable `cir.trap`,
+    with exactly the `acc_two` call multiset (1 ctor + 2 `add` + 1
+    `get` + 1 dtor, 5 `cir.call` sites) and no EH or heap. The
+    `personality` needle is vacuous on function slices (module-level
+    attr, present in neither old slices nor the AST). -/
+def isAccTwoExemptTextAST (f : CirFunc) : Bool :=
+  f.allNames.contains "cir.cleanup.scope" &&
+  hasRegionKindAux 8 f.body "normal" &&
+  f.allNames.contains "cir.trap" &&
+  callsFuncAST f "_ZN3AccC2Ev" &&
+  callsFuncAST f "_ZN3Acc3addEi" &&
+  callsFuncAST f "_ZNK3Acc3getEv" &&
+  callsFuncAST f "_ZN3AccD2Ev" &&
+  f.countOp "cir.call" == 5 &&
+  callCountTo f "_ZN3Acc3addEi" == 2 &&
+  callCountTo f "_ZN3AccC2Ev" == 1 &&
+  callCountTo f "_ZNK3Acc3getEv" == 1 &&
+  callCountTo f "_ZN3AccD2Ev" == 1 &&
+  !f.allNames.contains "cir.try" &&
+  !hasRegionKindAux 8 f.body "cleanup eh" &&
+  !hasMallocFreeText f
+
+/-- The M2b entry: two by-value `i32`s, `i32` return, the exempt
+    cleanup/call text, no self-call, no local arithmetic or field
+    access. -/
+def isAccTwoFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    noBCSwitchAST f &&
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    isAccTwoExemptTextAST f &&
+    !callsFuncAST f f.sig.name &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
 /-- All `(result, name)` of `cir.alloca` ops, in source order. -/
 def allocaSlots (f : CirFunc) : List (String × String) :=
   f.allOps.filterMap fun op =>
@@ -584,6 +642,20 @@ def allocaIsRef (f : CirFunc) (ssa : String) : Bool :=
     match headSigToks op.head with
     | some (.bang "cir.ptr" :: .openA :: .bang "cir.ptr" :: _) => true
     | _ => false
+
+/-- An alloca whose slot holds an erased struct object: the ctype is
+    a pointer whose pointee resolves (via the module table, so
+    aliases count) to a struct. Unlike `allocaIsRef` (address
+    identity for reborrows), this marks value-erased state. -/
+def allocaHoldsStruct (f : CirFunc) (ssa : String) : Bool :=
+  match f.allOps.find? (fun op => op.name == "cir.alloca" && op.result == some ssa) with
+  | none => false
+  | some op =>
+    match headSigToks op.head with
+    | none => false
+    | some ty => match ptrInner (renderToks ty) with
+      | none => false
+      | some inner => (resolveStructDefAux 8 f.types inner).isSome
 
 /-- 1-based op indices whose operands resolve (load-chase) to the
     given alloca SSA; the alloca op itself never matches (no `%`

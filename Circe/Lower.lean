@@ -55,7 +55,8 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isBitwiseFrag "cir.xor" f || isBitwiseFrag "cir.and" f ||
   isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
   isAddCallerFrag f || isAdd3Frag f ||
-  isReborrowFrag f || isReborrow34Frag f
+  isReborrowFrag f || isReborrow34Frag f ||
+  isAccTwoFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=

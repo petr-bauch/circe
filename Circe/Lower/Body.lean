@@ -52,11 +52,12 @@ structure LowerSt where
   stmts : List CStmt
   ncalls : Nat
   ntmps : Nat
+  cleanupPending : Bool
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], [], [], [], 0, 0, none⟩
+  ⟨[], [], [], [], [], [], [], 0, 0, false, none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -70,13 +71,17 @@ def LowerSt.setSlot (st : LowerSt) (name : String) (info : SlotInfo) : LowerSt :
 
 /-- Lowering context: static per-function info. `callDsts` names successive
     `callRet` destinations for multi-call shapes (empty means the
-    single-call `"s"` default); populated per allowlist shape. -/
+    single-call `"s"` default); populated per allowlist shape.
+    `erasedObjs` are alloca SSAs holding erased struct objects (the
+    `Acc` value): passed as the threaded state var instead of an
+    environment name, dropped when there is no state yet. -/
 structure LowerCtx where
   args : List (String × CExpr)
   params : List (CType × BorrowRole)
   ret : Option CType
   argSlots : List (String × Nat)
   callDsts : List String
+  erasedObjs : List String
 
 /-- Resolve an SSA name to a value: temporaries, then `%argK`. -/
 def resolveVal (st : LowerSt) (ctx : LowerCtx)
@@ -527,21 +532,57 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
       | _, _ => none
     | "cir.call" =>
       match op.result, op.callTargets with
-      | some res, [callee] =>
+      | res, [callee] =>
         if op.head.any (fun | .dict _ => true | .tok _ => false) then none
-        else match (headPctToks op.head).mapM (resolveVarName st ctx) with
+        else match (headPctToks op.head).mapM fun a =>
+          match resolveVarName st ctx a with
+          | some v => some (some v)
+          | none =>
+            -- Erased-object operands (the `Acc` value alloca): the
+            -- threaded state var, or dropped when there is no state yet
+            -- (the ctor takes the bare object). Anything else
+            -- unresolvable fails closed, as before.
+            if ctx.erasedObjs.contains a then
+              some ((ctx.callDsts.take st.ncalls).getLast?)
+            else none with
           | none => none
           -- Destination mirrors the old canonical per-shape naming
           -- (`"s"` for single-call shapes, shape-specific names
           -- thereafter); admission guarantees the exact shape, so no
-          -- other name can occur here.
-          | some names =>
+          -- other name can occur here. Void calls (no result SSA)
+          -- bind nothing; the destination still threads forward.
+          | some args =>
+            let names := args.filterMap id
             let dst := (ctx.callDsts.drop st.ncalls).head?.getD "s"
+            let vals' := match res with
+              | some r => (r, .var dst) :: st.vals
+              | none => st.vals
             some ({ st with
               stmts := st.stmts ++ [.callRet dst callee names],
               ncalls := st.ncalls + 1,
-              vals := (res, .var dst) :: st.vals }, none)
+              vals := vals' }, none)
       | _, _ => none
+    | "cir.cleanup.scope" =>
+      match op.regions with
+      | [r1, r2] =>
+        match (if r1.kind == "normal" then (r2, r1) else (r1, r2)) with
+        | (bodyR, normalR) =>
+          if normalR.kind != "normal" then none
+          else match lowerTopOps f st ctx bodyR.ops with
+          | none => none
+          | some (_, none) => none
+          | some (st1, some retVal) =>
+            match lowerTopOps f st1 ctx normalR.ops with
+            | none => none
+            | some (_, some _) => none
+            | some (st2, none) =>
+              if st2.cleanupPending then none
+              else some ({ st2 with cleanupPending := true }, some retVal)
+      | _ => none
+    | "cir.yield" =>
+      match headPctToks op.head with
+      | [] => some (st, none)
+      | _ => none
     | "cir.return" =>
       match ctx.ret, headPctToks op.head with
       | some _, [v] => match resolveVal st ctx v with
@@ -639,8 +680,21 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         | some (slot, _) => slot
         | none => p.name
       some (p.name, .var name)
-  let callDsts := if isAddCallerFrag f then ["t", "r"] else []
-  let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts⟩
+  let callDsts := if isAddCallerFrag f then ["t", "r"]
+    else if isAccTwoFrag f then ["s0", "s1", "s2", "s3", "u"]
+    else []
+  let erasedObjs := f.allOps.filterMap fun op =>
+    if op.name != "cir.alloca" then none
+    else match op.result with
+    | some res => if allocaHoldsStruct f res then some res else none
+    | none => none
+  let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts, erasedObjs⟩
+  -- Trailing unreachable `cir.trap` after the entry cleanup scope
+  -- (pinned by the entry frag; the scope's body already returned).
+  let bodyOps := match isAccTwoFrag f, f.body.reverse with
+    | true, last :: rest =>
+      if last.name == "cir.trap" then rest.reverse else f.body
+    | _, _ => f.body
   -- Fused reborrow leaves (F1/L1b): the value-slot machine cannot
   -- thread multi-level pointer reloads (a load through a reloaded
   -- pointer would read a stored int as an address, and it fails
@@ -656,7 +710,7 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         (.return_ (.add (.var "t") (.lit (.i32 c2)))), .i 32)
     | none => none
   | none =>
-  match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx f.body with
+  match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
   | none => none
   | some (_, none) => none
   | some (st', some e) =>
@@ -664,6 +718,7 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
       | .tif c t e' => .if_ c (.return_ t) (.return_ e')
       | _ => .return_ e
     let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+    let body := if st'.cleanupPending then .cleanup body else body
     match ret with
     | some ty => some (body, ty)
     | none =>
