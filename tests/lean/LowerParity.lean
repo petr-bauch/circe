@@ -85,7 +85,10 @@ def knownAdmits : List (String × String) :=
   , ("tests/cir/overload_add.cir", "_Z3addii")
   , ("tests/cir/wr_pair.cir", "wr_pair")
   , ("tests/cir/cond_pair.cir", "cond_pair")
+  , ("tests/cir/add64.cir", "add64")
+  , ("tests/cir/addu64.cir", "addu64")
   , ("tests/cir/tadd.cir", "_Z4taddIiET_S0_S0_")
+  , ("tests/cir/tadd.cir", "_Z4taddIlET_S0_S0_")
   , ("tests/robust/robust_two_ba.cir", "ord_add_a")
   , ("tests/robust/robust_two_ba.cir", "ord_add_b")
   ]
@@ -135,7 +138,10 @@ def main : IO Unit := do
     , ("tests/cir/overload_add.cir", "_Z3addii", ⟨"_Z3addii", .unknown⟩)
     , ("tests/cir/wr_pair.cir", "wr_pair", ⟨"wr_pair", .noalias⟩)
     , ("tests/cir/cond_pair.cir", "cond_pair", ⟨"cond_pair", .noalias⟩)
+    , ("tests/cir/add64.cir", "add64", ⟨"add64", .unknown⟩)
+    , ("tests/cir/addu64.cir", "addu64", ⟨"addu64", .unknown⟩)
     , ("tests/cir/tadd.cir", "_Z4taddIiET_S0_S0_", ⟨"_Z4taddIiET_S0_S0_", .unknown⟩)
+    , ("tests/cir/tadd.cir", "_Z4taddIlET_S0_S0_", ⟨"_Z4taddIlET_S0_S0_", .unknown⟩)
     , ("tests/robust/robust_two_ba.cir", "ord_add_a", ⟨"ord_add_a", .unknown⟩)
     , ("tests/robust/robust_two_ba.cir", "ord_add_b", ⟨"ord_add_b", .unknown⟩)
     ]

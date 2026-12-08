@@ -361,12 +361,13 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
       | "cir.add" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
-          if !(headStartsWord op.head "nsw") then none
-          else
-            let rt := renderToks ty
+          let rt := renderToks ty
+          if headStartsWord op.head "nsw" then
             if isI32 rt then arith2b st ctx res a b (fun x y => .add x y)
             else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y)
             else none
+          else if isU64 rt then arith2b st ctx res a b (fun x y => .uadd x y)
+          else none
         | _, _ => none
       | "cir.cast" =>
         if headStartsWord op.head "bool_to_int" then

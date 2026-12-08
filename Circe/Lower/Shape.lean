@@ -144,6 +144,42 @@ def isIncrFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.while"
   | _ => false
 
+/-- `isAdd64Shape` over the AST (2.5 allowlist, `add64` family):
+    same skeleton as `isAddFrag` at width 64. -/
+def isAdd64Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI64 a.ctype && isI64 b.ctype && isI64 f.sig.ret &&
+    hasNswAdd f && arithOpCountAST f == 1 &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `isAddu64Shape` over the AST (2.5 allowlist, `addu64` family):
+    wrapping unsigned addition — a `cir.add` with no `nsw` anywhere. -/
+def isAddu64Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isU64 a.ctype && isU64 b.ctype && isU64 f.sig.ret &&
+    f.allNames.contains "cir.add" &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    arithOpCountAST f == 1 &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
 /-- `isChooseShape` over the AST (2.1 allowlist, `choose` family). -/
 def isChooseFrag (f : CirFunc) : Bool :=
   match f.sig.params with

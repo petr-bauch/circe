@@ -173,3 +173,23 @@ Notable findings:
   as the 2.1 hybrids, unobserved on the corpus.
 - The placement pin initially failed on `cond_pair` itself because
   stores carry no result SSA; operand-pattern membership fixed it.
+
+## Step 2.5 — 64-bit adds `add64`/`addu64` (2026-12-07): done
+
+Same `.add` slot machinery at width 64 (`add64` needed admission
+only — the body already handled `i64`; `addu64` adds one `.uadd`
+arm for `nsw`-less `u64` adds, with the `nsw`/wrapping split
+preserved exactly). The allowlist mirrors `isAdd64Shape` /
+`isAddu64Shape`, including the unsigned shape's no-`nsw`-anywhere
+conjunct (checked on the canonical render). `LowerParity`
+dual-runs 27 cases — `LOWERPARITY-OK checks=72`, sweep 18 admits,
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The sweep found the `long` template sibling `_Z4taddIlET_S0_S0_`
+  in `tadd.cir` (the old 64-bit predicates are name-agnostic like
+  the 32-bit one); it dual-runs byte-identical.
+- `add3` (`_Z3addiii`, two threaded adds + `let_`) stays out: its
+  canonical `let_` needs an ANF-ization policy the slot machine
+  does not have yet. Same for the N6 single-op leaves (`neg`,
+  `sdiv`, bitwise): new pure-op arms, next slice.
