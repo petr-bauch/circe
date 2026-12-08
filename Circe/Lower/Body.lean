@@ -52,12 +52,13 @@ structure LowerSt where
   stmts : List CStmt
   ncalls : Nat
   ntmps : Nat
+  topDst : Option String
   cleanupPending : Bool
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], [], [], [], 0, 0, false, none⟩
+  ⟨[], [], [], [], [], [], [], 0, 0, none, false, none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -74,7 +75,9 @@ def LowerSt.setSlot (st : LowerSt) (name : String) (info : SlotInfo) : LowerSt :
     single-call `"s"` default); populated per allowlist shape.
     `erasedObjs` are alloca SSAs holding erased struct objects (the
     `Acc` value): passed as the threaded state var instead of an
-    environment name, dropped when there is no state yet. -/
+    environment name, dropped when there is no state yet.
+    `inBranch` marks region threading inside `cir.if` (branch calls
+    name globally but do not advance the threaded state). -/
 structure LowerCtx where
   args : List (String × CExpr)
   params : List (CType × BorrowRole)
@@ -82,6 +85,7 @@ structure LowerCtx where
   argSlots : List (String × Nat)
   callDsts : List String
   erasedObjs : List String
+  inBranch : Bool
 
 /-- Resolve an SSA name to a value: temporaries, then `%argK`. -/
 def resolveVal (st : LowerSt) (ctx : LowerCtx)
@@ -425,6 +429,13 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
           else if d == "right" then arith2b st ctx res a b (fun x y => .bshr x y) (.u 32)
           else none
         | _, _ => none
+      | "cir.cmp" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if headStartsWord op.head "eq" && isI32 (renderToks ty) then
+            arith2b st ctx res a b (fun x y => .ueq x y) (.bool)
+          else none
+        | _, _ => none
       | "cir.cast" =>
         if headStartsWord op.head "bool_to_int" then
           match headPctToks op.head with
@@ -521,14 +532,32 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
         else match resolveVal st ctx c with
         | none => none
         | some cv =>
-          match lowerTopOps f st ctx r.ops with
+          match lowerTopOps f st { ctx with inBranch := true } r.ops with
           | none => none
-          | some (_, some _) => none
-          | some (st', none) =>
-            if st'.stmts.length != st.stmts.length then none
-            else match wrapChanged cv st st' (changedSlots st st') with
-            | none => none
-            | some st'' => some (st'', none)
+          | some (st1, ret1) =>
+            let pushed := st1.stmts.drop (st.stmts.length)
+            match ret1 with
+            | none =>
+              -- Value position (2.4): no statements may be pushed
+              -- (they would escape the value position); changed
+              -- slots tif-wrap (empty change list passes through).
+              if !pushed.isEmpty then none
+              else match wrapChanged cv st st1 (changedSlots st st1) with
+              | none => none
+              | some st'' => some (st'', none)
+            | some e =>
+              if pushed.isEmpty then
+                -- Pure value return with no statements: no
+                -- allowlisted shape needs it; fail closed.
+                none
+              else
+                -- Statement position, early return: the branch
+                -- terminates the function; continue with pre-branch
+                -- state (counters advanced past the branch's names).
+                let thenB := pushed.foldr (fun s acc => .seq s acc) (.return_ e)
+                some ({ st with
+                  stmts := st.stmts ++ [.if_ cv thenB .skip],
+                  ncalls := st1.ncalls, ntmps := st1.ntmps }, none)
       | _, _ => none
     | "cir.call" =>
       match op.result, op.callTargets with
@@ -540,10 +569,10 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
           | none =>
             -- Erased-object operands (the `Acc` value alloca): the
             -- threaded state var, or dropped when there is no state yet
-            -- (the ctor takes the bare object). Anything else
-            -- unresolvable fails closed, as before.
-            if ctx.erasedObjs.contains a then
-              some ((ctx.callDsts.take st.ncalls).getLast?)
+            -- (the ctor takes the bare object). State advances only on
+            -- the straight-line path — branch calls name globally but
+            -- leave it. Anything else unresolvable fails closed.
+            if ctx.erasedObjs.contains a then some st.topDst
             else none with
           | none => none
           -- Destination mirrors the old canonical per-shape naming
@@ -560,6 +589,7 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
             some ({ st with
               stmts := st.stmts ++ [.callRet dst callee names],
               ncalls := st.ncalls + 1,
+              topDst := if ctx.inBranch then st.topDst else some dst,
               vals := vals' }, none)
       | _, _ => none
     | "cir.cleanup.scope" =>
@@ -662,6 +692,11 @@ def lowerAccLeafFull (f : CirFunc) : Option Func :=
   else if isAccDtorFrag f then
     some ⟨f.sig.name, [{ name := "t", ty := .i 32, role := .owned }],
       .i 32, .return_ (.var "t")⟩
+  else if isAccMoveCtorFrag f then
+    some ⟨f.sig.name,
+      [{ name := "d", ty := .i 32, role := .owned },
+       { name := "s", ty := .i 32, role := .owned }],
+      .i 32, .return_ (.var "s")⟩
   else none
 
 /-- Lower a body to its returned statement and type. `params` come
@@ -682,13 +717,14 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
       some (p.name, .var name)
   let callDsts := if isAddCallerFrag f then ["t", "r"]
     else if isAccTwoFrag f then ["s0", "s1", "s2", "s3", "u"]
+    else if isScopeEarlyFrag f then ["s0", "s1", "r1", "s2", "r", "u"]
     else []
   let erasedObjs := f.allOps.filterMap fun op =>
     if op.name != "cir.alloca" then none
     else match op.result with
     | some res => if allocaHoldsStruct f res then some res else none
     | none => none
-  let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts, erasedObjs⟩
+  let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts, erasedObjs, false⟩
   -- Trailing unreachable `cir.trap` after the entry cleanup scope
   -- (pinned by the entry frag; the scope's body already returned).
   let bodyOps := match isAccTwoFrag f, f.body.reverse with
@@ -710,20 +746,33 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         (.return_ (.add (.var "t") (.lit (.i32 c2)))), .i 32)
     | none => none
   | none =>
-  match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-  | none => none
-  | some (_, none) => none
-  | some (st', some e) =>
-    let retSt := match e with
-      | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-      | _ => .return_ e
-    let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-    let body := if st'.cleanupPending then .cleanup body else body
-    match ret with
-    | some ty => some (body, ty)
-    | none =>
-      match st'.retTy with
+    match isMoveAccFrag f with
+    | true =>
+      some (.cleanup
+        (.seq (.callRet "s0" "_ZN3AccC2Ev" [])
+        (.seq (.callRet "s1" "_ZN3Acc3addEi" ["s0", "a"])
+        (.seq (.callRet "d1" "_ZN3AccC2EOS_" ["s0", "s1"])
+        (.seq (.assign "s1" (.lit (.i32 0)))
+        (.seq (.callRet "d2" "_ZN3Acc3addEi" ["d1", "b"])
+        (.seq (.callRet "r" "_ZNK3Acc3getEv" ["d2"])
+        (.seq (.callRet "u1" "_ZN3AccD2Ev" ["r"])
+        (.seq (.callRet "u2" "_ZN3AccD2Ev" ["s1"])
+              (.return_ (.var "r")))))))))), .i 32)
+    | false =>
+      match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
       | none => none
-      | some ty => some (body, ty)
+      | some (_, none) => none
+      | some (st', some e) =>
+        let retSt := match e with
+          | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+          | _ => .return_ e
+        let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+        let body := if st'.cleanupPending then .cleanup body else body
+        match ret with
+        | some ty => some (body, ty)
+        | none =>
+          match st'.retTy with
+          | none => none
+          | some ty => some (body, ty)
 
 end Lower

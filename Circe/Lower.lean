@@ -56,11 +56,12 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
   isAddCallerFrag f || isAdd3Frag f ||
   isReborrowFrag f || isReborrow34Frag f ||
-  isAccTwoFrag f
+  isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
-  isAccCtorFrag f || isAccAddFrag f || isAccGetFrag f || isAccDtorFrag f
+  isAccCtorFrag f || isAccAddFrag f || isAccGetFrag f || isAccDtorFrag f ||
+  isAccMoveCtorFrag f
 
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/

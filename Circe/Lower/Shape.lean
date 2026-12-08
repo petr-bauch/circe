@@ -575,6 +575,7 @@ def isCondPairFrag (f : CirFunc) : Bool :=
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f
 
+
 /-- Per-callee `cir.call` count on the AST (mirrors
     `opCount text "cir.call @name("`: one op per line, exact name). -/
 def callCountTo (f : CirFunc) (callee : String) : Nat :=
@@ -982,6 +983,117 @@ def isTranslateFrag (f : CirFunc) : Bool :=
     hasNswAdd f &&
     !hasNonHeapCallAST f &&
     !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- `isScopeEarlyExemptText` over the AST: a `cir.cleanup.scope` /
+    `cleanup normal` region pair closed by the unreachable `cir.trap`,
+    with exactly the `scope_early` call multiset (1 ctor + 2 `add` +
+    2 `get` + 1 dtor, 6 `cir.call` sites) and no EH or heap. -/
+def isScopeEarlyExemptTextAST (f : CirFunc) : Bool :=
+  f.allNames.contains "cir.cleanup.scope" &&
+  hasRegionKindAux 8 f.body "normal" &&
+  f.allNames.contains "cir.trap" &&
+  callsFuncAST f "_ZN3AccC2Ev" &&
+  callsFuncAST f "_ZN3Acc3addEi" &&
+  callsFuncAST f "_ZNK3Acc3getEv" &&
+  callsFuncAST f "_ZN3AccD2Ev" &&
+  f.countOp "cir.call" == 6 &&
+  callCountTo f "_ZN3AccC2Ev" == 1 &&
+  callCountTo f "_ZN3Acc3addEi" == 2 &&
+  callCountTo f "_ZNK3Acc3getEv" == 2 &&
+  callCountTo f "_ZN3AccD2Ev" == 1 &&
+  !f.allNames.contains "cir.try" &&
+  !hasRegionKindAux 8 f.body "cleanup eh" &&
+  !hasMallocFreeText f
+
+/-- The N4b `scope_early` entry: two by-value `i32`s, `i32` return,
+    the exempt scope, one `cir.cmp eq` + `cir.if` early return. -/
+def isScopeEarlyFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    noBCSwitchAST f &&
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    isScopeEarlyExemptTextAST f &&
+    f.allOps.any (fun op => op.name == "cir.cmp" && headStartsWord op.head "eq") &&
+    f.allNames.contains "cir.if" &&
+    !callsFuncAST f f.sig.name &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- `isMoveAccExemptText` over the AST: nested `cir.cleanup.scope` /
+    `cleanup normal` regions closed by `cir.trap`, with exactly the
+    `move_acc` call multiset (1 default ctor + 1 move ctor + 2 `add` +
+    1 `get` + 2 dtors, 7 sites) and no EH or heap. -/
+def isMoveAccExemptTextAST (f : CirFunc) : Bool :=
+  f.allNames.contains "cir.cleanup.scope" &&
+  hasRegionKindAux 8 f.body "normal" &&
+  f.allNames.contains "cir.trap" &&
+  callsFuncAST f "_ZN3AccC2Ev" &&
+  callsFuncAST f "_ZN3AccC2EOS_" &&
+  callsFuncAST f "_ZN3Acc3addEi" &&
+  callsFuncAST f "_ZNK3Acc3getEv" &&
+  callsFuncAST f "_ZN3AccD2Ev" &&
+  f.countOp "cir.call" == 7 &&
+  callCountTo f "_ZN3AccC2Ev" == 1 &&
+  callCountTo f "_ZN3AccC2EOS_" == 1 &&
+  callCountTo f "_ZN3Acc3addEi" == 2 &&
+  callCountTo f "_ZNK3Acc3getEv" == 1 &&
+  callCountTo f "_ZN3AccD2Ev" == 2 &&
+  !f.allNames.contains "cir.try" &&
+  !hasRegionKindAux 8 f.body "cleanup eh" &&
+  !hasMallocFreeText f
+
+/-- The N4b `move_acc` entry (fused): two by-value `i32`s, `i32`
+    return, the exempt nested-cleanup scope. -/
+def isMoveAccFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    noBCSwitchAST f &&
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    isMoveAccExemptTextAST f &&
+    !callsFuncAST f f.sig.name &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The N4b move-ctor leaf (fused): two single-reference `Acc`
+    pointers, void return, the `cxx_ctor` + `, move>` marker,
+    `get_member` + `cir.const 0`, no arithmetic. -/
+def isAccMoveCtorFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [dst, src] =>
+    noBCSwitchAST f &&
+    isPtrType dst.ctype && dst.singleRef &&
+    (match ptrInner dst.ctype with | some inner => isAccTypeName inner | none => false) &&
+    isPtrType src.ctype && src.singleRef &&
+    (match ptrInner src.ctype with | some inner => isAccTypeName inner | none => false) &&
+    f.sig.ret == "" &&
+    containsSubstr f.linkage "cxx_ctor" &&
+    containsSubstr f.linkage ", move>" &&
+    f.allNames.contains "cir.get_member" &&
+    f.allNames.contains "cir.const" &&
+    containsSubstr (renderNormFunc f) "#cir.int<0>" &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
     !f.allNames.contains "cir.ternary" &&
     !f.allNames.contains "cir.for" &&
     !f.allNames.contains "cir.if" &&

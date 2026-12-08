@@ -340,3 +340,28 @@ Notable findings:
   `Ref` check used for reborrow address identity — different
   question, different helper (`allocaHoldsStruct`).
 - A `noalias` probe adds only the four known verdict-driven cases.
+
+## Step 2.12 — entries `scope_early` + `move_acc`, move-ctor leaf (2026-12-07): done
+
+`scope_early` threads through the new statement-level `cir.if`:
+branches may push calls and return, and an early-returning branch
+continues with pre-branch state (only the call/temporary counters
+advance). Its condition needs `cir.cmp eq` → `ueq` (new pure arm).
+`move_acc` (nested cleanups, move-ctor, explicit `assign`) and the
+`_ZN3AccC2EOS_` leaf lower through fused emission with the full
+call multiset pinned; the `", move>"` linkage marker distinguishes
+the move ctor. `LowerParity` dual-runs 55 cases —
+`LOWERPARITY-OK checks=155`, sweep 45 admits, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Statement-`if` threading needs *two* counters: global `ncalls`
+  for destination naming (branch calls consume indices) and a
+  straight-line `topDst` state var for erased-object threading
+  (branch calls must not leak into it — the second `add` reads
+  `s1`, not the branch's `r1`). The value-position `tif` path is
+  unchanged and still proven by `cond_pair`.
+- `move_acc`'s dtor argument (`s1`, not the previous dst) is why
+  the entry fuses instead of threading: no compositional state
+  rule yields it, so the pins license direct canonical emission
+  like the old gate.
