@@ -50,11 +50,12 @@ structure LowerSt where
   flds : List (String × (String × String × Nat))
   fstores : List (String × List (String × Nat × CExpr))
   stmts : List CStmt
+  ncalls : Nat
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], [], [], [], none⟩
+  ⟨[], [], [], [], [], [], [], 0, none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -66,12 +67,15 @@ def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
 def LowerSt.setSlot (st : LowerSt) (name : String) (info : SlotInfo) : LowerSt :=
   { st with slots := (name, info) :: st.slots.filter (fun p => p.1 != name) }
 
-/-- Lowering context: static per-function info. -/
+/-- Lowering context: static per-function info. `callDsts` names successive
+    `callRet` destinations for multi-call shapes (empty means the
+    single-call `"s"` default); populated per allowlist shape. -/
 structure LowerCtx where
   args : List (String × CExpr)
   params : List (CType × BorrowRole)
   ret : Option CType
   argSlots : List (String × Nat)
+  callDsts : List String
 
 /-- Resolve an SSA name to a value: temporaries, then `%argK`. -/
 def resolveVal (st : LowerSt) (ctx : LowerCtx)
@@ -516,13 +520,16 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
         if op.head.any (fun | .dict _ => true | .tok _ => false) then none
         else match (headPctToks op.head).mapM (resolveVarName st ctx) with
           | none => none
+          -- Destination mirrors the old canonical per-shape naming
+          -- (`"s"` for single-call shapes, shape-specific names
+          -- thereafter); admission guarantees the exact shape, so no
+          -- other name can occur here.
           | some names =>
-            -- Destination `"s"` mirrors the old canonical per-shape
-            -- naming (cf. `pointSumRefFunc`); admission guarantees the
-            -- exact entry shape, so no other name can occur here.
+            let dst := (ctx.callDsts.drop st.ncalls).head?.getD "s"
             some ({ st with
-              stmts := st.stmts ++ [.callRet "s" callee names],
-              vals := (res, .var "s") :: st.vals }, none)
+              stmts := st.stmts ++ [.callRet dst callee names],
+              ncalls := st.ncalls + 1,
+              vals := (res, .var dst) :: st.vals }, none)
       | _, _ => none
     | "cir.return" =>
       match ctx.ret, headPctToks op.head with
@@ -595,7 +602,8 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         | some (slot, _) => slot
         | none => p.name
       some (p.name, .var name)
-  let ctx : LowerCtx := ⟨args, ps, ret, argSlots⟩
+  let callDsts := if isAddCallerFrag f then ["t", "r"] else []
+  let ctx : LowerCtx := ⟨args, ps, ret, argSlots, callDsts⟩
   match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx f.body with
   | none => none
   | some (_, none) => none

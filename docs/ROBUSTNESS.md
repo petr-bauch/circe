@@ -213,3 +213,24 @@ Notable findings:
   confirms neither newly admits.
 - A `noalias`-verdict probe admits nothing beyond the four known
   verdict-driven cases (`incr`, `choose`, `wr_pair`, `cond_pair`).
+
+## Step 2.7 — S1 caller `add_caller` (2026-12-07): done
+
+Two DAG calls into `add` lower through the existing call arm, with
+per-shape `callRet` destinations: `lowerBody` names successive calls
+from the allowlist shape (`["t", "r"]` for the caller, `"s"` default
+otherwise), tracked by a call counter in the lowering state. The
+allowlist mirrors `isAddCallerShape` (three `i32`s, calls into `add`
+but never itself or `sum_array`, no local arithmetic). `LowerParity`
+dual-runs 36 cases — `LOWERPARITY-OK checks=98`, sweep 26 admits,
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `alias_incr_ref` (`cir.inc` on a single-reference pointer) rejects
+  identically on both sides: `isIncrShape` never matched `cir.inc`
+  (it wants `cir.add nsw`), and no frag admits it. It dual-runs as
+  a reject-parity case documenting `cir.inc` stays out. A
+  singleRef-`i32`→`mutBorrow` role mapping was tried and removed
+  again: unreached by any allowlisted shape, hence unproven.
+- `sum_caller` stays out: single call, but array-typed
+  `sharedBorrow` params need array signatures first.

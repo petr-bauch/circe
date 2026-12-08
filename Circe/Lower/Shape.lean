@@ -41,6 +41,14 @@ def regionHasAux : Nat → CirRegion → (CirOp → Bool) → Bool
     ops.any fun op =>
       p op || op.regions.any fun r => regionHasAux f r p
 
+/-- `cir.call @malloc` / `@free(` over the canonical rendering
+    (mirrors the old text needles exactly; `hasNonHeapCallAST` alone
+    would treat `@xmalloc`-style names differently). -/
+def hasMallocFreeText (f : CirFunc) : Bool :=
+  let text := renderNormFunc f
+  containsSubstr text "cir.call @malloc" ||
+  containsSubstr text "cir.call @free("
+
 /-- Arithmetic op vocabulary (mirrors `arithOpCount`'s needle set). -/
 def arithOpNames : List String :=
   ["cir.add", "cir.sub", "cir.mul", "cir.div", "cir.rem", "cir.minus",
@@ -159,6 +167,28 @@ def isAdd64Frag (f : CirFunc) : Bool :=
     isI64 a.ctype && isI64 b.ctype && isI64 f.sig.ret &&
     hasNswAdd f && arithOpCountAST f == 1 &&
     noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `isAddCallerShape` over the AST (2.7 allowlist, S1 caller):
+    three by-value `i32`s, calls into `add` (never itself or
+    `sum_array`), no local arithmetic or field access. -/
+def isAddCallerFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, y, z] =>
+    noBCSwitchAST f &&
+    isI32 x.ctype && isI32 y.ctype && isI32 z.ctype && isI32 f.sig.ret &&
+    callsFuncAST f "add" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "sum_array" &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
     !f.allNames.contains "cir.ternary" &&
     !f.allNames.contains "cir.for" &&
     !f.allNames.contains "cir.if" &&
@@ -381,7 +411,7 @@ def condBranchPinAST (f : CirFunc) : Bool :=
 /-- Branch placement, AST port of `condBranchPlacement`: the first
     writer run lies strictly inside the `cir.if` region, the second
     outside it. -/
-def condBranchPlacementAST (f : CirFunc) (ifOp : CirOp)
+def condBranchPlacementAST (_f : CirFunc) (ifOp : CirOp)
     (a1 s1 a2 s2 : CirOp) : Bool :=
   match ifOp.regions with
   | [r] =>
@@ -504,14 +534,6 @@ def isExemptWriterReader (f : CirFunc) : Bool :=
     name-based admission; general struct admission is later work). -/
 def isPointTypeName (t : String) : Bool :=
   t == "!rec_Point" || containsSubstr t "Point"
-
-/-- `cir.call @malloc` / `@free(` over the canonical rendering
-    (mirrors the old text needles exactly; `hasNonHeapCallAST` alone
-    would treat `@xmalloc`-style names differently). -/
-def hasMallocFreeText (f : CirFunc) : Bool :=
-  let text := renderNormFunc f
-  containsSubstr text "cir.call @malloc" ||
-  containsSubstr text "cir.call @free("
 
 /-- `isMethodSumShape` over the AST (2.2 allowlist, M2a leaf):
     single `this` (single-reference-triple ptr to `Point`), `i32`
