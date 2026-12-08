@@ -51,11 +51,12 @@ structure LowerSt where
   fstores : List (String × List (String × Nat × CExpr))
   stmts : List CStmt
   ncalls : Nat
+  ntmps : Nat
   retTy : Option CType
 
 /-- Empty state. -/
 def LowerSt.empty : LowerSt :=
-  ⟨[], [], [], [], [], [], [], 0, none⟩
+  ⟨[], [], [], [], [], [], [], 0, 0, none⟩
 
 /-- Find a slot by name. -/
 def LowerSt.findSlot (st : LowerSt) (name : String) : Option SlotInfo :=
@@ -117,14 +118,39 @@ def loadThrough (st : LowerSt) (ctx : LowerCtx)
       | none => none
     | _ => none
 
-/-- Binary arithmetic over resolved operands, bound to `res`. -/
+/-- Fresh ANF temporary (`"t"`, `"t1"`, …). -/
+def freshTemp (st : LowerSt) : LowerSt × String :=
+  let n := st.ntmps
+  ({ st with ntmps := n + 1 }, if n == 0 then "t" else "t" ++ toString n)
+
+/-- ANF: computations bound as `let_` temporaries; reads (variables,
+    literals, field projections) inline. The set is parity-driven:
+    only threaded arithmetic needs naming on the corpus (add3,
+    reborrow); projections stay inline for the struct shapes.
+    Reachable at top level in allowlisted shapes (pure regions
+    discard pushed statements, and no allowlisted region contains a
+    threaded computation). -/
+def bindTemp (st : LowerSt) (ty : CType) (e : CExpr) : LowerSt × CExpr :=
+  match e with
+  | .var _ => (st, e)
+  | .lit _ => (st, e)
+  | .fget _ _ => (st, e)
+  | _ =>
+    let (st', name) := freshTemp st
+    ({ st' with stmts := st'.stmts ++ [.let_ name ty e] }, .var name)
+
+/-- Binary arithmetic over resolved operands, bound to `res`.
+    Composite operands ANF-bind first (the consuming op's result
+    type, which threading preserves); reads stay inline. -/
 def arith2b (st : LowerSt) (ctx : LowerCtx) (res : String)
-    (a b : String) (mk : CExpr → CExpr → CExpr) :
+    (a b : String) (mk : CExpr → CExpr → CExpr) (ty : CType) :
     Option (LowerSt × Option CExpr) :=
   match resolveVal st ctx a, resolveVal st ctx b with
   | some x, some y =>
-    let r := mk x y
-    some ({ st with vals := (res, r) :: st.vals }, some r)
+    let (st1, x') := bindTemp st ty x
+    let (st2, y') := bindTemp st1 ty y
+    let r := mk x' y'
+    some ({ st2 with vals := (res, r) :: st2.vals }, some r)
   | _, _ => none
 
 /-- `cir.const` head to literal. Only integer widths and booleans;
@@ -361,10 +387,10 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
         | [a, b], some ty =>
           let rt := renderToks ty
           if headStartsWord op.head "nsw" then
-            if isI32 rt then arith2b st ctx res a b (fun x y => .add x y)
-            else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y)
+            if isI32 rt then arith2b st ctx res a b (fun x y => .add x y) (.i 32)
+            else if isI64 rt then arith2b st ctx res a b (fun x y => .add x y) (.i 64)
             else none
-          else if isU64 rt then arith2b st ctx res a b (fun x y => .uadd x y)
+          else if isU64 rt then arith2b st ctx res a b (fun x y => .uadd x y) (.u 64)
           else none
         | _, _ => none
       | "cir.minus" =>
@@ -374,39 +400,40 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
             match resolveVal st ctx a with
             | none => none
             | some x =>
-              let e := .neg x
-              some ({ st with vals := (res, e) :: st.vals }, some e)
+              let (st', x') := bindTemp st (.i 32) x
+              let e := .neg x'
+              some ({ st' with vals := (res, e) :: st'.vals }, some e)
           else none
         | _, _ => none
       | "cir.div" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
-          if isI32 (renderToks ty) then arith2b st ctx res a b (fun x y => .sdiv x y)
+          if isI32 (renderToks ty) then arith2b st ctx res a b (fun x y => .sdiv x y) (.i 32)
           else none
         | _, _ => none
       | "cir.xor" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
-          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bxor x y)
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bxor x y) (.u 32)
           else none
         | _, _ => none
       | "cir.and" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
-          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .band x y)
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .band x y) (.u 32)
           else none
         | _, _ => none
       | "cir.or" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
-          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bor x y)
+          if isU32 (renderToks ty) then arith2b st ctx res a b (fun x y => .bor x y) (.u 32)
           else none
         | _, _ => none
       | "cir.shift" =>
         match headPctToks op.head, headShiftDir op.head with
         | [a, b], some d =>
-          if d == "left" then arith2b st ctx res a b (fun x y => .bshl x y)
-          else if d == "right" then arith2b st ctx res a b (fun x y => .bshr x y)
+          if d == "left" then arith2b st ctx res a b (fun x y => .bshl x y) (.u 32)
+          else if d == "right" then arith2b st ctx res a b (fun x y => .bshr x y) (.u 32)
           else none
         | _, _ => none
       | "cir.cast" =>

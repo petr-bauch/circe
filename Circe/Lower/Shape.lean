@@ -198,6 +198,25 @@ def isAddCallerFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+/-- `isAdd3Shape` over the AST (2.8 allowlist): three by-value
+    `i32`s, threaded `nsw` adds, no calls or control flow. Mirrored
+    exactly (no arithmetic count: the old gate counts none either). -/
+def isAdd3Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b, c] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 c.ctype && isI32 f.sig.ret &&
+    hasNswAdd f &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
 /-- `isAddu64Shape` over the AST (2.5 allowlist, `addu64` family):
     wrapping unsigned addition — a `cir.add` with no `nsw` anywhere. -/
 def isAddu64Frag (f : CirFunc) : Bool :=

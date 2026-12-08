@@ -229,7 +229,32 @@ Notable findings:
 - `alias_incr_ref` (`cir.inc` on a single-reference pointer) rejects
   identically on both sides: `isIncrShape` never matched `cir.inc`
   (it wants `cir.add nsw`), and no frag admits it. It dual-runs as
-  a reject-parity case documenting `cir.inc` stays out. A
+  a reject-parity case documenting `cir.inc` stays out.
+
+## Step 2.8 — threaded adds: `add3` (2026-12-07): done
+
+The slot machine now ANF-binds composite operands of pure value ops
+as `let_` temporaries (`"t"`, `"t1"`, … in order, typed by the
+consuming op's result): computations get named, reads
+(`var`/`lit`/field projections) stay inline. The set is
+parity-driven — only threaded arithmetic needs naming on the
+corpus, and the struct shapes (whose adds consume projections)
+emit no new lets. `isAdd3Frag` mirrors `isAdd3Shape` exactly
+(three `i32`s, threaded `nsw` adds; like the old gate it counts
+no arithmetic). `LowerParity` dual-runs 37 cases —
+`LOWERPARITY-OK checks=101`, sweep 27 admits, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- The broad policy (bind everything but reads/projections) held on
+  the first run across the whole corpus — no struct-shape
+  regression, confirming projections-vs-computations is the right
+  line, not a per-op carve-out.
+- A `noalias`-verdict probe admits only the one new case beyond the
+  known four (`add3` is verdict-independent); nothing else moved.
+- The reborrow trio stays out: its range analysis
+  (`extractScopes`) and root analysis (`contentRoots`) are their
+  own slice (2.9). A
   singleRef-`i32`→`mutBorrow` role mapping was tried and removed
   again: unreached by any allowlisted shape, hence unproven.
 - `sum_caller` stays out: single call, but array-typed
