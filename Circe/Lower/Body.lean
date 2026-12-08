@@ -796,6 +796,76 @@ def sumTwoEntryBody : CStmt :=
         (.return_ (.var "s"))))
 
 
+/-- Fused `nested_sum` inner body (mirrors `nestedBodyInner`). -/
+def nestedInnerBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.umul (.var "i") (.var "j"))))
+       (.assign "j" (.uadd (.var "j") (.lit (.u32 (BitVec.ofNat 32 1)))))
+
+/-- Fused `nested_sum` inner loop (mirrors `nestedInner`). -/
+def nestedInnerLoop : CStmt :=
+  .while_ (.ult (.var "j") (.var "m")) nestedInnerBody
+
+/-- Fused `nested_sum` outer body (mirrors `nestedBodyOuter`). -/
+def nestedOuterBody : CStmt :=
+  .seq nestedInnerLoop (.seq (.assign "i" (.uadd (.var "i") (.lit (.u32 (BitVec.ofNat 32 1))))) (.assign "j" (.lit (.u32 (BitVec.ofNat 32 0)))))
+
+/-- Fused `nested_sum` outer loop (mirrors `nestedOuter`). -/
+def nestedOuterLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) nestedOuterBody
+
+/-- Fused `nested_sum` entry body (mirrors `nestedFunc`). -/
+def nestedEntryBody : CStmt :=
+  .seq (.let_ "s" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq (.let_ "j" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq nestedOuterLoop
+        (.return_ (.var "s")))))
+
+/-- Fused `skip_sum` continue branch (mirrors `skipContBranch`). -/
+def skipContBranchLit : CStmt :=
+  .seq (.assign "i" (.uadd (.var "i") (.lit (.u32 (BitVec.ofNat 32 1)))))
+    .continue_
+
+/-- Fused `skip_sum` fall-through tail (mirrors `skipTail`). -/
+def skipTailLit : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.var "i")))
+    (.assign "i" (.uadd (.var "i") (.lit (.u32 (BitVec.ofNat 32 1)))))
+
+/-- Fused `skip_sum` loop body (mirrors `skipBody`). -/
+def skipLoopBody : CStmt :=
+  .seq (.if_ (.ueq (.var "i") (.lit (.u32 (BitVec.ofNat 32 2))))
+        skipContBranchLit .skip)
+    (.seq (.if_ (.ueq (.var "i") (.lit (.u32 (BitVec.ofNat 32 8))))
+            .break_ .skip)
+          skipTailLit)
+
+/-- Fused `skip_sum` loop (mirrors `skipWhile`). -/
+def skipLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) skipLoopBody
+
+/-- Fused `skip_sum` entry body (mirrors `skipFunc`). -/
+def skipEntryBody : CStmt :=
+  .seq (.let_ "s" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq skipLoop
+        (.return_ (.var "s"))))
+
+/-- Fused `find_eq` loop body (mirrors `findBody`). -/
+def findLoopBody : CStmt :=
+  .seq (.if_ (.ueq (.idx "a" (.var "i")) (.var "k"))
+        (.return_ (.var "i")) .skip)
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 (BitVec.ofNat 32 1)))))
+
+/-- Fused `find_eq` loop (mirrors `findWhile`). -/
+def findLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) findLoopBody
+
+/-- Fused `find_eq` entry body (mirrors `findEqFunc`). -/
+def findEntryBody : CStmt :=
+  .seq (.let_ "i" (.u 32) (.lit (.u32 (BitVec.ofNat 32 0))))
+  (.seq findLoop
+        (.return_ (.var "n")))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -877,26 +947,35 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
             match isSumTwoFrag f with
             | true => some (sumTwoEntryBody, .u 32)
             | false =>
-              match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                | none => none
-                | some (st', none) =>
-                  match st'.doneBody with
-                  | some b =>
-                    match ret with
-                    | some ty => some (b, ty)
-                    | none => none
-                  | none => none
-                | some (st', some e) =>
-                  let retSt := match e with
-                  | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                  | _ => .return_ e
-                let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                let body := if st'.cleanupPending then .cleanup body else body
-                match ret with
-                | some ty => some (body, ty)
-                | none =>
-                  match st'.retTy with
-                  | none => none
-                  | some ty => some (body, ty)
+              match isNestedFrag f with
+              | true => some (nestedEntryBody, .u 32)
+              | false =>
+                match isSkipFrag f with
+                | true => some (skipEntryBody, .u 32)
+                | false =>
+                  match isFindEqFrag f with
+                  | true => some (findEntryBody, .u 32)
+                  | false =>
+                    match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                      | none => none
+                      | some (st', none) =>
+                        match st'.doneBody with
+                        | some b =>
+                          match ret with
+                          | some ty => some (b, ty)
+                          | none => none
+                        | none => none
+                      | some (st', some e) =>
+                        let retSt := match e with
+                        | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                        | _ => .return_ e
+                      let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                      let body := if st'.cleanupPending then .cleanup body else body
+                      match ret with
+                      | some ty => some (body, ty)
+                      | none =>
+                        match st'.retTy with
+                        | none => none
+                        | some ty => some (body, ty)
 
 end Lower

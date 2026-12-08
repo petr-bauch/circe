@@ -476,3 +476,30 @@ Notable findings:
   hand-nesting `.seq`/`.let_` parens drifts silently; extracting
   `sumBody`/`sumTwoBody`/entry bodies from `Emit.Sum`/`SumTwo`
   keeps them identical by construction.
+
+## Step 2.17 — S3a loop trio (2026-12-08): done
+
+`nested_sum`, `skip_sum`, and `find_eq` join the allowlist — the
+last control-flow family. All three fuse: bounded `cir.for` loops
+have no threaded counterpart, so the frags pin the exact shapes
+(`nested`: two `for`s + wrapping `add`/`mul`, single return;
+`skip`: `break`/`continue` + `cir.cmp eq` against pinned `2`/`8`;
+`find_eq`: `for` + `ptr_stride` + `eq` guard with two returns) and
+emit the `nestedFunc`/`skipFunc`/`findEqFunc` bodies verbatim.
+`find_eq` completes the single-reader recovery disjunction and
+extends `lowerSigSum` (`array` + narrowed `u32` length + `u32`
+needle); `nested`/`skip` take plain `u32`s through the existing
+signature path. `LowerParity` dual-runs 82 file cases + 6 inline
+box cases (all six new cases admit byte-identically under both
+verdicts) — `LOWERPARITY-OK checks=236`, sweep 58 admits
+(55 + 3), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `skip` is the one shape where `noBCSwitchAST` does not apply:
+  `break`/`continue` are required pins, so the frag lists every
+  exclusion explicitly (the old predicate never excluded them
+  either).
+- The verbatim-splice rule from 2.16 held again: the entry bodies
+  (including `break_`/`continue_`/`umul`) were extracted
+  token-for-token from `Emit.Flow`; the one paren slip was caught
+  by the build, not by review.

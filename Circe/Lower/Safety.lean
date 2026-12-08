@@ -25,9 +25,8 @@ dual-run when the owning family migrates):
   vec-dtor/opt-value/range-check/view/at/abort/switch shapes):
   without them these constructs reject here (`box_through` ports its
   exemption with 2.15).
-- `isVecGrowErasedParam` carve-out (treated as erased) and the
-  `findEq` disjunct of `isRecoveredParam`: growth and `findEq`
-  shapes reject here (`sum`/`sum_caller` recovery ports with 2.16).
+- `isVecGrowErasedParam` carve-out (treated as erased): growth
+  shapes reject here (reader recovery is fully ported with 2.17).
 -/
 import Circe.Lower.Shape
 import Circe.Validator.Features
@@ -96,12 +95,11 @@ def hasWrappingSignedArithAST (f : CirFunc) : Bool :=
     !headHasWord op.head "nsw")
 
 /-- Single-reader noalias recovery over the AST: exactly one live
-    oracle param and a recovered-reader shape (`sum`, `sum_caller`;
-    `findEq` ports its disjunct with its own slice). Mirrors
-    `recoveredNoalias` for the 2.16 shapes. -/
+    oracle param and a recovered-reader shape (`sum`, `sum_caller`,
+    `find_eq`). Mirrors `recoveredNoalias` for the 2.16–2.17 shapes. -/
 def recoveredNoaliasAST (f : CirFunc) : Bool :=
   match oracleParams f.sig with
-  | [_] => isSumFrag f || isSumCallerFrag f
+  | [_] => isSumFrag f || isSumCallerFrag f || isFindEqFrag f
   | _ => false
 
 /-- A param whose missing `llvm.noalias` is recovered from

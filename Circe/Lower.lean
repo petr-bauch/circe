@@ -14,7 +14,8 @@ then the allowlist, then the slot-machine lowering:
   2.12: `scopeEarlyFunc` + fused `moveAccFunc`;
   2.13: reject parity; 2.14: `cls*` switch leaves;
   2.15: fused `boxThroughFunc` (M2c);
-  2.16: fused `sumFunc` / `sumTwoFunc` + threaded `sumCallerFunc`)
+  2.16: fused `sumFunc` / `sumTwoFunc` + threaded `sumCallerFunc`;
+  2.17: fused S3a loops (`nestedFunc` / `skipFunc` / `findEqFunc`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -63,7 +64,8 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
   isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isClsAddFrag f ||
   isClsBreakFrag f || isBoxThroughFrag f ||
-  isSumFrag f || isSumTwoFrag f || isSumCallerFrag f
+  isSumFrag f || isSumTwoFrag f || isSumCallerFrag f ||
+  isNestedFrag f || isSkipFrag f || isFindEqFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -88,12 +90,12 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   | none => none
   | some (body, ty) => some (names, body, ty)
 
-/-- Lower a signature for the sum family: the array reader
-    (`noalias` `u32` pointer) becomes a 4096-bound `sharedBorrow`
-    array, the `u64`/`u32` length narrows to owned `u32` (C `size_t`
-    lengths must fit 32 bits — the old gate narrows them; runtime
-    excess is `OOB`). Admission pins the exact shapes, so the fixed
-    sigs are sound. -/
+/-- Lower a signature for the sum/find_eq family: the array
+    reader (`noalias` `u32` pointer) becomes a 4096-bound
+    `sharedBorrow` array, the `u64`/`u32` length narrows to owned
+    `u32` (C `size_t` lengths must fit 32 bits — the old gate narrows
+    them; runtime excess is `OOB`). Admission pins the exact shapes,
+    so the fixed sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
   let arr : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
@@ -102,6 +104,8 @@ def lowerSigSum (f : CirFunc) :
     some ([arr, len], some (.u 32))
   else if isSumTwoFrag f then
     some ([arr, arr, len], some (.u 32))
+  else if isFindEqFrag f then
+    some ([arr, len, len], some (.u 32))
   else lowerSig f
 
 /-- Lower one function: safety, then the fused M2b leaves, then
