@@ -629,12 +629,6 @@ def isSumCallerFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
-/-- Writer+reader exemption: exactly the `choose`, `wr_pair`,
-    `cond_pair`, and `sum_two` (N2a two-reader) shapes (other
-    families port their exemption with their own slice). -/
-def isExemptWriterReader (f : CirFunc) : Bool :=
-  isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f
-
 
 /-- Per-callee `cir.call` count on the AST (mirrors
     `opCount text "cir.call @name("`: one op per line, exact name). -/
@@ -1639,4 +1633,82 @@ def isArraySumFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.ptr_stride"
   | _ => false
 
+
+/-- A `__restrict__` (`llvm.noalias`) `u32`-buffer param (mirrors
+    `isU32PtrNoalias`). -/
+def isU32PtrNoaliasAST (p : RawParam) : Bool :=
+  isPtrType p.ctype && p.noalias &&
+  (match ptrInner p.ctype with | some inner => isU32 inner | none => false)
+
+/-- `cir.load align(4)` sites (the word-sized element loads, as
+    opposed to the `align(8)` pointer/index loads). -/
+def alignLoadCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.load" &&
+    containsSubstr (renderHead op.head) "align(4)").length
+
+/-- `cir.store align(4)` sites (the single word-sized element
+    store). -/
+def alignStoreCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.store" &&
+    containsSubstr (renderHead op.head) "align(4)").length
+
+/-- `xor_n`: `mutBorrow` out + two `sharedBorrow` u32 buffers (all
+    three `__restrict__`), `u64` length, void return, single bounded
+    `cir.for` with one `cir.xor` + one word-store per iteration.
+    Mirrors `isXorNShape` exactly (counts read off the captured
+    CIR). -/
+def isXorNFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [out, a, b, n] =>
+    noBCSwitchAST f &&
+    isU32PtrNoaliasAST out && isU32PtrNoaliasAST a &&
+    isU32PtrNoaliasAST b &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    f.sig.ret == "" &&
+    !callsFuncAST f f.sig.name &&
+    !hasNonHeapCallAST f &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.xor" == 1 &&
+    f.countOp "cir.ptr_stride" == 3 &&
+    f.countOp "cir.cmp" == 1 &&
+    f.countOp "cir.condition" == 1 &&
+    f.countOp "cir.inc" == 1 &&
+    f.countOp "cir.cast" == 2 &&
+    f.countOp "cir.scope" == 2 &&
+    f.countOp "cir.alloca" == 5 &&
+    alignLoadCount f == 2 &&
+    alignStoreCount f == 1 &&
+    (f.sig.params.filter (fun p => p.noalias)).length == 3 &&
+    f.countOp "cir.const" == 2 &&
+    f.countOp "cir.store" == 7 &&
+    f.countOp "cir.load" == 11 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.call" == 0 &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.switch" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.dec" &&
+    !f.allNames.contains "cir.sub" &&
+    !f.allNames.contains "cir.add" &&
+    !f.allNames.contains "cir.mul" &&
+    !f.allNames.contains "cir.div" &&
+    !f.allNames.contains "cir.shift" &&
+    !f.allNames.contains "cir.and" &&
+    !f.allNames.contains "cir.or"
+  | _ => false
+
+/-- Writer+reader exemption: exactly the `choose`, `wr_pair`,
+    `cond_pair`, `sum_two` (N2a two-reader), and `xor_n` (K2
+    single-`&mut` containment) shapes (other families port their
+    exemption with their own slice). Placed last: it references
+    frags from every slice. -/
+def isExemptWriterReader (f : CirFunc) : Bool :=
+  isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f ||
+  isXorNFrag f
 end Lower

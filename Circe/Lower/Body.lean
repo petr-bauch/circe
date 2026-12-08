@@ -890,6 +890,24 @@ def arraySumEntryBody : CStmt :=
          (.return_ (.add (.add (.add (.var "e0") (.var "e1"))
            (.var "e2")) (.var "e3"))))))))))
 
+/-- Fused `xor_n` loop body: `out[i] = a[i] ^ b[i]; i = i+1`
+    (mirrors `xorBody`). -/
+def xorLoopBody : CStmt :=
+  .seq (.arrSet "out" (.var "i")
+           (.bxor (.idxu "a" (.var "i")) (.idxu "b" (.var "i"))))
+       (.assign "i" (.uadd (.var "i")
+         (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- Fused `xor_n` loop: `while (i < n) ...` (mirrors `xorWhile`). -/
+def xorLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) xorLoopBody
+
+/-- Fused `xor_n` entry body (mirrors `xorNFunc`). -/
+def xorEntryBody : CStmt :=
+  .seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq xorLoop
+        (.return_ (.var "out")))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -989,26 +1007,29 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                         match isArraySumFrag f with
                         | true => some (arraySumEntryBody, .i 32)
                         | false =>
-                          match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                            | none => none
-                            | some (st', none) =>
-                              match st'.doneBody with
-                              | some b =>
-                                match ret with
-                                | some ty => some (b, ty)
-                                | none => none
-                              | none => none
-                            | some (st', some e) =>
-                              let retSt := match e with
-                              | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                              | _ => .return_ e
-                            let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                            let body := if st'.cleanupPending then .cleanup body else body
-                            match ret with
-                            | some ty => some (body, ty)
-                            | none =>
-                              match st'.retTy with
-                              | none => none
-                              | some ty => some (body, ty)
+                          match isXorNFrag f with
+                          | true => some (xorEntryBody, .array (.u 32) 4096)
+                          | false =>
+                            match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                                  | none => none
+                                  | some (st', none) =>
+                                    match st'.doneBody with
+                                    | some b =>
+                                      match ret with
+                                      | some ty => some (b, ty)
+                                      | none => none
+                                    | none => none
+                                  | some (st', some e) =>
+                                    let retSt := match e with
+                                    | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                                    | _ => .return_ e
+                                  let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                                  let body := if st'.cleanupPending then .cleanup body else body
+                                  match ret with
+                                  | some ty => some (body, ty)
+                                  | none =>
+                                    match st'.retTy with
+                                    | none => none
+                                    | some ty => some (body, ty)
 
 end Lower

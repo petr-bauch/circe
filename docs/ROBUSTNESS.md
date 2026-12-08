@@ -505,6 +505,37 @@ Notable findings:
   the literal callee string (`Lower` cannot import `Emit`); the
   splice is token-checked modulo that one substitution.
 
+## Step 2.20 — K2 `xor_n` writer loop (2026-12-08): done
+
+`xor_n` (single `noalias` writer + two `noalias` readers over one
+bounded xor loop) joins the allowlist. Like the sum loops it
+fuses: the frag pins the exact op counts (1 `for`, 1 `xor`, 3
+`ptr_stride`, 2 `align(4)` loads + 1 `align(4)` store, 3 `noalias`
+params, 7 stores/11 loads, no calls or arithmetic), and emits the
+`xorNFunc` body verbatim — the first `arrSet`/`idxu` emission on
+the new pipeline (the constructors already exist in CoreIR).
+`lowerSigSum` maps writer + readers to 4096-bound arrays
+(`mutBorrow` out, `sharedBorrow` ins, `u64` length, array
+return). The writer+reader exemption gains its K2 disjunct, so
+`xor_n` admits under `noalias` and keeps rejecting under
+`unknown`/`mayAlias` (verdict demand, byte-identical messages).
+`LowerParity` dual-runs 93 file cases + 6 inline box cases (new:
+admit under `noalias`, two `aliasReject`s — all byte-identical) —
+`LOWERPARITY-OK checks=262`, sweep 62 admits (unchanged: `xor_n`
+rejects under the sweep's `unknown` verdict), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Alignment pins need render-level mirrors: `cir.load align(4)`
+  counts only the word-sized element loads (the pointer/index
+  loads are `align(8)`), and `renderHead` preserves the spelling,
+  so the AST counts heads containing `"align(4)"` — exact on real
+  output.
+- Splice verification must be mechanical, not visual: the `xor`
+  body differed from the canonical by exactly one paren, caught
+  only by a char-diff against `Emit.XorBuf` (eyeballing passed it
+  twice). Always diff, never trust a retype.
+
 ## Step 2.19 — bare-pointer `incr` sig (2026-12-08): done
 
 `conc_incr_racy` (structurally a void `nsw` load-add-store, no
