@@ -1687,6 +1687,305 @@ def optValueEntryBody : CStmt :=
     (.return_ (.lit (.i32 (-1 : BitVec 32)))))
 
 
+/-- Safe midpoint `lo + ((hi - lo) >> 1)`. -/
+def vecBinSearchMid : CExpr :=
+  (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.u64 1))))
+
+/-- Element read at the midpoint (bare `stdVecAt`; the range
+guard `ult mid (stdVecLen s)` holds by `lo ≤ mid < hi ≤ len`). -/
+def vecBinSearchRead : CExpr := (.stdVecAt "s" vecBinSearchMid)
+
+/-- Loop body: `mid` read under the fused range check (dead `.fail`,
+`stdVecAtFunc` precedent), then hit / go-left / go-right. -/
+def vecBinSearchBody : CStmt :=
+  (.seq (.assign "mid" vecBinSearchMid)
+    (.if_ (.ult vecBinSearchMid (.stdVecLen "s"))
+      (.seq (.assign "x" vecBinSearchRead)
+        (.if_ (.ueq (.var "x") (.var "target"))
+          (.return_ (.var "mid"))
+          (.if_ (.slt (.var "x") (.var "target"))
+            (.assign "lo" (.uadd (.var "mid") (.lit (.u64 1))))
+            (.assign "hi" (.var "mid")))))
+      .fail))
+
+/-- The search loop `while (lo < hi) body`. -/
+def vecBinSearchWhile : CStmt :=
+  (.while_ (.ult (.var "lo") (.var "hi")) vecBinSearchBody)
+
+def vecBinSearchEntryBody : CStmt :=
+   (.seq (.let_ "lo" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq (.let_ "hi" (.u 64) (.stdVecLen "s"))
+       (.seq (.let_ "mid" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+         (.seq (.let_ "x" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+           (.seq vecBinSearchWhile
+             (.return_ (.stdVecLen "s")))))))
+
+/-- Loop guard: `i < a.size()` (single `ult`, no short-circuit). -/
+def findGuard : CExpr :=
+  .ult (.var "i") (.stdVecLen "a")
+
+/-- Loop body: an equal head returns the position at once;
+    otherwise the single cursor bumps. -/
+def vecFindBody : CStmt :=
+  (.seq (.if_ (.ueq (.stdVecAt "a" (.var "i")) (.var "x"))
+            (.return_ (.var "i"))
+            .skip)
+    (.assign "i" (.uadd (.var "i")
+      (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- The find scan loop. -/
+def vecFindLoop : CStmt :=
+  .while_ findGuard vecFindBody
+
+def vecFindEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq vecFindLoop
+       (.return_ (.var "i"))))
+
+/-- Loop guard: `i < a.size() && i < b.size()`, lowered by CIRGen
+    as a short-circuit `cir.ternary` over the two `ult`s. -/
+def mismatchGuard : CExpr :=
+  .tif (.ult (.var "i") (.stdVecLen "a"))
+    (.ult (.var "i") (.stdVecLen "b"))
+    (.lit (.b false))
+
+/-- Loop body: unequal heads return the position at once;
+    otherwise the single cursor bumps. -/
+def vecMismatchBody : CStmt :=
+  (.seq (.if_ (.une (.stdVecAt "a" (.var "i"))
+                  (.stdVecAt "b" (.var "i")))
+            (.return_ (.var "i"))
+            .skip)
+    (.assign "i" (.uadd (.var "i")
+      (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- The mismatch scan loop. -/
+def vecMismatchLoop : CStmt :=
+  .while_ mismatchGuard vecMismatchBody
+
+def vecMismatchEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq vecMismatchLoop
+       (.return_ (.var "i"))))
+
+/-- Inner sum: checked `i32` add of the two `at()` reads. -/
+def vecTwoSumAdd : CExpr :=
+  (.add (.stdVecAt "s" (.var "i")) (.stdVecAt "s" (.var "j")))
+
+/-- Hit pair: explicitly narrowed indices. -/
+def vecTwoSumHit : CExpr :=
+  (.pair (.i32ofU64 (.var "i")) (.i32ofU64 (.var "j")))
+
+/-- Miss pair: narrowed `(n, n)`. -/
+def vecTwoSumMiss : CExpr :=
+  (.pair (.i32ofU64 (.var "n")) (.i32ofU64 (.var "n")))
+
+/-- Inner body: hit-return or `j++`. -/
+def vecTwoSumInnerBody : CStmt :=
+  (.if_ (.ueq vecTwoSumAdd (.var "target"))
+    (.return_ vecTwoSumHit)
+    (.assign "j" (.uadd (.var "j") (.lit (.u64 1)))))
+
+/-- Inner loop `while (j < n) body`. -/
+def vecTwoSumInner : CStmt :=
+  (.while_ (.ult (.var "j") (.var "n")) vecTwoSumInnerBody)
+
+/-- Outer body: reset `j`, run inner, `i++`. -/
+def vecTwoSumOuterBody : CStmt :=
+  (.seq (.assign "j" (.uadd (.var "i") (.lit (.u64 1))))
+    (.seq vecTwoSumInner
+      (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))))
+
+/-- Outer loop `while (i < n) body`. -/
+def vecTwoSumOuter : CStmt :=
+  (.while_ (.ult (.var "i") (.var "n")) vecTwoSumOuterBody)
+
+def vecTwoSumEntryBody : CStmt :=
+   (.seq (.let_ "n" (.u 64) (.stdVecLen "s"))
+     (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq (.let_ "j" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+         (.seq vecTwoSumOuter
+           (.return_ vecTwoSumMiss)))))
+
+/-- Loop body: `x = s[i]; sum = cur+x;` max-update into `sum`;
+    `cur = sum;` max-update into `best`; `i++`. All targets are
+    pre-bound (the prelude binds `x`/`sum`), so the env shape is
+    fixed across iterations. -/
+def vecKadaneBody : CStmt :=
+  .seq (.assign "x" (.stdVecAt "s" (.var "i")))
+  (.seq (.assign "sum" (.add (.var "cur") (.var "x")))
+  (.seq (.if_ (.slt (.var "sum") (.var "x"))
+            (.assign "sum" (.var "x")) .skip)
+  (.seq (.assign "cur" (.var "sum"))
+  (.seq (.if_ (.slt (.var "best") (.var "cur"))
+            (.assign "best" (.var "cur")) .skip)
+    (.assign "i" (.uadd (.var "i")
+      (.lit (.u64 (BitVec.ofNat 64 1)))))))))
+
+/-- Loop: `while (i < s.size()) { ... }`. -/
+def vecKadaneWhile : CStmt :=
+  .while_ (.ult (.var "i") (.stdVecLen "s")) vecKadaneBody
+
+/-- Seed guard: `0 < s.size()` (the fused `at(0)` range check). -/
+def vecKadaneSeedGuard : CExpr :=
+  .ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "s")
+
+/-- Seed: `cur = best = s[0]`, guarded (empty input takes `fail`,
+    the `at()`-throw precedent). -/
+def vecKadaneSeed : CStmt :=
+  .if_ vecKadaneSeedGuard
+    (.seq (.let_ "cur" (.i 32)
+              (.stdVecAt "s" (.lit (.u64 (BitVec.ofNat 64 0)))))
+          (.let_ "best" (.i 32)
+              (.stdVecAt "s" (.lit (.u64 (BitVec.ofNat 64 0))))))
+    .fail
+
+def vecKadaneEntryBody : CStmt :=
+   .seq vecKadaneSeed
+   (.seq (.let_ "x" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+   (.seq (.let_ "sum" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+   (.seq vecKadaneWhile
+         (.return_ (.var "best"))))))
+
+/-- The wrapping unsigned 2D index (`i * ncols + j`, CIR order). -/
+def matAtIdx : CExpr :=
+  .uadd (.umul (.var "i") (.var "ncols")) (.var "j")
+
+def matAtEntryBody : CStmt :=
+   .if_ (.ult matAtIdx (.stdVecLen "m"))
+     (.return_ (.stdVecAt "m" matAtIdx))
+     .fail
+
+/-- Seed: `vis[u] = 1`, guarded (OOB seed takes `fail`, the
+    `at()`-throw precedent). -/
+def vecMarkCountSeed : CStmt :=
+  .if_ (.ult (.var "u") (.stdVecLen "vis"))
+    (.vecSet "vis" (.var "u") (.lit (.i32 (BitVec.ofNat 32 1))))
+    .fail
+
+/-- Loop body: gate `m[i] != 0` selects the checked accumulation of
+    the `vis` read; the index always advances. -/
+def vecMarkCountBody : CStmt :=
+  .seq (.if_ (.une (.stdVecAt "m" (.var "i"))
+              (.lit (.i32 (BitVec.ofNat 32 0))))
+          (.assign "t" (.add (.var "t")
+            (.stdVecAt "vis" (.var "i"))))
+          .skip)
+    (.assign "i" (.uadd (.var "i")
+      (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- Loop: `while (i < vis.size()) { gate; accumulate; advance }`. -/
+def vecMarkCountWhile : CStmt :=
+  .while_ (.ult (.var "i") (.stdVecLen "vis")) vecMarkCountBody
+
+def vecMarkCountEntryBody : CStmt :=
+   .seq vecMarkCountSeed
+   (.seq (.let_ "t" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+   (.seq vecMarkCountWhile
+         (.return_ (.var "t")))))
+
+def stackPushEntryBody : CStmt :=
+   (.if_ (.ult (.var "top") (.stdVecLen "st"))
+     (.seq (.vecSet "st" (.var "top") (.var "x"))
+       (.return_ (.var "st")))
+     .fail)
+
+/-- Outer guard: `i + b.size() <= a.size()`, as
+    `¬(a.size() < i + b.size())`. -/
+def searchGuardOuter : CExpr :=
+  .tif (.ult (.stdVecLen "a")
+          (.uadd (.var "i") (.stdVecLen "b")))
+    (.lit (.b false)) (.lit (.b true))
+
+/-- Inner guard: `j < b.size()`. -/
+def searchGuardInner : CExpr :=
+  .ult (.var "j") (.stdVecLen "b")
+
+/-- One inner step: mismatch breaks out of the window chase,
+    otherwise both cursors bump. -/
+def vecSearchInnerBody : CStmt :=
+  (.seq (.if_ (.une (.stdVecAt "a" (.var "k"))
+                (.stdVecAt "b" (.var "j")))
+            .break_
+            .skip)
+    (.seq (.assign "j" (.uadd (.var "j") (.lit (.u64 (BitVec.ofNat 64 1)))))
+      (.assign "k" (.uadd (.var "k") (.lit (.u64 (BitVec.ofNat 64 1)))))))
+
+/-- The inner window chase. -/
+def vecSearchInner : CStmt :=
+  .while_ searchGuardInner vecSearchInnerBody
+
+/-- Full match at the start: `j == b.size()` returns `i`. -/
+def vecSearchHit : CStmt :=
+  (.if_ (.ueq (.var "j") (.stdVecLen "b"))
+    (.return_ (.var "i"))
+    .skip)
+
+/-- One outer step: plant the window, chase it, take a full match,
+    otherwise advance the start. -/
+def vecSearchOuterBody : CStmt :=
+  (.seq (.let_ "j" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+    (.seq (.let_ "k" (.u 64) (.var "i"))
+      (.seq vecSearchInner
+        (.seq vecSearchHit
+          (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))))))
+
+/-- The outer start chase. -/
+def vecSearchOuter : CStmt :=
+  .while_ searchGuardOuter vecSearchOuterBody
+
+def vecSearchEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq vecSearchOuter
+       (.return_ (.stdVecLen "a"))))
+
+/-- Leaf step: conditional `m` update, `j` advances. -/
+def minIndexStep : CStmt :=
+  (.seq (.if_ (.slt (.stdVecAt "a" (.var "j"))
+                    (.stdVecAt "a" (.var "m")))
+          (.assign "m" (.var "j"))
+          .skip)
+    (.assign "j"
+      (.uadd (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- Leaf loop `while (j < len) step`. -/
+def minIndexLoop : CStmt :=
+  (.while_ (.ult (.var "j") (.stdVecLen "a")) minIndexStep)
+
+/-- Leaf body: `m`/`j` prelude, forward min-scan, the minimum
+    index returns. -/
+def minIndexBody : CStmt :=
+  (.seq (.let_ "m" (.u 64) (.var "lo"))
+    (.seq (.let_ "j" (.u 64)
+            (.uadd (.var "lo") (.lit (.u64 (BitVec.ofNat 64 1)))))
+      (.seq minIndexLoop
+        (.return_ (.var "m")))))
+
+def minIndexEntryBody : CStmt :=
+   minIndexBody
+
+/-- Outer step: per-iteration leaf call, unconditional swap of
+    `v[i]` with `v[m]`, `i` advances. -/
+def selectionSortStep : CStmt :=
+  (.seq (.callRet "m" "_Z9min_indexRKSt6vectorIiSaIiEEm" ["v", "i"])
+    (.seq (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+      (.seq (.vecSet "v" (.var "i") (.stdVecAt "v" (.var "m")))
+        (.seq (.vecSet "v" (.var "m") (.var "t"))
+          (.assign "i"
+            (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))))))
+
+/-- Outer loop `while (i < n) step`. -/
+def selectionSortLoop : CStmt :=
+  (.while_ (.ult (.var "i") (.var "n")) selectionSortStep)
+
+def vecSelectionSortEntryBody : CStmt :=
+   (.seq (.let_ "n" (.u 64) (.stdVecLen "v"))
+     (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq selectionSortLoop
+         (.return_ (.var "v")))))
+
 /-- Fused-entry table: one closed arm per fused family, first match
     wins (same order as the old nested chain; frags are disjoint so
     order is documentary). The reborrow arm stays inline in
@@ -1761,6 +2060,17 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isOptThrowFrag f then some (optThrowEntryBody, .void) else none,
   fun f => if isOptDerefFrag f then some (optDerefEntryBody, .i 32) else none,
   fun f => if isOptValueFrag f then some (optValueEntryBody, .i 32) else none,
+  fun f => if isVecBinarySearchFrag f then some (vecBinSearchEntryBody, .u 64) else none,
+  fun f => if isVecFindFrag f then some (vecFindEntryBody, .u 64) else none,
+  fun f => if isVecMismatchFrag f then some (vecMismatchEntryBody, .u 64) else none,
+  fun f => if isVecSearchFrag f then some (vecSearchEntryBody, .u 64) else none,
+  fun f => if isVecTwoSumFrag f then some (vecTwoSumEntryBody, .struct "IPair" [.i 32, .i 32]) else none,
+  fun f => if isVecKadaneFrag f then some (vecKadaneEntryBody, .i 32) else none,
+  fun f => if isMatAtFrag f then some (matAtEntryBody, .i 32) else none,
+  fun f => if isVecMarkCountFrag f then some (vecMarkCountEntryBody, .i 32) else none,
+  fun f => if isVecStackPushFrag f then some (stackPushEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecMinIndexFrag f then some (minIndexEntryBody, .u 64) else none,
+  fun f => if isVecSelectionSortFrag f then some (vecSelectionSortEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

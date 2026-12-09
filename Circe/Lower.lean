@@ -96,6 +96,10 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isOptHasFrag, isOptGetFrag, isOptHasValueFrag,
   isOptImplGetFrag, isOptDerefOpFrag, isOptValueOpFrag,
   isOptThrowFrag, isOptDerefFrag, isOptValueFrag,
+  isVecBinarySearchFrag, isVecFindFrag, isVecMismatchFrag,
+  isVecSearchFrag, isVecTwoSumFrag, isVecKadaneFrag,
+  isMatAtFrag, isVecMarkCountFrag, isVecStackPushFrag,
+  isVecMinIndexFrag, isVecSelectionSortFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -153,6 +157,17 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isOptThrowFrag f then []
     else if isOptDerefFrag f then ["o"]
     else if isOptValueFrag f then ["o"]
+    else if isVecBinarySearchFrag f then ["s", "target"]
+    else if isVecFindFrag f then ["a", "x"]
+    else if isVecMismatchFrag f then ["a", "b"]
+    else if isVecSearchFrag f then ["a", "b"]
+    else if isVecTwoSumFrag f then ["s", "target"]
+    else if isVecKadaneFrag f then ["s"]
+    else if isMatAtFrag f then ["m", "ncols", "i", "j"]
+    else if isVecMarkCountFrag f then ["m", "vis", "u"]
+    else if isVecStackPushFrag f then ["st", "top", "x"]
+    else if isVecMinIndexFrag f then ["a", "lo"]
+    else if isVecSelectionSortFrag f then ["v"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -204,6 +219,7 @@ def lowerSigSum (f : CirFunc) :
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
   let viewObj : CType × BorrowRole := ((.struct "std::string_view<char>" [.u 64, .u 64]), .sharedBorrow)
   let optObj : CType × BorrowRole := ((.struct "std::optional<int>" [.i 32, .bool]), .sharedBorrow)
+  let iPairTy : CType := .struct "IPair" [.i 32, .i 32]
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   let sigArms : List (CirFunc → Option (List (CType × BorrowRole) × Option CType)) := [
@@ -236,6 +252,17 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isOptThrowFrag f then some ([], some (.void)) else none,
     fun f => if isOptDerefFrag f then some ([optObj], some (.i 32)) else none,
     fun f => if isOptValueFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isVecBinarySearchFrag f then some ([vecObj, i32own], some (.u 64)) else none,
+    fun f => if isVecFindFrag f then some ([vecObj, i32own], some (.u 64)) else none,
+    fun f => if isVecMismatchFrag f then some ([vecObj, vecObj], some (.u 64)) else none,
+    fun f => if isVecSearchFrag f then some ([vecObj, vecObj], some (.u 64)) else none,
+    fun f => if isVecTwoSumFrag f then some ([vecObj, i32own], some iPairTy) else none,
+    fun f => if isVecKadaneFrag f then some ([vecObj], some (.i 32)) else none,
+    fun f => if isMatAtFrag f then some ([vecObj, u64len, u64len, u64len], some (.i 32)) else none,
+    fun f => if isVecMarkCountFrag f then some ([vecObj, vecMut, u64len], some (.i 32)) else none,
+    fun f => if isVecStackPushFrag f then some ([vecMut, u64len, i32own], some vecObjTy) else none,
+    fun f => if isVecMinIndexFrag f then some ([vecObj, u64len], some (.u 64)) else none,
+    fun f => if isVecSelectionSortFrag f then some ([vecMut], some vecObjTy) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

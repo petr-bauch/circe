@@ -924,3 +924,47 @@ Notable findings:
   preemptively): the disabled-assert skeleton pins use
   `containsSubstr` for `cir.do` / `cir.condition` presence and
   `cir.const #false` / `cir.const` counts.
+
+
+## Step 2.30 — vec scan entries (2026-12-09): done
+
+`vec_binary_search`, `vec_find`, `vec_search`, `vec_mismatch`,
+`vec_two_sum`, `max_subarray` (kadane), `mat_at`, `mark_count`,
+`stack_push`, `min_index`, and `vec_selection_sort` join the
+allowlist — 11 single/multi-vector scan entries. New
+`Circe/Lower/Frag/VecScan.lean` (11 frags mirroring the old
+`VecAlgo`/`CharList`/`View` shapes, including the negative
+`operator[]`/`_M_range_check`/throw-call pins that separate
+`at()`-only traffic from direct indexing). Bodies + helpers
+(37 helpers + 11 entries) sliced programmatically from the Emit
+canonicals and
+verified token-identical piecewise — including `min_index`'s
+bare-name body and the `selectionSortStep` callee literal
+(inlined to avoid a Lower→Emit dependency). Sigs cover the new
+shapes: two-vector params, `mutBorrow` workspaces (`mark_count`,
+`stack_push`, `selection_sort`), `IPair` return (`two_sum`),
+struct return (`stack_push`, `selection_sort` — the canonicals
+return the workspace even though the CIR spells `u64`/`void`;
+`matchFrag` ignores the return). `LowerParity` dual-runs 22 new
+cases (all eleven admit byte-identically under both verdicts) —
+`LOWERPARITY-OK checks=749`, sweep 295 admits (284 + 11; each
+entry lives in its own file), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- No safety exemptions were needed: entries with `mutBorrow`
+  + calls pass the pre-pass cleanly once the frags pin the
+  exact shapes (alias discipline evidently keys on
+  `noalias`-less single-ref params, not on borrow roles).
+- The render spaces `name(` into `name (` (`cir.shift(right`
+  → `cir.shift (right`), so raw paren-needles are vacuous on
+  the render: the binary-search halving step uses the
+  `headShiftDir` op-based idiom, and the `two_sum` absence pin
+  checks bare `"cir.shift"`. Trailing-space needles (`cir.add `,
+  `cir.load `, ...) are unaffected — only `name(` joins.
+- A dependency slicer (seed Func → transitively referenced
+  value defs, proofs excluded) beats hand-copying at this
+  scale: 48 defs across 10 modules, token-verified in one
+  pass. Watch-outs: bare-name bodies (`minIndexBody`), String
+  name-constants (inline the literal), and `def` blocks the
+  splitter mis-seats (multi-line signatures need the docstring
+  check, not a 3-line window).
