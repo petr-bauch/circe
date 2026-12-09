@@ -813,3 +813,37 @@ Notable findings:
   `knownAdmits` delta dwarfs the recon file list. One
   dual-run case per shape still suffices (fused lowering is a
   pure function of the frag-pinned shape).
+
+
+## Step 2.27 — table dispatch + per-family frag split (2026-12-09): done
+
+Behavior-preserving refactor, no new families. `lowerBody`'s
+fused chain (37 arms deep) is now `fusedEntryTable` (first-match
+`findSome?`, same order; every arm's body verified token-identical
+to the old chain); `isLowerableLeaf` is now `lowerableLeafTable`
+(same predicate order); `lowerSigSum` uses a local `sigArms` table
+capturing the shared type bindings. The reborrow arm stays inline:
+unlike the closed arms it falls closed (returns `none`) when the
+frag fires but slot 0 is missing, instead of falling through.
+Predicates moved verbatim into `Circe/Lower/Frag/*.lean` (13
+family modules: Arith/Choose/Pair/Sum/Acc/Cls/Box/Misc/Array/
+Crypto/Vec/Alias/Span), aggregated by `Frag.lean`;
+`Shape.lean` keeps the shared helpers plus `chaseAlloca` /
+`intConsts` (used across families). Cross-family uses resolved by
+one-way imports (Crypto→Array+Sum, Box/Acc/Array→Sum,
+Alias→Pair, Misc→Cls; Cls switch/case helpers moved with the Cls
+cluster, including `hasConstInt` used by `skip`). Pays down the
+2.17 table-dispatch and file-layout debts. Gates unchanged:
+`LOWERPARITY-OK checks=608`, sweep 262, `707 jobs, 707 ok`.
+
+Notable findings:
+- Splitting by def-line ranges alone misplaces helpers defined
+  between families (`chaseAlloca`/`intConsts` serve Acc too;
+  Cls switch/case helpers sat inside the Acc range; `callCountTo`
+  lives in Sum but serves five families). Mapping every helper's
+  users first, then placing, then computing the import closure
+  mechanically beats iterating on build errors.
+- Lean parses `namespace`-less trailing `end Lower` dragged along
+  with a moved block as "no current scope" and cascades into
+  unknown-identifier noise; the first real error is the only one
+  that matters.

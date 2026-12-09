@@ -57,37 +57,48 @@ def genericFallback (name : String) : Rejection :=
     s!"out-of-subset: function '{name}' is not in the admitted Phase-4 fragment (see `matchFrag` contract in `Circe.Emit`)"
   { func := name, code := .outOfSubset, message }
 
+/-- The admission allowlist as a table: every family the slot
+    machine lowers, each checked on the AST exactly as the old gate
+    checks it on text. One predicate per family, first match wins
+    (same order as the old `||` chain; predicates are disjoint so
+    order is documentary). New families append an entry instead of
+    extending the chain. (The M2b leaves are fused separately in
+    `lowerFunc`, not threaded through the machine.) -/
+def lowerableLeafTable : List (CirFunc → Bool) := [
+  isAddFrag, isIncrFrag, isChooseFrag,
+  isMethodSumFrag, isPointSumRefFrag, isTranslateFrag,
+  isWrPairFrag, isCondPairFrag,
+  isAdd64Frag, isAddu64Frag,
+  isNegFrag, isSdivFrag,
+  isBitwiseFrag "cir.xor", isBitwiseFrag "cir.and",
+  isBitwiseFrag "cir.or", isShlFrag, isShrFrag,
+  isAddCallerFrag, isAdd3Frag,
+  isReborrowFrag, isReborrow34Frag,
+  isAccTwoFrag, isScopeEarlyFrag, isMoveAccFrag,
+  isClsFrag, isClsFallFrag, isClsDenseFrag, isClsAddFrag,
+  isClsBreakFrag, isBoxThroughFrag,
+  isSumFrag, isSumTwoFrag, isSumCallerFrag,
+  isNestedFrag, isSkipFrag, isFindEqFrag,
+  isArrayRefFrag, isArrayAtFrag, isArraySumFrag,
+  isXorNFrag,
+  isArrayAtU32_8Frag, isInsertionSort8Frag, isArraySortSum8Frag,
+  isArrayRefU32Frag, isArrayAtU32Frag, isInsertionSortFrag,
+  isArraySortSumFrag,
+  isChachaBlockFrag, isSha256Frag, isChacha20EncryptFrag,
+  isAliasCondFrag, isAliasCond2Frag, isAliasBothFrag,
+  isStdVecSizeFrag, isStdVecIndexFrag, isStdVecRangeCheckFrag,
+  isStdVecAtFrag, isVecAtOneFrag, isVecAtSumFrag,
+  isVecReadSumFrag, isVecAtSetFrag,
+  isSpanExtentFrag, isSpanSizeFrag, isSpanIndexFrag,
+  isSpanSumFrag,
+]
+
 /-- The admission allowlist: every family the slot machine lowers,
     each checked on the AST exactly as the old gate checks it on
     text. (The M2b leaves are fused separately in `lowerFunc`, not
     threaded through the machine.) -/
 def isLowerableLeaf (f : CirFunc) : Bool :=
-  isAddFrag f || isIncrFrag f || isChooseFrag f ||
-  isMethodSumFrag f || isPointSumRefFrag f || isTranslateFrag f ||
-  isWrPairFrag f || isCondPairFrag f ||
-  isAdd64Frag f || isAddu64Frag f ||
-  isNegFrag f || isSdivFrag f ||
-  isBitwiseFrag "cir.xor" f || isBitwiseFrag "cir.and" f ||
-  isBitwiseFrag "cir.or" f || isShlFrag f || isShrFrag f ||
-  isAddCallerFrag f || isAdd3Frag f ||
-  isReborrowFrag f || isReborrow34Frag f ||
-  isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
-  isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isClsAddFrag f ||
-  isClsBreakFrag f || isBoxThroughFrag f ||
-  isSumFrag f || isSumTwoFrag f || isSumCallerFrag f ||
-  isNestedFrag f || isSkipFrag f || isFindEqFrag f ||
-  isArrayRefFrag f || isArrayAtFrag f || isArraySumFrag f ||
-  isXorNFrag f ||
-  isArrayAtU32_8Frag f || isInsertionSort8Frag f || isArraySortSum8Frag f ||
-  isArrayRefU32Frag f || isArrayAtU32Frag f || isInsertionSortFrag f ||
-  isArraySortSumFrag f ||
-  isChachaBlockFrag f || isSha256Frag f || isChacha20EncryptFrag f ||
-  isAliasCondFrag f || isAliasCond2Frag f || isAliasBothFrag f ||
-  isStdVecSizeFrag f || isStdVecIndexFrag f || isStdVecRangeCheckFrag f ||
-  isStdVecAtFrag f || isVecAtOneFrag f || isVecAtSumFrag f ||
-  isVecReadSumFrag f || isVecAtSetFrag f ||
-  isSpanExtentFrag f || isSpanSizeFrag f || isSpanIndexFrag f ||
-  isSpanSumFrag f
+  lowerableLeafTable.any (fun p => p f)
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -173,70 +184,46 @@ def lowerSigSum (f : CirFunc) :
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
-  if isSumFrag f || isSumCallerFrag f then
-    some ([arr, len], some (.u 32))
-  else if isSumTwoFrag f then
-    some ([arr, arr, len], some (.u 32))
-  else if isFindEqFrag f then
-    some ([arr, len, len], some (.u 32))
-  else if isArrayRefFrag f || isArrayAtFrag f then
-    some ([iarr, u64len], some (.i 32))
-  else if isArraySumFrag f then
-    some ([iarr], some (.i 32))
-  else if isXorNFrag f then
-    some ([marr32, arr32, arr32, u64len], some (.array (.u 32) 4096))
-  else if isArrayRefU32Frag f then
-    some ([uarr4, u64len], some (.u 32))
-  else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then
-    some ([muarr4, u64len], some (.u 32))
-  else if isInsertionSort8Frag f then
-    some ([muarr8], some (.array (.u 32) 8))
-  else if isArraySortSum8Frag f then
-    some ([], some (.u 32))
-  else if isSpanExtentFrag f then
-    some ([spanExt], some (.u 64))
-  else if isSpanSizeFrag f then
-    some ([spanObj], some (.u 64))
-  else if isSpanIndexFrag f then
-    some ([spanObj, u64len], some (.i 32))
-  else if isSpanSumFrag f then
-    some ([spanObj], some (.i 32))
-  else if isStdVecSizeFrag f then
-    some ([vecObj], some (.u 64))
-  else if isStdVecIndexFrag f then
-    some ([vecObj, u64len], some (.i 32))
-  else if isStdVecRangeCheckFrag f then
-    some ([vecObj, u64len], some (.u 64))
-  else if isStdVecAtFrag f then
-    some ([vecObj, u64len], some (.i 32))
-  else if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f then
-    some ([vecObj], some (.i 32))
-  else if isVecAtSetFrag f then
-    some ([vecMut, u64len, i32own], some vecObjTy)
-  else if isInsertionSortFrag f then
-    some ([muarr4], some (.array (.u 32) 4))
-  else if isArraySortSumFrag f then
-    some ([], some (.u 32))
-  else if isChachaBlockFrag f then
-    some ([m16], some (.array (.u 32) 16))
-  else if isSha256Frag f then
-    some ([m24], some (.array (.u 32) 24))
-  else if isChacha20EncryptFrag f then
+  let sigArms : List (CirFunc → Option (List (CType × BorrowRole) × Option CType)) := [
+    fun f => if isSumFrag f || isSumCallerFrag f then some ([arr, len], some (.u 32)) else none,
+    fun f => if isSumTwoFrag f then some ([arr, arr, len], some (.u 32)) else none,
+    fun f => if isFindEqFrag f then some ([arr, len, len], some (.u 32)) else none,
+    fun f => if isArrayRefFrag f || isArrayAtFrag f then some ([iarr, u64len], some (.i 32)) else none,
+    fun f => if isArraySumFrag f then some ([iarr], some (.i 32)) else none,
+    fun f => if isXorNFrag f then some ([marr32, arr32, arr32, u64len], some (.array (.u 32) 4096)) else none,
+    fun f => if isArrayRefU32Frag f then some ([uarr4, u64len], some (.u 32)) else none,
+    fun f => if isArrayAtU32Frag f || isArrayAtU32_8Frag f then some ([muarr4, u64len], some (.u 32)) else none,
+    fun f => if isInsertionSort8Frag f then some ([muarr8], some (.array (.u 32) 8)) else none,
+    fun f => if isArraySortSum8Frag f then some ([], some (.u 32)) else none,
+    fun f => if isSpanExtentFrag f then some ([spanExt], some (.u 64)) else none,
+    fun f => if isSpanSizeFrag f then some ([spanObj], some (.u 64)) else none,
+    fun f => if isSpanIndexFrag f then some ([spanObj, u64len], some (.i 32)) else none,
+    fun f => if isSpanSumFrag f then some ([spanObj], some (.i 32)) else none,
+    fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
+    fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
+    fun f => if isStdVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f then some ([vecObj], some (.i 32)) else none,
+    fun f => if isVecAtSetFrag f then some ([vecMut, u64len, i32own], some vecObjTy) else none,
+    fun f => if isInsertionSortFrag f then some ([muarr4], some (.array (.u 32) 4)) else none,
+    fun f => if isArraySortSumFrag f then some ([], some (.u 32)) else none,
+    fun f => if isChachaBlockFrag f then some ([m16], some (.array (.u 32) 16)) else none,
+    fun f => if isSha256Frag f then some ([m24], some (.array (.u 32) 24)) else none,
+    fun f => if isChacha20EncryptFrag f then
     some ([keyArr, len, nonceArr, marr32, u64len],
-      some (.array (.u 32) 4096))
-  else if isAliasCondFrag f then
-    some ([pinCell, pinCell, ownBool], none)
-  else if isAliasCond2Frag f then
-    some ([pinCell, pinCell, ownBool, ownBool], none)
-  else if isAliasBothFrag f then
-    some ([pinCell, pinCell], none)
-  else if isIncrFrag f then
+      some (.array (.u 32) 4096)) else none,
+    fun f => if isAliasCondFrag f then some ([pinCell, pinCell, ownBool], none) else none,
+    fun f => if isAliasCond2Frag f then some ([pinCell, pinCell, ownBool, ownBool], none) else none,
+    fun f => if isAliasBothFrag f then some ([pinCell, pinCell], none) else none,
     -- Fixed `incr` sig: the caller-asserted (`noalias`) and bare
     -- (L-ptr, `unknown`-verdict) spellings lower identically to a
     -- `mutBorrow` `i32` with void return (the old gate pins no attr;
     -- `lowerVoidReturn` recovers the value and its type downstream).
-    some ([((.i 32), .mutBorrow 0)], none)
-  else lowerSig f
+    fun f => if isIncrFrag f then some ([((.i 32), .mutBorrow 0)], none) else none,
+  ]
+  match sigArms.findSome? (fun arm => arm f) with
+  | some r => some r
+  | none => lowerSig f
 
 /-- Lower one function: safety, then the fused M2b leaves, then
     allowlist + slot lowering; non-admitted inputs fall through the

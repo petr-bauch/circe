@@ -1449,6 +1449,67 @@ def vecAtSetEntryBody : CStmt :=
     .fail)
 
 
+/-- Fused-entry table: one closed arm per fused family, first match
+    wins (same order as the old nested chain; frags are disjoint so
+    order is documentary). The reborrow arm stays inline in
+    `lowerBody`: unlike these closed arms it falls closed (returns
+    `none`) when the frag fires but slot 0 is missing, instead of
+    falling through to the next family. -/
+def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
+  fun f => if isMoveAccFrag f then some (.cleanup
+        (.seq (.callRet "s0" "_ZN3AccC2Ev" [])
+        (.seq (.callRet "s1" "_ZN3Acc3addEi" ["s0", "a"])
+        (.seq (.callRet "d1" "_ZN3AccC2EOS_" ["s0", "s1"])
+        (.seq (.assign "s1" (.lit (.i32 0)))
+        (.seq (.callRet "d2" "_ZN3Acc3addEi" ["d1", "b"])
+        (.seq (.callRet "r" "_ZNK3Acc3getEv" ["d2"])
+        (.seq (.callRet "u1" "_ZN3AccD2Ev" ["r"])
+        (.seq (.callRet "u2" "_ZN3AccD2Ev" ["s1"])
+              (.return_ (.var "r")))))))))), .i 32) else none,
+  fun f => if isClsBreakFrag f then some (.seq (.let_ "r" (.u 32) (.lit (.u32 99)))
+          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 0))) (.assign "r" (.lit (.u32 10))) .skip)
+          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 1))) (.assign "r" (.lit (.u32 20))) .skip)
+            (.return_ (.var "r")))), .u 32) else none,
+  fun f => if isBoxThroughFrag f then some (.seq (.let_ "p" (.struct "Box" [.i 32]) (.boxNew (.var "x")))
+            (.seq (.let_ "r" (.i 32) (.boxGet "p"))
+            (.seq (.boxFree "p")
+              (.return_ (.var "r")))), .i 32) else none,
+  fun f => if isSumFrag f then some (sumEntryBody, .u 32) else none,
+  fun f => if isSumTwoFrag f then some (sumTwoEntryBody, .u 32) else none,
+  fun f => if isNestedFrag f then some (nestedEntryBody, .u 32) else none,
+  fun f => if isSkipFrag f then some (skipEntryBody, .u 32) else none,
+  fun f => if isFindEqFrag f then some (findEntryBody, .u 32) else none,
+  fun f => if isArrayRefFrag f then some (arrayRefEntryBody, .i 32) else none,
+  fun f => if isArrayAtFrag f then some (arrayAtEntryBody, .i 32) else none,
+  fun f => if isArraySumFrag f then some (arraySumEntryBody, .i 32) else none,
+  fun f => if isXorNFrag f then some (xorEntryBody, .array (.u 32) 4096) else none,
+  fun f => if isArrayRefU32Frag f then some (arrayRefU32EntryBody, .u 32) else none,
+  fun f => if isArrayAtU32Frag f then some (arrayAtU32EntryBody, .u 32) else none,
+  fun f => if isInsertionSortFrag f then some (insertionSortEntryBody, .array (.u 32) 4) else none,
+  fun f => if isArraySortSumFrag f then some (arraySortSumEntryBody, .u 32) else none,
+  fun f => if isArrayAtU32_8Frag f then some (arrayAtU32EntryBody, .u 32) else none,
+  fun f => if isInsertionSort8Frag f then some (insertionSort8EntryBody, .array (.u 32) 8) else none,
+  fun f => if isArraySortSum8Frag f then some (arraySortSum8EntryBody, .u 32) else none,
+  fun f => if isChachaBlockFrag f then some (chachaBlockEntryBody, .array (.u 32) 16) else none,
+  fun f => if isSha256Frag f then some (sha256EntryBody, .array (.u 32) 24) else none,
+  fun f => if isChacha20EncryptFrag f then some (chachaEncryptEntryBody, .array (.u 32) 4096) else none,
+  fun f => if isAliasCondFrag f then some (aliasCondEntryBody, .void) else none,
+  fun f => if isAliasCond2Frag f then some (aliasCond2EntryBody, .void) else none,
+  fun f => if isAliasBothFrag f then some (aliasBothEntryBody, .void) else none,
+  fun f => if isSpanExtentFrag f then some (spanExtentEntryBody, .u 64) else none,
+  fun f => if isSpanSizeFrag f then some (spanSizeEntryBody, .u 64) else none,
+  fun f => if isSpanIndexFrag f then some (spanIndexEntryBody, .i 32) else none,
+  fun f => if isSpanSumFrag f then some (spanSumEntryBody, .i 32) else none,
+  fun f => if isStdVecSizeFrag f then some (vecSizeEntryBody, .u 64) else none,
+  fun f => if isStdVecIndexFrag f then some (vecIndexEntryBody, .i 32) else none,
+  fun f => if isStdVecRangeCheckFrag f then some (vecRangeCheckEntryBody, .u 64) else none,
+  fun f => if isStdVecAtFrag f then some (vecAtEntryBody, .i 32) else none,
+  fun f => if isVecAtOneFrag f then some (vecAtOneEntryBody, .i 32) else none,
+  fun f => if isVecAtSumFrag f then some (vecAtSumEntryBody, .i 32) else none,
+  fun f => if isVecReadSumFrag f then some (vecReadSumEntryBody, .i 32) else none,
+  fun f => if isVecAtSetFrag f then some (vecAtSetEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+]
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -1497,155 +1558,29 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
         (.return_ (.add (.var "t") (.lit (.i32 c2)))), .i 32)
     | none => none
   | none =>
-    match isMoveAccFrag f with
-    | true =>
-      some (.cleanup
-        (.seq (.callRet "s0" "_ZN3AccC2Ev" [])
-        (.seq (.callRet "s1" "_ZN3Acc3addEi" ["s0", "a"])
-        (.seq (.callRet "d1" "_ZN3AccC2EOS_" ["s0", "s1"])
-        (.seq (.assign "s1" (.lit (.i32 0)))
-        (.seq (.callRet "d2" "_ZN3Acc3addEi" ["d1", "b"])
-        (.seq (.callRet "r" "_ZNK3Acc3getEv" ["d2"])
-        (.seq (.callRet "u1" "_ZN3AccD2Ev" ["r"])
-        (.seq (.callRet "u2" "_ZN3AccD2Ev" ["s1"])
-              (.return_ (.var "r")))))))))), .i 32)
-    | false =>
-      match isClsBreakFrag f with
-      | true =>
-        some (.seq (.let_ "r" (.u 32) (.lit (.u32 99)))
-          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 0))) (.assign "r" (.lit (.u32 10))) .skip)
-          (.seq (.if_ (.ueq (.var "x") (.lit (.u32 1))) (.assign "r" (.lit (.u32 20))) .skip)
-            (.return_ (.var "r")))), .u 32)
-      | false =>
-        match isBoxThroughFrag f with
-        | true =>
-          some (.seq (.let_ "p" (.struct "Box" [.i 32]) (.boxNew (.var "x")))
-            (.seq (.let_ "r" (.i 32) (.boxGet "p"))
-            (.seq (.boxFree "p")
-              (.return_ (.var "r")))), .i 32)
-        | false =>
-          match isSumFrag f with
-          | true => some (sumEntryBody, .u 32)
-          | false =>
-            match isSumTwoFrag f with
-            | true => some (sumTwoEntryBody, .u 32)
-            | false =>
-              match isNestedFrag f with
-              | true => some (nestedEntryBody, .u 32)
-              | false =>
-                match isSkipFrag f with
-                | true => some (skipEntryBody, .u 32)
-                | false =>
-                  match isFindEqFrag f with
-                  | true => some (findEntryBody, .u 32)
-                  | false =>
-                    match isArrayRefFrag f with
-                    | true => some (arrayRefEntryBody, .i 32)
-                    | false =>
-                      match isArrayAtFrag f with
-                      | true => some (arrayAtEntryBody, .i 32)
-                      | false =>
-                        match isArraySumFrag f with
-                        | true => some (arraySumEntryBody, .i 32)
-                        | false =>
-                          match isXorNFrag f with
-                          | true => some (xorEntryBody, .array (.u 32) 4096)
-                          | false =>
-                            match isArrayRefU32Frag f with
-                            | true => some (arrayRefU32EntryBody, .u 32)
-                            | false =>
-                              match isArrayAtU32Frag f with
-                              | true => some (arrayAtU32EntryBody, .u 32)
-                              | false =>
-                                match isInsertionSortFrag f with
-                                | true => some (insertionSortEntryBody, .array (.u 32) 4)
-                                | false =>
-                                  match isArraySortSumFrag f with
-                                  | true => some (arraySortSumEntryBody, .u 32)
-                                  | false =>
-                                    match isArrayAtU32_8Frag f with
-                                    | true => some (arrayAtU32EntryBody, .u 32)
-                                    | false =>
-                                      match isInsertionSort8Frag f with
-                                      | true => some (insertionSort8EntryBody, .array (.u 32) 8)
-                                      | false =>
-                                        match isArraySortSum8Frag f with
-                                        | true => some (arraySortSum8EntryBody, .u 32)
-                                        | false =>
-                                          match isChachaBlockFrag f with
-                                          | true => some (chachaBlockEntryBody, .array (.u 32) 16)
-                                          | false =>
-                                            match isSha256Frag f with
-                                            | true => some (sha256EntryBody, .array (.u 32) 24)
-                                            | false =>
-                                              match isChacha20EncryptFrag f with
-                                              | true => some (chachaEncryptEntryBody, .array (.u 32) 4096)
-                                              | false =>
-                                                match isAliasCondFrag f with
-                                                | true => some (aliasCondEntryBody, .void)
-                                                | false =>
-                                                  match isAliasCond2Frag f with
-                                                  | true => some (aliasCond2EntryBody, .void)
-                                                  | false =>
-                                                    match isAliasBothFrag f with
-                                                    | true => some (aliasBothEntryBody, .void)
-                                                    | false =>
-                                                      match isSpanExtentFrag f with
-                                                      | true => some (spanExtentEntryBody, .u 64)
-                                                      | false =>
-                                                        match isSpanSizeFrag f with
-                                                        | true => some (spanSizeEntryBody, .u 64)
-                                                        | false =>
-                                                          match isSpanIndexFrag f with
-                                                          | true => some (spanIndexEntryBody, .i 32)
-                                                          | false =>
-                                                            match isSpanSumFrag f with
-                                                            | true => some (spanSumEntryBody, .i 32)
-                                                            | false =>
-                                                            match isStdVecSizeFrag f with
-                                                            | true => some (vecSizeEntryBody, .u 64)
-                                                            | false =>
-                                                              match isStdVecIndexFrag f with
-                                                              | true => some (vecIndexEntryBody, .i 32)
-                                                              | false =>
-                                                                match isStdVecRangeCheckFrag f with
-                                                                | true => some (vecRangeCheckEntryBody, .u 64)
-                                                                | false =>
-                                                                  match isStdVecAtFrag f with
-                                                                  | true => some (vecAtEntryBody, .i 32)
-                                                                  | false =>
-                                                                    match isVecAtOneFrag f with
-                                                                    | true => some (vecAtOneEntryBody, .i 32)
-                                                                    | false =>
-                                                                      match isVecAtSumFrag f with
-                                                                      | true => some (vecAtSumEntryBody, .i 32)
-                                                                      | false =>
-                                                                        match isVecReadSumFrag f with
-                                                                        | true => some (vecReadSumEntryBody, .i 32)
-                                                                        | false =>
-                                                                          match isVecAtSetFrag f with
-                                                                          | true => some (vecAtSetEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64])
-                                                                          | false =>
-                                                                            match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                                                                                  | none => none
-                                                                                  | some (st', none) =>
-                                                                                    match st'.doneBody with
-                                                                                    | some b =>
-                                                                                      match ret with
-                                                                                      | some ty => some (b, ty)
-                                                                                      | none => none
-                                                                                    | none => none
-                                                                                  | some (st', some e) =>
-                                                                                    let retSt := match e with
-                                                                                    | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                                                                                    | _ => .return_ e
-                                                                                  let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                                                                                  let body := if st'.cleanupPending then .cleanup body else body
-                                                                                  match ret with
-                                                                                  | some ty => some (body, ty)
-                                                                                  | none =>
-                                                                                    match st'.retTy with
-                                                                                    | none => none
-                                                                                    | some ty => some (body, ty)
+  match fusedEntryTable.findSome? (fun arm => arm f) with
+  | some b => some b
+  | none =>
+    match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+          | none => none
+          | some (st', none) =>
+            match st'.doneBody with
+            | some b =>
+              match ret with
+              | some ty => some (b, ty)
+              | none => none
+            | none => none
+          | some (st', some e) =>
+            let retSt := match e with
+            | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+            | _ => .return_ e
+          let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+          let body := if st'.cleanupPending then .cleanup body else body
+          match ret with
+          | some ty => some (body, ty)
+          | none =>
+            match st'.retTy with
+            | none => none
+            | some ty => some (body, ty)
 
               end Lower
