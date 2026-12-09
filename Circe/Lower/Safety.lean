@@ -29,6 +29,7 @@ dual-run when the owning family migrates):
   shapes reject here (reader recovery is fully ported with 2.17).
 -/
 import Circe.Lower.Shape
+import Circe.Lower.Frag
 import Circe.Validator.Features
 import Circe.CirNorm
 import Circe.CirParse
