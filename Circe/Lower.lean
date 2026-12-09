@@ -108,6 +108,10 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isVecPartitionCopyFrag, isVecUniqueFrag, isVecUniqueCopyFrag,
   isVecQuicksortFrag, isVecDfsFrag, isVecBfsFrag,
   isVecDijkstraFrag, isVecHeapSortFrag,
+  isLinkedReverseFrag, isListLengthFrag, isListFindFrag,
+  isListCopyFrag, isListClearFrag, isListEraseFrag,
+  isListFilterFrag, isListMiddleFrag, isListUniqueFrag,
+  isListSortedInsertFrag, isListRotateLeftFrag, isPushFrontFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -199,6 +203,18 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecBfsFrag f then ["m", "vis", "q", "order", "n", "src"]
     else if isVecDijkstraFrag f then ["m", "dist", "prev", "done", "path", "n", "src", "dst"]
     else if isVecHeapSortFrag f then ["v", "n"]
+    else if isLinkedReverseFrag f then ["head"]
+    else if isListLengthFrag f then ["head"]
+    else if isListFindFrag f then ["head", "val"]
+    else if isListCopyFrag f then ["head"]
+    else if isListClearFrag f then ["head"]
+    else if isListEraseFrag f then ["head", "val"]
+    else if isListFilterFrag f then ["head", "val"]
+    else if isListMiddleFrag f then ["head"]
+    else if isListUniqueFrag f then ["head"]
+    else if isListSortedInsertFrag f then ["head", "val"]
+    else if isListRotateLeftFrag f then ["head", "k"]
+    else if isPushFrontFrag f then ["head", "val"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -246,6 +262,7 @@ def lowerSigSum (f : CirFunc) :
   let spanObj : CType × BorrowRole := ((.struct "std::span<const int>" [.u 64, .u 64]), .sharedBorrow)
   let vecObj : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .sharedBorrow)
   let vecMut1 : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 1)
+  let nodeObj : CType × BorrowRole := ((.struct "Node" [.i 32, .u 32]), .owned)
   let vecMut : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 0)
   let i32own : CType × BorrowRole := ((.i 32), .owned)
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
@@ -318,6 +335,18 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isVecBfsFrag f then some ([vecObj, vecMut, vecMut, vecMut, u64len, u64len], some (.u 64)) else none,
     fun f => if isVecDijkstraFrag f then some ([vecObj, vecMut, vecMut, vecMut, vecMut, u64len, u64len, u64len], some (.u 64)) else none,
     fun f => if isVecHeapSortFrag f then some ([vecMut, u64len], some vecObjTy) else none,
+    fun f => if isLinkedReverseFrag f then some ([nodeObj], some nodeTy) else none,
+    fun f => if isListLengthFrag f then some ([nodeObj], some (.u 64)) else none,
+    fun f => if isListFindFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isListCopyFrag f then some ([nodeObj], some nodeTy) else none,
+    fun f => if isListClearFrag f then some ([nodeObj], some nodeTy) else none,
+    fun f => if isListEraseFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isListFilterFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isListMiddleFrag f then some ([nodeObj], some nodeTy) else none,
+    fun f => if isListUniqueFrag f then some ([nodeObj], some nodeTy) else none,
+    fun f => if isListSortedInsertFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isListRotateLeftFrag f then some ([nodeObj, u64len], some nodeTy) else none,
+    fun f => if isPushFrontFrag f then some ([nodeObj, i32own], some nodeTy) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

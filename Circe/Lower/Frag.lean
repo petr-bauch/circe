@@ -24,6 +24,7 @@ import Circe.Lower.Frag.Span
 import Circe.Lower.Frag.View
 import Circe.Lower.Frag.Optional
 import Circe.Lower.Frag.VecScan
+import Circe.Lower.Frag.List
 
 namespace Lower
 

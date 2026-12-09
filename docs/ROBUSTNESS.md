@@ -1096,3 +1096,47 @@ Notable findings:
 - No safety exemptions were needed; the anticipated
   writer+reader exemption was again not triggered
   (`mutBorrow` regions all read as single-region sharing).
+
+
+## Step 2.34 — list entries (2026-12-09): done
+
+`list_length`, `list_find`, `list_copy`, `list_clear`,
+`list_erase`, `list_filter`, `list_middle`, `list_unique`,
+`list_sorted_insert`, `list_rotate_left`, `linked_reverse`
+(`list_reverse`), and `push_front` join the allowlist — 12
+single-`Node*` entries. New `Circe/Lower/Frag/List.lean` (12
+frags mirroring the old `CharList` shapes, including the
+`[0]`-payload / `[1]`-link `get_member` position pins,
+`malloc`/`free` call-count pins, and the `bitcast` /
+`realloc`-absence pins); bodies + helpers sliced
+directory-wide and token-verified (`ListCopy/`,
+`ListRotateLeft/` span subdirs). Sigs map the 2-word `Node`
+object (`.owned`, single region — the canonical form for
+bare-pointer params). `LowerParity` dual-runs 24 new cases:
+12 admit byte-identically under `.unknown`, and 12 reject
+with byte-identical code+message under `.noalias`
+(`aliasReject`, rule 1) — the first verdict-split family, so
+the first reject-parity cases. `LOWERPARITY-OK checks=899`,
+sweep 325 admits (313 + 12, one function per file), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- The new pipeline reproduces the split with no special
+  work: one bare `Node*` is `singleBarePointer` (admit under
+  unknown); under any other verdict it is the rule-1
+  offender with the identical message. No alias exemption
+  was needed — every function here takes exactly one
+  pointer, so the writer+reader arm never fires.
+- Two new AST mirror idioms: `mallocCallCount` /
+  `freeCallCount` as `callTargets` filters (declarations are
+  not ops, so the old line-aware double-count worry vanishes
+  on the AST) and `ssaIndexCount` `[N]` pins as
+  `headBracketIdx`-filtered `get_member` counts.
+- Transcription discipline held only via the checker: hand
+  copying invented `get_member[0/1]` splits for `find`/`copy`
+  (old pins presence only), dropped `length`'s null-const pin,
+  and mis-split middle/rotate. The systematic old-vs-new
+  needle diff after each batch caught all of them — including
+  a checker blind spot (multi-line `match` bodies need
+  normalization, not line diffing). Transcribe from the dump,
+  never from memory; the dump is ground truth.

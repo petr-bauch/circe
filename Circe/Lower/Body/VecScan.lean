@@ -930,4 +930,502 @@ def vecUniqueCopyEntryBody : CStmt :=
            (.seq vecUniqueCopyLoop
              (.return_ (.var "w")))))))
 
+/-- Partition loop body: conditional swap of `v[i]` below the pivot
+    to the store front, then advance `i`. -/
+def qsPartBody : CStmt :=
+  (.seq (.if_ (.slt (.stdVecAt "v" (.var "i")) (.var "pivot"))
+            (.seq (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+              (.seq (.vecSet "v" (.var "i") (.stdVecAt "v" (.var "s")))
+                (.seq (.vecSet "v" (.var "s") (.var "t"))
+                  (.assign "s"
+                    (.uadd (.var "s") (.lit (.u64 (BitVec.ofNat 64 1))))))))
+            .skip)
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- Partition loop `while (i < hi - 1) body`. -/
+def qsPartLoop : CStmt :=
+  (.while_ (.ult (.var "i")
+    (.usub (.var "hi") (.lit (.u64 (BitVec.ofNat 64 1))))) qsPartBody)
+
+/-- Pivot place: `v[hi-1] ↔ v[s]` via the fused read/write pair. -/
+def qsPlacePivot : CStmt :=
+  (.seq (.vecSet "v"
+          (.usub (.var "hi") (.lit (.u64 (BitVec.ofNat 64 1))))
+          (.stdVecAt "v" (.var "s")))
+    (.vecSet "v" (.var "s") (.var "pivot")))
+
+/-- Left self-call on `[lo, s)` (rebinds `"v"` to the sorted words). -/
+def qsCallLeft : CStmt :=
+  (.callProg "v" "_Z13vec_quicksortRSt6vectorIiSaIiEEmm" ["v", "lo", "s"])
+
+/-- Right self-call on `[s+1, hi)` (rebinds `"v"` again). -/
+def qsCallRight : CStmt :=
+  (.callProg "v" "_Z13vec_quicksortRSt6vectorIiSaIiEEmm" ["v", "s1", "hi"])
+
+/-- The G2 row index (`v * n + u`, CIR order). -/
+def dfsRowIdx : CExpr :=
+  .uadd (.umul (.var "v") (.var "n")) (.var "u")
+
+/-- The fused entry seed: guarded visited mark plus guarded stack
+    push of the source (each miss is the `at()`-throw). -/
+def dfsSeed : CStmt :=
+  .seq (.if_ (.ult (.var "src") (.stdVecLen "vis"))
+          (.vecSet "vis" (.var "src") (.lit (.i32 1)))
+          .fail)
+  (.seq (.if_ (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "st"))
+          (.vecSet "st" (.lit (.u64 (BitVec.ofNat 64 0)))
+            (.i32ofU64 (.var "src")))
+          .fail)
+  (.seq (.let_ "top" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.let_ "count" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.let_ "v" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.let_ "u" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))))))
+
+/-- One inner push: guarded stack store plus the wrapping cursor
+    and count advances. -/
+def dfsPush : CStmt :=
+  .seq (.if_ (.ult (.var "top") (.stdVecLen "st"))
+          (.vecSet "st" (.var "top") (.i32ofU64 (.var "u")))
+          .fail)
+  (.seq (.assign "top" (.uadd (.var "top")
+            (.lit (.u64 (BitVec.ofNat 64 1)))))
+    (.assign "count" (.uadd (.var "count")
+      (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- One row-scan iteration: the matrix guard, the two gates, the
+    push, and the `u` advance (which always runs). -/
+def dfsInnerBody : CStmt :=
+  .seq (.if_ (.ult dfsRowIdx (.stdVecLen "m"))
+          (.if_ (.une (.stdVecAt "m" dfsRowIdx)
+                  (.lit (.i32 (BitVec.ofNat 32 0))))
+            (.if_ (.ult (.var "u") (.stdVecLen "vis"))
+              (.if_ (.ueq (.stdVecAt "vis" (.var "u"))
+                      (.lit (.i32 (BitVec.ofNat 32 0))))
+                (.seq (.vecSet "vis" (.var "u")
+                         (.lit (.i32 (BitVec.ofNat 32 1))))
+                  dfsPush)
+                .skip)
+              .fail)
+            .skip)
+          .fail)
+       (.assign "u" (.uadd (.var "u")
+         (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- The row scan: `u` runs `0..n`. -/
+def dfsInner : CStmt :=
+  .while_ (.ult (.var "u") (.var "n")) dfsInnerBody
+
+/-- One drain iteration: pop, guarded widening read, `u` reset,
+    then the row scan. -/
+def dfsOuterBody : CStmt :=
+  .seq (.assign "top" (.usub (.var "top")
+          (.lit (.u64 (BitVec.ofNat 64 1)))))
+  (.seq (.if_ (.ult (.var "top") (.stdVecLen "st"))
+          (.assign "v" (.u64ofI32 (.stdVecAt "st" (.var "top"))))
+          .fail)
+  (.seq (.assign "u" (.lit (.u64 (BitVec.ofNat 64 0))))
+    dfsInner))
+
+/-- The stack drain: `top != 0`. -/
+def dfsOuter : CStmt :=
+  .while_ (.une (.var "top") (.lit (.u64 (BitVec.ofNat 64 0))))
+    dfsOuterBody
+
+/-- The G2 row index (`v * n + u`, CIR order). -/
+def bfsRowIdx : CExpr :=
+  .uadd (.umul (.var "v") (.var "n")) (.var "u")
+
+/-- The fused entry seed: guarded visited mark plus guarded queue
+    enqueue of the source (each miss is the `at()`-throw). -/
+def bfsSeed : CStmt :=
+  .seq (.if_ (.ult (.var "src") (.stdVecLen "vis"))
+          (.vecSet "vis" (.var "src") (.lit (.i32 1)))
+          .fail)
+  (.seq (.if_ (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "q"))
+          (.vecSet "q" (.lit (.u64 (BitVec.ofNat 64 0)))
+            (.i32ofU64 (.var "src")))
+          .fail)
+  (.seq (.let_ "head" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.let_ "tail" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.let_ "count" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.let_ "v" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.let_ "u" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0)))))))))
+
+/-- One inner enqueue: guarded queue store plus the wrapping tail
+    and count advances. -/
+def bfsPush : CStmt :=
+  .seq (.if_ (.ult (.var "tail") (.stdVecLen "q"))
+          (.vecSet "q" (.var "tail") (.i32ofU64 (.var "u")))
+          .fail)
+  (.seq (.assign "tail" (.uadd (.var "tail")
+            (.lit (.u64 (BitVec.ofNat 64 1)))))
+    (.assign "count" (.uadd (.var "count")
+      (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- One row-scan iteration: the matrix guard, the two gates, the
+    enqueue, and the `u` advance (which always runs). -/
+def bfsInnerBody : CStmt :=
+  .seq (.if_ (.ult bfsRowIdx (.stdVecLen "m"))
+          (.if_ (.une (.stdVecAt "m" bfsRowIdx)
+                  (.lit (.i32 (BitVec.ofNat 32 0))))
+            (.if_ (.ult (.var "u") (.stdVecLen "vis"))
+              (.if_ (.ueq (.stdVecAt "vis" (.var "u"))
+                      (.lit (.i32 (BitVec.ofNat 32 0))))
+                (.seq (.vecSet "vis" (.var "u")
+                         (.lit (.i32 (BitVec.ofNat 32 1))))
+                  bfsPush)
+                .skip)
+              .fail)
+            .skip)
+          .fail)
+       (.assign "u" (.uadd (.var "u")
+         (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- The row scan: `u` runs `0..n`. -/
+def bfsInner : CStmt :=
+  .while_ (.ult (.var "u") (.var "n")) bfsInnerBody
+
+/-- One drain iteration: guarded widening dequeue read, guarded
+    visit record at the same head, head advance, `u` reset, then
+    the row scan. -/
+def bfsOuterBody : CStmt :=
+  .seq (.if_ (.ult (.var "head") (.stdVecLen "q"))
+          (.assign "v" (.u64ofI32 (.stdVecAt "q" (.var "head"))))
+          .fail)
+  (.seq (.if_ (.ult (.var "head") (.stdVecLen "order"))
+          (.vecSet "order" (.var "head") (.i32ofU64 (.var "v")))
+          .fail)
+  (.seq (.assign "head" (.uadd (.var "head")
+            (.lit (.u64 (BitVec.ofNat 64 1)))))
+  (.seq (.assign "u" (.lit (.u64 (BitVec.ofNat 64 0))))
+    bfsInner)))
+
+/-- The queue drain: `head != tail`. -/
+def bfsOuter : CStmt :=
+  .while_ (.une (.var "head") (.var "tail"))
+    bfsOuterBody
+
+/-- The `INF` sentinel (`1_000_000_000`, far above every real distance). -/
+def dijkstraInf : BitVec 32 := BitVec.ofNat 32 1000000000
+
+/-- Unreachable check: return `0` when `dist[dst]` is `INF`, else skip. -/
+def dijkstraCheckDst : CStmt :=
+  (.if_ (.ult (.var "dst") (.stdVecLen "dist"))
+    (.if_ (.ueq (.stdVecAt "dist" (.var "dst")) (.lit (.i32 dijkstraInf)))
+      (.return_ (.lit (.u64 (BitVec.ofNat 64 0))))
+      .skip)
+    .fail)
+
+/-- The `prev` empty sentinel (`-1`, two's complement). -/
+def dijkstraNegOne : BitVec 32 := BitVec.ofNat 32 4294967295
+
+/-- One init iteration: guarded `dist`/`prev`/`done` writes plus the
+    `i` advance (which always runs). -/
+def dijkstraInitBody : CStmt :=
+  .seq (.if_ (.ult (.var "i") (.stdVecLen "dist"))
+          (.vecSet "dist" (.var "i") (.lit (.i32 dijkstraInf)))
+          .fail)
+  (.seq (.if_ (.ult (.var "i") (.stdVecLen "prev"))
+            (.vecSet "prev" (.var "i") (.lit (.i32 dijkstraNegOne)))
+            .fail)
+  (.seq (.if_ (.ult (.var "i") (.stdVecLen "done"))
+            (.vecSet "done" (.var "i") (.lit (.i32 (BitVec.ofNat 32 0))))
+            .fail)
+    (.assign "i" (.uadd (.var "i")
+      (.lit (.u64 (BitVec.ofNat 64 1)))))))
+
+/-- The init scan: `i` runs `0..n`. -/
+def dijkstraInit : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) dijkstraInitBody
+
+/-- The G2 flat index (`u * n + v`, CIR order). -/
+def dijkstraRowIdx : CExpr :=
+  .uadd (.umul (.var "u") (.var "n")) (.var "v")
+
+/-- One relax iteration: the matrix read, the three gates, the
+    guarded add, the conditional update, and the `v` advance
+    (which always runs). -/
+def dijkstraRelaxBody : CStmt :=
+(.seq
+  (.if_
+    (.ult dijkstraRowIdx (.stdVecLen "m"))
+    (.seq
+      (.assign "w" (.stdVecAt "m" dijkstraRowIdx))
+      (.if_
+        (.une (.var "w") (.lit (.i32 (BitVec.ofNat 32 0))))
+        (.if_
+          (.ult (.var "v") (.stdVecLen "done"))
+          (.if_
+            (.ueq (.stdVecAt "done" (.var "v")) (.lit (.i32 (BitVec.ofNat 32 0))))
+            (.if_
+              (.ult (.var "u") (.stdVecLen "dist"))
+              (.if_
+                (.une (.stdVecAt "dist" (.var "u")) (.lit (.i32 dijkstraInf)))
+                (.seq
+                  (.assign "nd"
+                    (.add (.stdVecAt "dist" (.var "u")) (.var "w")))
+                  (.if_
+                    (.ult (.var "v") (.stdVecLen "dist"))
+                    (.if_
+                      (.slt (.var "nd") (.stdVecAt "dist" (.var "v")))
+                      (.if_ (.ult (.var "v") (.stdVecLen "dist"))
+                        (.if_ (.ult (.var "v") (.stdVecLen "prev"))
+                          (.seq (.vecSet "dist" (.var "v") (.var "nd"))
+                            (.vecSet "prev" (.var "v") (.i32ofU64 (.var "u"))))
+                          .fail)
+                        .fail)
+                      .skip) .fail)) .skip) .fail) .skip) .fail) .skip)) .fail)
+  (.assign "v"
+    (.uadd (.var "v") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- The relax scan: `v` runs `0..n`. -/
+def dijkstraRelax : CStmt :=
+  .while_ (.ult (.var "v") (.var "n")) dijkstraRelaxBody
+
+/-- One select iteration: the two gates, the `best`/`u` update on a
+    strict improvement, and the `i` advance (which always runs). -/
+def dijkstraSelectBody : CStmt :=
+  (.seq (.if_ (.ult (.var "i") (.stdVecLen "done"))
+    (.if_ (.ueq (.stdVecAt "done" (.var "i"))
+        (.lit (.i32 (BitVec.ofNat 32 0))))
+      (.if_ (.ult (.var "i") (.stdVecLen "dist"))
+        (.if_ (.slt (.stdVecAt "dist" (.var "i")) (.var "best"))
+          (.seq (.assign "best" (.stdVecAt "dist" (.var "i")))
+            (.assign "u" (.var "i")))
+          .skip)
+        .fail)
+      .skip)
+    .fail)
+  (.assign "i" (.uadd (.var "i")
+    (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- The select scan: `i` runs `0..n`. -/
+def dijkstraSelect : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) dijkstraSelectBody
+
+/-- Settle step: guarded `done[u] = 1` plus the `settled` advance
+    (which always runs). -/
+def dijkstraSettle : CStmt :=
+  (.seq
+    (.if_ (.ult (.var "u") (.stdVecLen "done"))
+      (.vecSet "done" (.var "u") (.lit (.i32 (BitVec.ofNat 32 1))))
+      .fail)
+    (.assign "settled"
+      (.uadd (.var "settled") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- One outer round: reset, select, break-or-continue, settle, relax. -/
+def dijkstraOuterBody : CStmt :=
+  (.seq (.assign "u" (.var "n"))
+  (.seq (.assign "best" (.lit (.i32 dijkstraInf)))
+  (.seq (.assign "i" (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq dijkstraSelect
+  (.seq (.if_ (.une (.var "u") (.var "n"))
+           (.if_ (.une (.var "best") (.lit (.i32 dijkstraInf)))
+             .skip .break_)
+           .break_)
+  (.seq dijkstraSettle
+  (.seq (.assign "v" (.lit (.u64 (BitVec.ofNat 64 0))))
+    dijkstraRelax)))))))
+
+/-- The outer loop: settle at most `n` vertices. -/
+def dijkstraOuter : CStmt :=
+  .while_ (.ult (.var "settled") (.var "n")) dijkstraOuterBody
+
+/-- One reverse iteration: `j = len - 1 - i`, the guarded `t`-swap,
+    and the `i` advance (which always runs). -/
+def dijkstraReverseBody : CStmt :=
+  (.seq (.assign "j"
+           (.usub (.usub (.var "len") (.lit (.u64 (BitVec.ofNat 64 1))))
+             (.var "i")))
+  (.seq (.if_ (.ult (.var "i") (.stdVecLen "path"))
+           (.if_ (.ult (.var "j") (.stdVecLen "path"))
+             (.seq (.assign "t" (.stdVecAt "path" (.var "i")))
+             (.seq (.vecSet "path" (.var "i") (.stdVecAt "path" (.var "j")))
+                   (.vecSet "path" (.var "j") (.var "t"))))
+             .fail)
+           .fail)
+  (.assign "i"
+    (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))))
+
+/-- The in-place reversal: `path[0..len]` into forward order. -/
+def dijkstraReverse : CStmt :=
+  .while_ (.ult
+    (.uadd (.umul (.lit (.u64 (BitVec.ofNat 64 2))) (.var "i"))
+      (.lit (.u64 (BitVec.ofNat 64 1))))
+    (.var "len")) dijkstraReverseBody
+
+/-- The seed: guarded `dist[src] = 0` plus guarded `prev[src] = -1`. -/
+def dijkstraSeed : CStmt :=
+  .seq (.if_ (.ult (.var "src") (.stdVecLen "dist"))
+          (.vecSet "dist" (.var "src")
+            (.lit (.i32 (BitVec.ofNat 32 0))))
+          .fail)
+    (.if_ (.ult (.var "src") (.stdVecLen "prev"))
+          (.vecSet "prev" (.var "src")
+            (.lit (.i32 dijkstraNegOne)))
+          .fail)
+
+/-- `src` append: guarded `path[len] = src` plus `len++`. -/
+def dijkstraSrcAppend : CStmt :=
+  (.seq
+    (.if_ (.ult (.var "len") (.stdVecLen "path"))
+      (.vecSet "path" (.var "len") (.i32ofU64 (.var "src")))
+      .fail)
+    (.assign "len"
+      (.uadd (.var "len") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- One walk iteration: the guarded `path` store, the guarded `prev`
+    step, and the `len` advance (which always runs). -/
+def dijkstraWalkBody : CStmt :=
+  (.seq
+    (.if_ (.ult (.var "len") (.stdVecLen "path"))
+      (.vecSet "path" (.var "len") (.i32ofU64 (.var "cur")))
+      .fail)
+    (.seq
+      (.if_ (.ult (.var "cur") (.stdVecLen "prev"))
+        (.assign "cur" (.u64ofI32 (.stdVecAt "prev" (.var "cur"))))
+        .fail)
+      (.assign "len"
+        (.uadd (.var "len") (.lit (.u64 (BitVec.ofNat 64 1)))))))
+
+/-- The `prev`-chain walk: `cur` runs from `dst` back to `src`. -/
+def dijkstraWalk : CStmt :=
+  .while_ (.une (.var "cur") (.var "src")) dijkstraWalkBody
+
+/-- Whole-program entry. -/
+def dijkstraEntry : CStmt :=
+  (.seq (.assign "i" (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq dijkstraInit
+  (.seq dijkstraSeed
+  (.seq (.assign "settled" (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq dijkstraOuter
+  (.seq dijkstraCheckDst
+  (.seq (.assign "len" (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.assign "cur" (.var "dst"))
+  (.seq dijkstraWalk
+  (.seq dijkstraSrcAppend
+  (.seq (.assign "i" (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq dijkstraReverse
+    (.return_ (.var "len"))))))))))))))
+
+/-- Seed: `i = last = B = n`; the remaining cursors start at
+    zero (never read before their first bind, and `envUpdate`
+    needs every assigned slot present). Matches `mkHeapEnv`. -/
+def heapSeed : CStmt :=
+  .seq (.let_ "i" (.u 64) (.var "n"))
+  (.seq (.let_ "last" (.u 64) (.var "n"))
+  (.seq (.let_ "B" (.u 64) (.var "n"))
+  (.seq (.let_ "root" (.u 64) (.lit (.u64 0)))
+  (.seq (.let_ "child" (.u 64) (.lit (.u64 0)))
+  (.seq (.let_ "other" (.u 64) (.lit (.u64 0)))
+  (.seq (.let_ "aR" (.i 32) (.lit (.i32 0)))
+    (.let_ "aC" (.i 32) (.lit (.i32 0)))))))))
+
+/-- Child indices: `child = 2*root+1`, `other = child+1`
+    (wrapping `u64`). -/
+def siftIdx : CStmt :=
+  .seq (.assign "child"
+    (.uadd (.umul (.var "root") (.lit (.u64 2))) (.lit (.u64 1))))
+  (.assign "other" (.uadd (.var "child") (.lit (.u64 1))))
+
+/-- Child pick: `if other < B and v[other] > v[child]`, take
+    `other` (nested `if_`, the `&&` shape — the `at()` reads
+    run only under the bound guard). -/
+def siftPick : CStmt :=
+  .if_ (.ult (.var "other") (.var "B"))
+    (.if_ (.slt (.stdVecAt "v" (.var "child"))
+              (.stdVecAt "v" (.var "other")))
+      (.assign "child" (.var "other"))
+      .skip)
+    .skip
+
+/-- Compare binds + swap-or-break: read both words (miss is
+    loud), swap through `vecSet` and advance on `aR < aC`,
+    `break` otherwise. -/
+def siftSwap : CStmt :=
+  .seq (.assign "aR" (.stdVecAt "v" (.var "root")))
+  (.seq (.assign "aC" (.stdVecAt "v" (.var "child")))
+  (.if_ (.slt (.var "aR") (.var "aC"))
+    (.seq (.vecSet "v" (.var "root") (.var "aC"))
+      (.seq (.vecSet "v" (.var "child") (.var "aR"))
+        (.assign "root" (.var "child"))))
+    .break_))
+
+/-- One sift iteration: indices, bound-break exit, pick,
+    compare binds, swap-or-break (fall-through re-sifts). -/
+def heapSiftBody : CStmt :=
+  .seq siftIdx
+  (.if_ (.ult (.var "child") (.var "B"))
+    (.seq siftPick siftSwap)
+    .break_)
+
+/-- The sift: `while (true)` with break exits. -/
+def heapSift : CStmt :=
+  .while_ (.lit (.b true)) heapSiftBody
+
+/-- Heapify drain body: `i--`, sift from `i`. -/
+def heapDrainBody : CStmt :=
+  .seq (.assign "i" (.usub (.var "i") (.lit (.u64 1))))
+  (.seq (.assign "root" (.var "i"))
+    heapSift)
+
+/-- Heapify drain: `while (i != 0)`. -/
+def heapDrain : CStmt :=
+  .while_ (.une (.var "i") (.lit (.u64 0))) heapDrainBody
+
+/-- Extract swap: exchange root/last words, shrink the sift
+    bound to the new `last`. -/
+def extrSwap : CStmt :=
+  .seq (.assign "aR" (.stdVecAt "v" (.lit (.u64 0))))
+  (.seq (.assign "aC" (.stdVecAt "v" (.var "last")))
+  (.seq (.vecSet "v" (.lit (.u64 0)) (.var "aC"))
+  (.seq (.vecSet "v" (.var "last") (.var "aR"))
+    (.assign "B" (.var "last")))))
+
+/-- Extract drain body: `last--`, swap, sift from the root. -/
+def extrDrainBody : CStmt :=
+  .seq (.assign "last" (.usub (.var "last") (.lit (.u64 1))))
+  (.seq extrSwap
+  (.seq (.assign "root" (.lit (.u64 0)))
+    heapSift))
+
+/-- Extract drain: `while (last != 0)`. -/
+def extrDrain : CStmt :=
+  .while_ (.une (.var "last") (.lit (.u64 0))) extrDrainBody
+
+def vecQuicksortEntryBody : CStmt :=
+   (.if_ (.ult (.var "lo") (.var "hi"))
+     (.if_ (.ult (.lit (.u64 (BitVec.ofNat 64 1)))
+               (.usub (.var "hi") (.var "lo")))
+       (.seq (.let_ "pivot" (.i 32)
+               (.stdVecAt "v"
+                 (.usub (.var "hi") (.lit (.u64 (BitVec.ofNat 64 1))))))
+         (.seq (.let_ "s" (.u 64) (.var "lo"))
+           (.seq (.let_ "i" (.u 64) (.var "lo"))
+             (.seq qsPartLoop
+               (.seq qsPlacePivot
+                 (.seq (.let_ "s1" (.u 64)
+                         (.uadd (.var "s")
+                           (.lit (.u64 (BitVec.ofNat 64 1)))))
+                   (.seq qsCallLeft
+                     (.seq qsCallRight
+                       (.return_ (.var "v"))))))))))
+       (.return_ (.var "v")))
+     (.return_ (.var "v")))
+
+def dfsReachableEntryBody : CStmt :=
+   (.seq dfsSeed (.seq dfsOuter (.return_ (.var "count"))))
+
+def bfsOrderEntryBody : CStmt :=
+   (.seq bfsSeed (.seq bfsOuter (.return_ (.var "count"))))
+
+def dijkstraEntryBody : CStmt :=
+   dijkstraEntry
+
+def heapSortEntryBody : CStmt :=
+   (.seq heapSeed
+     (.seq heapDrain
+       (.seq extrDrain
+         (.return_ (.var "v")))))
+
 end Lower
