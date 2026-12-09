@@ -25,6 +25,7 @@ import Circe.Lower.Frag.View
 import Circe.Lower.Frag.Optional
 import Circe.Lower.Frag.VecScan
 import Circe.Lower.Frag.List
+import Circe.Lower.Frag.VecGrow
 
 namespace Lower
 
@@ -41,6 +42,7 @@ open CirParse CirNorm
     frags from every slice. -/
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f ||
-  isXorNFrag f || isChacha20EncryptFrag f || isBstInorderFrag f
+  isXorNFrag f || isChacha20EncryptFrag f || isBstInorderFrag f ||
+  isVecGrowFrag f
 
 end Lower

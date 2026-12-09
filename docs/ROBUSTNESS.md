@@ -1181,3 +1181,53 @@ Notable findings:
   code references: line-based filtering re-admitted
   `mkHeapEnv` via a docstring continuation line. The
   code-only reachability pass (block-aware) drops it.
+
+
+## Step 2.36 — growth leaves (2026-12-09): done
+
+The `std::vector<int>` lifecycle/iterator/allocator leaf set
+joins the allowlist — ctor chain, unit leaves, dtors, both
+destroy spellings, allocator projection, `diffmax`/`max`/`min`,
+`check_len`, `begin`/`end`/`back`, the iterator identities,
+`miEl`/`mi`/`plEl`, const `==`, `!=`, allocate, both deallocate
+spellings, construct, relocate, and `capacity`. New
+`Circe/Lower/Frag/VecGrow.lean` (25 frags mirroring the old
+`GrowLeaves` shapes plus the `isVecGrowFrag` disjunction),
+`Circe/Lower/Body/VecGrow.lean` (25 fused bodies mirroring the
+old `VecGrow`/`VecCompose.Reserve` canonicals token-for-token),
+table + sig + name arms in `Circe/Lower.lean` / `Body.lean`,
+and Safety ports: the erased-param carve-out
+(`isVecGrowErasedParamAST`), the writer+reader exemption
+(`isVecGrowFrag`), the dtor/unit `cleanup` exemption, and the
+`check_len` small-width exemption. `LowerParity` dual-runs 66
+new cases: unknown-admit leaves admit byte-identically under
+both verdicts, and the noalias-only families (destroy,
+check_len, allocate, deallocate, construct, relocate,
+`niter_base`) admit under `noalias` and reject with the
+byte-identical verdict-demand message under `unknown` —
+`LOWERPARITY-OK checks=1229`, sweep 491 admits (332 + 159),
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The empty-fact gap probe undercounts: functions that admit
+  under an explicit `unknown` fact but reject on the no-fact
+  wiring path (multi-bare-pointer leaves like `__copy_move_a2`,
+  admitted via the `shiftDown` arm) are invisible to it. The
+  explicit-unknown single-function probe is the true scope
+  (211 pairs here); body-hash grouping then partitions it
+  into fused-body equivalence classes (38 distinct bodies),
+  which directly yields the 2.36/2.37 split.
+- The noalias-only families need no new mechanism beyond the
+  2.35 pattern: erased params (`void*`/`int*`/`s8*`) plus a
+  shape arm means unknown dies at the verdict-demand gate
+  while noalias sails through — same split as `inorder`.
+- Perf: a first transcription called `renderNormFunc` per
+  needle (~190 renders/function); hoisting to one `let` per
+  frag is behavior-preserving but did not move the needle —
+  big-file dual-run cost lives in the old gate's text scans
+  (12.5s vs 1.4s new on `vec_push_sum`), not the new frags.
+- Deferred to 2.37: the shift halves of the exemption and
+  erasure carve-outs (copy_move/copy_backward admit old-side
+  via `shiftDown`/`shiftBack`; the new side rejects loudly
+  until the composer frags land), and all entry/composer
+  bodies.

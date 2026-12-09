@@ -35,6 +35,7 @@ import Circe.Lower.Body.View
 import Circe.Lower.Body.Optional
 import Circe.Lower.Body.VecScan
 import Circe.Lower.Body.List
+import Circe.Lower.Body.VecGrow
 
 namespace Lower
 
@@ -899,6 +900,31 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isBstSearchFrag f then some (bstSearchEntryBody, .i 32) else none,
   fun f => if isBstInsertFrag f then some (bstInsertEntryBody, nodeTy) else none,
   fun f => if isBstInorderFrag f then some (bstInorderEntryBody, .i 32) else none,
+  fun f => if isStdVecEmptyCtorFrag f then some (vecGrowEmptyCtorBody, .vecBlock) else none,
+  fun f => if isStdVecUnitFrag f then some (vecGrowUnitBody, .i 32) else none,
+  fun f => if isStdVecDtorFrag f then some (vecGrowDtorBody, .vecBlock) else none,
+  fun f => if isStdVecDestroyNoopFrag f then some (vecGrowUnitBody, .i 32) else none,
+  fun f => if isStdVecDestroyPtrFrag f then some (vecGrowUnitBody, .i 32) else none,
+  fun f => if isStdVecGetTpFrag f then some (vecGrowUnitBody, .i 32) else none,
+  fun f => if isStdVecDiffMaxFrag f then some (vecGrowDiffMaxBody, .u 64) else none,
+  fun f => if isStdVecMaxFrag f then some (vecGrowMaxBody, .u 64) else none,
+  fun f => if isStdVecMinFrag f then some (vecGrowMinBody, .u 64) else none,
+  fun f => if isStdVecCheckLenFrag f then some (vecGrowCheckLenBody, .u 64) else none,
+  fun f => if isStdVecBeginFrag f then some (vecGrowBeginBody, .u 64) else none,
+  fun f => if isStdVecEndFrag f then some (vecGrowEndBody, .u 64) else none,
+  fun f => if isStdVecBackFrag f then some (vecGrowBackBody, .u 64) else none,
+  fun f => if isStdVecIterIdFrag f then some (vecGrowIterIdBody, .u 64) else none,
+  fun f => if isStdVecMinusElFrag f then some (vecGrowMinusElBody, .u 64) else none,
+  fun f => if isStdVecMinusFrag f then some (vecGrowMinusBody, .i 64) else none,
+  fun f => if isStdVecPlusElFrag f then some (vecGrowPlusElBody, .u 64) else none,
+  fun f => if isStdVecIterEqFrag f then some (vecGrowIterEqBody, .bool) else none,
+  fun f => if isStdVecIterNeFrag f then some (vecGrowIterNeBody, .bool) else none,
+  fun f => if isStdVecAllocFrag f then some (vecGrowAllocBody, .vecBlock) else none,
+  fun f => if isStdVecDeallocFrag f then some (vecGrowDeallocBody, .vecBlock) else none,
+  fun f => if isStdVecDeallocGuardFrag f then some (vecGrowDeallocGuardBody, .vecBlock) else none,
+  fun f => if isStdVecConstructFrag f then some (vecGrowConstructBody, .vecBlock) else none,
+  fun f => if isStdVecRelocFrag f then some (vecGrowRelocBody, .vecBlock) else none,
+  fun f => if isStdVecGrowCapacityFrag f then some (vecGrowCapacityBody, .u 64) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

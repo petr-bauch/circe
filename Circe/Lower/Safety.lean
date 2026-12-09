@@ -17,16 +17,19 @@ byte-identical messages and codes:
 Deferred with loud fallback (documented divergences, all caught by
 dual-run when the owning family migrates):
 - `isVecGrowShape` / `isXorNShape` / `isChacha20EncryptShape` /
-  `isAliasCondShape` / `isListAppendShape` / `isListMergeShape` /
-  `isBstInorderShape` writer+reader exemptions (growth/crypto/list;
-  `sum_two` ports its exemption with 2.16).
+  `isAliasCondShape` / `isListAppendShape` / `isListMergeShape`
+  writer+reader exemptions (growth shifts/crypto/list; `sum_two`
+  ports its exemption with 2.16; `bst_inorder` with 2.35; the 2.36
+  growth leaves with 2.36).
 - `cir.cleanup` / `cir.trap` / `cir.switch` / non-plumbing
   `cir.get_global` / `cir.br` exemptions (`Acc`/move/scope_early/
-  vec-dtor/opt-value/range-check/view/at/abort/switch shapes):
+  opt-value/range-check/view/at/abort/switch shapes):
   without them these constructs reject here (`box_through` ports its
-  exemption with 2.15).
-- `isVecGrowErasedParam` carve-out (treated as erased): growth
-  shapes reject here (reader recovery is fully ported with 2.17).
+  exemption with 2.15; the growth dtor/unit `cleanup` scopes with
+  2.36).
+- `isVecGrowErasedParam` carve-out (treated as erased): the 2.36
+  growth leaves port it (the shift halves with the 2.37 composers;
+  reader recovery is fully ported with 2.17).
 -/
 import Circe.Lower.Shape
 import Circe.Lower.Frag
@@ -105,18 +108,24 @@ def recoveredNoaliasAST (f : CirFunc) : Bool :=
 
 /-- A param whose missing `llvm.noalias` is recovered from
     construction (the recovered-reader shape's single live array).
-    Mirrors `isRecoveredParam` for the 2.16 shapes (growth erasure
-    stays deferred). -/
+    Mirrors `isRecoveredParam` for the 2.16 shapes. -/
 def isRecoveredReaderParamAST (f : CirFunc) (p : RawParam) : Bool :=
   recoveredNoaliasAST f && (oracleParams f.sig).any (·.name == p.name)
 
+/-- A param whose missing `llvm.noalias` needs no recovery: a borrowed
+    erased-offset pointer inside a pinned growth-leaf shape (mirrors
+    `isVecGrowErasedParam` for the 2.36 leaves; the shift halves port
+    with the 2.37 composers). -/
+def isVecGrowErasedParamAST (f : CirFunc) (p : RawParam) : Bool :=
+  isVecGrowFrag f && isErasedIntPtrAST p
+
 /-- `singleBarePointer`: exactly one oracle-governed pointer that is
-    bare (no `noalias`, no single-reference triple). The growth
-    carve-out (`isVecGrowErasedParam`) stays deferred and reads as
-    `false` here; the recovery carve-out ports with 2.16. -/
+    bare (no `noalias`, no single-reference triple, not an erased
+    growth offset). -/
 def singleBarePointerAST (f : CirFunc) : Bool :=
   match oracleParams f.sig with
-  | [p] => !p.noalias && !p.singleRef && !isRecoveredReaderParamAST f p
+  | [p] => !p.noalias && !p.singleRef && !isRecoveredReaderParamAST f p &&
+      !isVecGrowErasedParamAST f p
   | _ => false
 
 /-- Small-width rejection over the AST (canonical render normalizes
@@ -230,7 +239,7 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
     match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
         isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
         isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f ||
-        isOptValueOpFrag f
+        isOptValueOpFrag f || isStdVecDtorFrag f || isStdVecUnitFrag f
       then none else forbiddenOpMidAST f) with
     | some w => some w
     | none => forbiddenOpPostAST f text
@@ -244,7 +253,7 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
         o.verdict != .unknown then
       f.sig.params.find? fun p =>
         isPtrType p.ctype && !p.noalias && !p.singleRef &&
-        !isRecoveredReaderParamAST f p
+        !isRecoveredReaderParamAST f p && !isVecGrowErasedParamAST f p
     else none
   match offender with
   | some p =>
@@ -334,7 +343,8 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
       -- by its frag and fused away (offsets / `viewAt` reads).
       if hasSmallWidthAST f && !isStdVecRangeCheckFrag f &&
           !isViewBeginFrag f && !isViewEndFrag f && !isViewAtFrag f &&
-          !isViewSumFrag f && !isIniLookupFrag f then
+          !isViewSumFrag f && !isIniLookupFrag f &&
+          !isStdVecCheckLenFrag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg
