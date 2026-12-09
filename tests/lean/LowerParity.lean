@@ -152,6 +152,9 @@ def knownAdmits : List (String × String) :=
   , ("tests/cir/array_sort_sum8.cir", "_ZNSt5arrayIjLm8EEixEm")
   , ("tests/cir/array_sort_sum8.cir", "_ZNSt14__array_traitsIjLm8EE6_S_refERA8_Kjm")
   , ("tests/cir/array_sort_sum8.cir", "_Z15array_sort_sum8v")
+  , ("tests/cir/alias_cond.cir", "_Z10alias_condRiS_b")
+  , ("tests/cir/alias_cond2.cir", "_Z11alias_cond2RiS_bb")
+  , ("tests/cir/alias_both.cir", "_Z10alias_bothRiS_")
   , ("tests/cir/acc_two.cir", "_Z7acc_twoii")
   , ("tests/cir/move_acc.cir", "_Z8move_accii")
   , ("tests/cir/move_acc.cir", "_ZN3AccC2EOS_")
@@ -360,6 +363,15 @@ def main : IO Unit := do
     , ("tests/cir/array_sort_sum8.cir", "_ZNSt14__array_traitsIjLm8EE6_S_refERA8_Kjm", ⟨"_ZNSt14__array_traitsIjLm8EE6_S_refERA8_Kjm", .noalias⟩)
     , ("tests/cir/array_sort_sum8.cir", "_Z15array_sort_sum8v", ⟨"_Z15array_sort_sum8v", .unknown⟩)
     , ("tests/cir/array_sort_sum8.cir", "_Z15array_sort_sum8v", ⟨"_Z15array_sort_sum8v", .noalias⟩)
+    , ("tests/cir/alias_cond.cir", "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .unknown⟩)
+    , ("tests/cir/alias_cond.cir", "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .noalias⟩)
+    , ("tests/cir/alias_cond.cir", "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .mayAlias⟩)
+    , ("tests/cir/alias_cond2.cir", "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .unknown⟩)
+    , ("tests/cir/alias_cond2.cir", "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .noalias⟩)
+    , ("tests/cir/alias_cond2.cir", "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .mayAlias⟩)
+    , ("tests/cir/alias_both.cir", "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .unknown⟩)
+    , ("tests/cir/alias_both.cir", "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .noalias⟩)
+    , ("tests/cir/alias_both.cir", "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .mayAlias⟩)
     , ("tests/cir/chacha_block.cir", "chacha20_block", ⟨"chacha20_block", .unknown⟩)
     , ("tests/cir/chacha_block.cir", "chacha20_block", ⟨"chacha20_block", .noalias⟩)
     , ("tests/cir/chacha_block.cir", "chacha20_block", ⟨"chacha20_block", .mayAlias⟩)
@@ -389,6 +401,60 @@ def main : IO Unit := do
     , ("inline:box-tbox", boxAdvTry, "tbox", ⟨"tbox", .unknown⟩)
     ]
   for (label, text, func, fact) in textCases do
+    checks := checks + (← checkLowerText label text func fact)
+  -- Alias adversarial spellings (same string surgery as the
+  -- GoldenAlias* suites, which stay the oracle for the surgery
+  -- text; dual-run proves byte-identical rejection here).
+  let condBase ← IO.FS.readFile "tests/cir/alias_cond.cir"
+  let cond2Base ← IO.FS.readFile "tests/cir/alias_cond2.cir"
+  let bothBase ← IO.FS.readFile "tests/cir/alias_both.cir"
+  let aliasCases : List (String × String × String × OracleFact) :=
+    [ ("inline:alias-cond-nontriple",
+        condBase.replace "%arg0: !cir.ptr<!s32i> {llvm.align = 4 : i64, llvm.dereferenceable = 4 : i64, llvm.nonnull, llvm.noundef}"
+          "%arg0: !cir.ptr<!s32i> {llvm.align = 4 : i64, llvm.noundef}",
+        "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .unknown⟩)
+    , ("inline:alias-cond-nowrap",
+        condBase.replace "cir.add nsw" "cir.add",
+        "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .unknown⟩)
+    , ("inline:alias-cond-wrongconst",
+        condBase.replace "cir.const #cir.int<2> : !s32i" "cir.const #cir.int<3> : !s32i",
+        "_Z10alias_condRiS_b", ⟨"_Z10alias_condRiS_b", .unknown⟩)
+    , ("inline:alias-cond2-swapped",
+        ((cond2Base.replace
+          "cir.load align(1) %2 : !cir.ptr<!cir.bool>, !cir.bool loc(#loc14)"
+          "cir.load align(1) %3 : !cir.ptr<!cir.bool>, !cir.bool loc(#loc14)").replace
+        "cir.load align(1) %3 : !cir.ptr<!cir.bool>, !cir.bool loc(#loc21)"
+        "cir.load align(1) %2 : !cir.ptr<!cir.bool>, !cir.bool loc(#loc21)"),
+        "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .unknown⟩)
+    , ("inline:alias-cond2-wrongconst",
+        cond2Base.replace "cir.const #cir.int<2> : !s32i" "cir.const #cir.int<3> : !s32i",
+        "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .unknown⟩)
+    , ("inline:alias-cond2-nowrap",
+        cond2Base.replace "cir.add nsw" "cir.add",
+        "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .unknown⟩)
+    , ("inline:alias-cond2-samecell",
+        cond2Base.replace
+          "%6 = cir.load %1 : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> loc(#loc24)"
+          "%6 = cir.load %0 : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> loc(#loc24)",
+        "_Z11alias_cond2RiS_bb", ⟨"_Z11alias_cond2RiS_bb", .unknown⟩)
+    , ("inline:alias-both-wrongconst",
+        bothBase.replace "cir.const #cir.int<2> : !s32i" "cir.const #cir.int<3> : !s32i",
+        "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .unknown⟩)
+    , ("inline:alias-both-nowrap",
+        bothBase.replace "cir.add nsw" "cir.add",
+        "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .unknown⟩)
+    , ("inline:alias-both-samecell",
+        bothBase.replace
+          "%7 = cir.load %1 : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>"
+          "%7 = cir.load %0 : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>",
+        "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .unknown⟩)
+    , ("inline:alias-both-crossread",
+        bothBase.replace
+          "%9 = cir.add nsw %8, %6 : !s32i"
+          "%9 = cir.add nsw %4, %6 : !s32i",
+        "_Z10alias_bothRiS_", ⟨"_Z10alias_bothRiS_", .unknown⟩)
+    ]
+  for (label, text, func, fact) in aliasCases do
     checks := checks + (← checkLowerText label text func fact)
   checks := checks + (← sweepNoSurprise)
   IO.println s!"LOWERPARITY-OK checks={checks}"

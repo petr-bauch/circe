@@ -627,6 +627,42 @@ Notable findings:
   authoring and would have shipped a permanent gap; the
   dual-run suite caught it on the first run. Recon notes are not
   evidence — the suite is.
+
+## Step 2.24 — S1 alias entries (2026-12-09): done
+
+`alias_cond`, `alias_cond2`, and `alias_both` join the allowlist —
+verdict-independent (single-reference params skip the alias
+block, the open contract covers `unknown` and `mayAlias`
+alike). All three fuse to `mstore`/`mload` bodies (the first
+Mem-statement emission on the new pipeline; CoreIR already had
+the constructors). The structural frags mirror the old
+predicates; the dataflow pins reuse the ported 2.3/2.4
+machinery — `condPairDataflowAST` verbatim for `cond`, and
+`pairRuns` + `pairLinkageAST` (i.e. `wrPairDataflowAST`) for the
+unconditional `both`. Only `cond2` needed new work: a
+two-arm pin (`condPair2DataflowAST`) with region-scoped SSA chase
+(`chaseScoped` over innermost-first scope lists — the old
+nearest-visible-definition semantics, since plain `find?` binds
+the wrong region's reused `%7`), per-arm placement, and
+swapped-guard detection. `LowerParity` dual-runs 127 file cases
++ 17 inline cases (9 admits under all three verdicts; 11
+adversarial rejects mirroring the GoldenAlias* string surgery
+— all byte-identical) — `LOWERPARITY-OK checks=363`, sweep 73
+admits (70 + 3), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- Reuse beats re-derivation: the only genuinely new analysis in
+  this slice is the two-arm placement; the linkage, const pins,
+  chase, and guard checks all composed from the 2.3/2.4
+  helpers. The risky part was knowing *which* helper already
+  encoded each old conjunct — `pairRuns`'s global singletons
+  carry the exactness the pin needs.
+- Adversarial surgery strings must be copied byte-for-byte from
+  the Golden suites, never retyped: a dropped type ascription
+  (`!cir.ptr<!cir.bool>`) silently no-ops the `replace` and the
+  case passes vacuously. Cross-check every needle against the
+  corpus (a `grep -c` per needle) — the Golden files are the
+  oracle for the text, the corpus for its presence.
 - Mechanical extraction still needs a human-checked seam: the
   one-line helper defs put their bodies on the `def` line, so a
   line-based extractor silently skips their renames

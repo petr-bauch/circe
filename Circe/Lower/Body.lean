@@ -1315,6 +1315,37 @@ def chachaEncryptEntryBody : CStmt :=
   (.seq (.if_ (.une (.var "ntail") (encU64 0)) encTailFrag .skip)
   (.return_ (.var "msg"))))))))
 
+/-- Fused `alias_cond` entry body (mirrors `aliasCondFunc`). -/
+def aliasCondEntryBody : CStmt :=
+  .seq (.if_ (.var "c")
+    (.mstore "p" (.lit (.u64 0))
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+    .skip)
+  (.seq (.mstore "q" (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+    (.return_ (.lit (.u32 0))))
+
+/-- Fused `alias_cond2` entry body (mirrors `aliasCond2Func`). -/
+def aliasCond2EntryBody : CStmt :=
+  (.seq (.if_ (.var "c")
+    (.mstore "p" (.lit (.u64 0))
+      (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+    .skip)
+  (.seq (.if_ (.var "d")
+    (.mstore "q" (.lit (.u64 0))
+      (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+    .skip)
+  (.return_ (.lit (.u32 0)))))
+
+/-- Fused `alias_both` entry body (mirrors `aliasBothFunc`). -/
+def aliasBothEntryBody : CStmt :=
+  (.seq (.mstore "p" (.lit (.u64 0))
+    (.add (.mload "p" (.lit (.u64 0))) (.lit (.i32 1))))
+  (.seq (.mstore "q" (.lit (.u64 0))
+    (.add (.mload "q" (.lit (.u64 0))) (.lit (.i32 2))))
+    (.return_ (.lit (.u32 0)))))
+
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -1447,26 +1478,35 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                                               match isChacha20EncryptFrag f with
                                               | true => some (chachaEncryptEntryBody, .array (.u 32) 4096)
                                               | false =>
-                                                match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                                                      | none => none
-                                                      | some (st', none) =>
-                                                        match st'.doneBody with
-                                                        | some b =>
-                                                          match ret with
-                                                          | some ty => some (b, ty)
-                                                          | none => none
-                                                        | none => none
-                                                      | some (st', some e) =>
-                                                        let retSt := match e with
-                                                        | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                                                        | _ => .return_ e
-                                                      let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                                                      let body := if st'.cleanupPending then .cleanup body else body
-                                                      match ret with
-                                                      | some ty => some (body, ty)
-                                                      | none =>
-                                                        match st'.retTy with
-                                                        | none => none
-                                                        | some ty => some (body, ty)
+                                                match isAliasCondFrag f with
+                                                | true => some (aliasCondEntryBody, .void)
+                                                | false =>
+                                                  match isAliasCond2Frag f with
+                                                  | true => some (aliasCond2EntryBody, .void)
+                                                  | false =>
+                                                    match isAliasBothFrag f with
+                                                    | true => some (aliasBothEntryBody, .void)
+                                                    | false =>
+                                                      match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                                                            | none => none
+                                                            | some (st', none) =>
+                                                              match st'.doneBody with
+                                                              | some b =>
+                                                                match ret with
+                                                                | some ty => some (b, ty)
+                                                                | none => none
+                                                              | none => none
+                                                            | some (st', some e) =>
+                                                              let retSt := match e with
+                                                              | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                                                              | _ => .return_ e
+                                                            let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                                                            let body := if st'.cleanupPending then .cleanup body else body
+                                                            match ret with
+                                                            | some ty => some (body, ty)
+                                                            | none =>
+                                                              match st'.retTy with
+                                                              | none => none
+                                                              | some ty => some (body, ty)
 
 end Lower

@@ -21,7 +21,8 @@ then the allowlist, then the slot-machine lowering:
   2.20: K2 `xor_n` writer loop (fused `xorNFunc`, first `arrSet`/`idxu`);
   2.21: N9 `std::array<uint32_t, 4>` sort (fused leaves + `insertion_sort`);
   2.22: N9b 8-word monomorph (fused `insertion_sort8` + closed entry);
-  2.23: crypto trio (fused `chacha20_block` / `sha256` / `chacha20_encrypt`))
+  2.23: crypto trio (fused `chacha20_block` / `sha256` / `chacha20_encrypt`);
+  2.24: S1 alias entries (fused `alias_cond` / `alias_cond2` / `alias_both`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -77,7 +78,8 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isArrayAtU32_8Frag f || isInsertionSort8Frag f || isArraySortSum8Frag f ||
   isArrayRefU32Frag f || isArrayAtU32Frag f || isInsertionSortFrag f ||
   isArraySortSumFrag f ||
-  isChachaBlockFrag f || isSha256Frag f || isChacha20EncryptFrag f
+  isChachaBlockFrag f || isSha256Frag f || isChacha20EncryptFrag f ||
+  isAliasCondFrag f || isAliasCond2Frag f || isAliasBothFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -141,6 +143,8 @@ def lowerSigSum (f : CirFunc) :
   let m24 : CType × BorrowRole := ((.array (.u 32) 24), .mutBorrow 0)
   let keyArr : CType × BorrowRole := ((.array (.u 32) 8), .sharedBorrow)
   let nonceArr : CType × BorrowRole := ((.array (.u 32) 3), .sharedBorrow)
+  let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
+  let ownBool : CType × BorrowRole := ((.bool), .owned)
   if isSumFrag f || isSumCallerFrag f then
     some ([arr, len], some (.u 32))
   else if isSumTwoFrag f then
@@ -172,6 +176,12 @@ def lowerSigSum (f : CirFunc) :
   else if isChacha20EncryptFrag f then
     some ([keyArr, len, nonceArr, marr32, u64len],
       some (.array (.u 32) 4096))
+  else if isAliasCondFrag f then
+    some ([pinCell, pinCell, ownBool], none)
+  else if isAliasCond2Frag f then
+    some ([pinCell, pinCell, ownBool, ownBool], none)
+  else if isAliasBothFrag f then
+    some ([pinCell, pinCell], none)
   else if isIncrFrag f then
     -- Fixed `incr` sig: the caller-asserted (`noalias`) and bare
     -- (L-ptr, `unknown`-verdict) spellings lower identically to a
