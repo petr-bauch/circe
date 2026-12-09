@@ -596,6 +596,43 @@ Notable findings:
   (19 consts = 17 plain + 2 record lines) already force the
   shape, the absence pin just names the difference.
 
+## Step 2.23 — crypto trio (2026-12-08): done
+
+`chacha20_block`, `sha256_compress`, and `chacha20_encrypt` join
+the allowlist. The two leaves fuse (single `mutBorrow` buffers,
+no calls); the entry fuses too (two `chacha20_block` calls, one
+`for` + one `while` + tail-`if`, 24 `ptr_stride`s). The 40-odd
+fused bodies mirror the canonical helper trees 1:1
+(`atU64`/`xAt`/`rotlAt`/`qrFrag`, `rotrE`/`t1Expr`/`t2Expr`/
+`compressFrag`, `u32lit`/`setupFrag`/`blockCallFrag`/`xorFrag`s),
+each token-verified against its twin at generation time.
+`isExemptWriterReader` gains the K6 disjunct, so the encrypt
+entry admits under `noalias` and keeps rejecting under
+`unknown`/`mayAlias`. Sig mappings follow the canonicals
+exactly, including the `u32`→`u64` widening of `nwords` (the
+predicate pins the CIR spelling, the sig emits the canonical
+type). `LowerParity` dual-runs 118 file cases + 6 inline box
+cases (all nine new cases: reject under `unknown`/`mayAlias`,
+admit under `noalias` — all byte-identical) —
+`LOWERPARITY-OK checks=320`, sweep 70 admits (unchanged: all
+three reject under the sweep's `unknown` verdict), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Occurrence-count mirrors need render-preservation proof per
+  needle: `cir.const` × 556 (block) and × 156 (sha) verified
+  against `renderNormFunc` before mirroring — a normalization
+  that folded int payloads would silently change the count.
+- A misread `isU64` for `isU32` (encrypt `nwords`) survived
+  authoring and would have shipped a permanent gap; the
+  dual-run suite caught it on the first run. Recon notes are not
+  evidence — the suite is.
+- Mechanical extraction still needs a human-checked seam: the
+  one-line helper defs put their bodies on the `def` line, so a
+  line-based extractor silently skips their renames
+  (`u64lit` survived in three generated helpers). Verify the
+  *rendered output*, not the extraction log.
+
 ## Step 2.19 — bare-pointer `incr` sig (2026-12-08): done
 
 `conc_incr_racy` (structurally a void `nsw` load-add-store, no
