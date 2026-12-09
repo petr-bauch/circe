@@ -106,6 +106,8 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isVecUnionFrag, isVecDifferenceFrag, isVecIntersectFrag,
   isVecMergeIntoFrag, isVecMergeRunsFrag, isVecMergeSortFrag,
   isVecPartitionCopyFrag, isVecUniqueFrag, isVecUniqueCopyFrag,
+  isVecQuicksortFrag, isVecDfsFrag, isVecBfsFrag,
+  isVecDijkstraFrag, isVecHeapSortFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -192,6 +194,11 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecPartitionCopyFrag f then ["a", "yes", "no", "pivot"]
     else if isVecUniqueFrag f then ["v"]
     else if isVecUniqueCopyFrag f then ["a", "out"]
+    else if isVecQuicksortFrag f then ["v", "lo", "hi"]
+    else if isVecDfsFrag f then ["m", "vis", "st", "n", "src"]
+    else if isVecBfsFrag f then ["m", "vis", "q", "order", "n", "src"]
+    else if isVecDijkstraFrag f then ["m", "dist", "prev", "done", "path", "n", "src", "dst"]
+    else if isVecHeapSortFrag f then ["v", "n"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -306,6 +313,11 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isVecPartitionCopyFrag f then some ([vecObj, vecMut, vecMut1, i32own], some (.u 64)) else none,
     fun f => if isVecUniqueFrag f then some ([vecMut], some (.u 64)) else none,
     fun f => if isVecUniqueCopyFrag f then some ([vecObj, vecMut], some (.u 64)) else none,
+    fun f => if isVecQuicksortFrag f then some ([vecMut, u64len, u64len], some vecObjTy) else none,
+    fun f => if isVecDfsFrag f then some ([vecObj, vecMut, vecMut, u64len, u64len], some (.u 64)) else none,
+    fun f => if isVecBfsFrag f then some ([vecObj, vecMut, vecMut, vecMut, u64len, u64len], some (.u 64)) else none,
+    fun f => if isVecDijkstraFrag f then some ([vecObj, vecMut, vecMut, vecMut, vecMut, u64len, u64len, u64len], some (.u 64)) else none,
+    fun f => if isVecHeapSortFrag f then some ([vecMut, u64len], some vecObjTy) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

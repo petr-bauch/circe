@@ -1060,3 +1060,39 @@ Notable findings:
 - No safety exemptions were needed (multi-`mutBorrow` +
   `callShare` pass once pinned; the writer+reader exemption
   the plan anticipated was not triggered).
+
+
+## Step 2.33 — graph + sort entries (2026-12-09): done
+
+`bfs_order`, `dfs_reachable`, `dijkstra`, `heap_sort`, and
+`vec_quicksort` join the allowlist — 5 graph/sort entries
+(some with four to seven `mutBorrow` vectors, all single
+region 0). New `isVec*Frag` predicates extend
+`Circe/Lower/Frag/VecScan.lean`; bodies + helpers (31 + 5)
+sliced directory-wide from the Emit canonicals (quicksort
+spans 3 modules, dijkstra 7, heap_sort 4, dfs 4, bfs 3) and
+token-verified. Sigs cover up to 8 params; quicksort keeps
+its self-call (`callProg` with the inlined callee literal —
+the old gate admits the exact two-self-call multiset).
+`LowerParity` dual-runs 10 new cases (all five admit
+byte-identically under both verdicts) — `LOWERPARITY-OK
+checks=864`, sweep 318 admits (313 + 5), full gate `707 jobs,
+707 ok`.
+
+Notable findings:
+- No split was needed (recon showed uniform count shapes —
+  the divergent-shapes clause in the plan did not trigger).
+- The slicer must run directory-wide: single-file slicing
+  silently dropped cross-module helpers (`dijkstraInit`,
+  `sortSegCall`'s callee, ...). The build catches the missing
+  ones, but a docstring-mention (`mkHeapEnv`, kept as a
+  comment-only reference) needs a code-only reachability pass
+  to exclude — doc text is not a dependency.
+- The entry-body `=` drops and the `VecMergeRuns.`-qualified
+  literal from 2.31–2.32 recurred in miniature: the generator
+  now emits `:=` and substitutes name constants in helpers
+  too, with a word-boundary guard so qualified refs fail loud
+  instead of producing `VecQuicksort."..."`.
+- No safety exemptions were needed; the anticipated
+  writer+reader exemption was again not triggered
+  (`mutBorrow` regions all read as single-region sharing).

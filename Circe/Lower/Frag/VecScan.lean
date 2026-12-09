@@ -1501,5 +1501,240 @@ def isVecUniqueCopyFrag (f : CirFunc) : Bool :=
     !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
     !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm"
   | _ => false
+/-- `vec_quicksort` recursive-sort shape: one `mutBorrow` vector +
+    two owned `u64` bounds in, `void` out, exactly eleven calls
+    (nine mut `at()` + two self-calls), one `while`, three `if`,
+    four compares, three plain adds + four plain subs. The
+    self-call is admitted only here (exact multiset: nine `at()` +
+    two self). Mirrors `isVecQuicksortShape`. -/
+def isVecQuicksortFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, lo, hi] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    !isPtrType lo.ctype && isU64 lo.ctype &&
+    !isPtrType hi.ctype && isU64 hi.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f f.sig.name &&
+    countSubstrOcc (renderNormFunc f) ("cir.call @" ++ f.sig.name ++ "(") == 2 &&
+    f.countOp "cir.call" == 11 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 3 &&
+    f.countOp "cir.return" == 3 &&
+    f.countOp "cir.cmp" == 4 &&
+    f.countOp "cir.const" == 14 &&
+    f.countOp "cir.alloca" == 7 &&
+    f.countOp "cir.load" == 42 &&
+    f.countOp "cir.store" == 13 &&
+    f.countOp "cir.add" == 3 &&
+    f.countOp "cir.sub" == 4 &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw"
+  | _ => false
+
+/-- `dfs_reachable` entry shape: const matrix + mut visited + mut
+    caller stack + `u64` dimension + `u64` source in, `u64`
+    reachable-count out, exactly seven calls, one `while` around
+    one `for`, one ternary + one `if`, `ne` x2 + `eq` + `lt`.
+    Mirrors `isDfsReachableShape`. -/
+def isVecDfsFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [m, vis, st, n, src] =>
+    noBCSwitchAST f &&
+    isPtrType m.ctype && m.singleRef && isStdVectorTypeAST m.ctype &&
+    isPtrType vis.ctype && vis.singleRef && isStdVectorTypeAST vis.ctype &&
+    isPtrType st.ctype && st.singleRef && isStdVectorTypeAST st.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    !isPtrType src.ctype && isU64 src.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 7 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.cmp" == 4 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    f.countOp "cir.mul" == 1 &&
+    f.countOp "cir.add" == 3 &&
+    f.countOp "cir.sub" == 1 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    f.countOp "cir.const" == 21 &&
+    f.countOp "cir.cast" == 3 &&
+    f.countOp "cir.alloca" == 10 &&
+    f.countOp "cir.load" == 29 &&
+    f.countOp "cir.store" == 18 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
+/-- `bfs_order` visit-order-record entry shape: const matrix + mut
+    visited + mut caller queue + mut visit-order record + `u64`
+    dimension + `u64` source in, `u64` reachable-count out.
+    Exactly eight `at()` calls, one `while` around one `for`,
+    one ternary + one `if`, `ne` x2 + `eq` + `lt`, one `mul` +
+    four `add`, no `sub`. Mirrors `isBfsOrderShape`. -/
+def isVecBfsFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [m, vis, q, order, n, src] =>
+    noBCSwitchAST f &&
+    isPtrType m.ctype && m.singleRef && isStdVectorTypeAST m.ctype &&
+    isPtrType vis.ctype && vis.singleRef && isStdVectorTypeAST vis.ctype &&
+    isPtrType q.ctype && q.singleRef && isStdVectorTypeAST q.ctype &&
+    isPtrType order.ctype && order.singleRef && isStdVectorTypeAST order.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    !isPtrType src.ctype && isU64 src.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 8 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.cmp" == 4 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    f.countOp "cir.mul" == 1 &&
+    f.countOp "cir.add" == 4 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    f.countOp "cir.const" == 21 &&
+    f.countOp "cir.cast" == 4 &&
+    f.countOp "cir.alloca" == 12 &&
+    f.countOp "cir.load" == 33 &&
+    f.countOp "cir.store" == 21 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
+/-- `dijkstra` single-source shortest-paths shape: const matrix +
+    four mut vectors (dist/prev/done/path) + three owned `u64`
+    (dimension/source/destination) in, `u64` path-length out
+    (0 exactly on unreachable). Twenty-four `at()` calls, two
+    `while` around four `for`, four ternary + five `if`,
+    fifteen compares, two `mul` + six `add` + two `sub`, one
+    `nsw` add, five `INF` + two `-1` in 45 consts. Mirrors
+    `isDijkstraShape`. -/
+def isVecDijkstraFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [m, dist, prev, done, path, n, src, dst] =>
+    isPtrType m.ctype && m.singleRef && isStdVectorTypeAST m.ctype &&
+    isPtrType dist.ctype && dist.singleRef && isStdVectorTypeAST dist.ctype &&
+    isPtrType prev.ctype && prev.singleRef && isStdVectorTypeAST prev.ctype &&
+    isPtrType done.ctype && done.singleRef && isStdVectorTypeAST done.ctype &&
+    isPtrType path.ctype && path.singleRef && isStdVectorTypeAST path.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    !isPtrType src.ctype && isU64 src.ctype &&
+    !isPtrType dst.ctype && isU64 dst.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 24 &&
+    f.countOp "cir.while" == 2 &&
+    f.countOp "cir.for" == 4 &&
+    f.countOp "cir.if" == 5 &&
+    f.countOp "cir.ternary" == 4 &&
+    f.countOp "cir.cmp" == 15 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 3 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 5 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 7 &&
+    f.countOp "cir.mul" == 2 &&
+    f.countOp "cir.add" == 6 &&
+    f.countOp "cir.sub" == 2 &&
+    f.countOp "cir.const" == 45 &&
+    countSubstrOcc (renderNormFunc f) "#cir.int<1000000000>" == 5 &&
+    countSubstrOcc (renderNormFunc f) "#cir.int<-1>" == 2 &&
+    countSubstrOcc (renderNormFunc f) "nsw" == 1 &&
+    f.countOp "cir.cast" == 4 &&
+    f.countOp "cir.alloca" == 22 &&
+    f.countOp "cir.load" == 101 &&
+    f.countOp "cir.store" == 45 &&
+    f.countOp "cir.return" == 2 &&
+    f.countOp "cir.break" == 1 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    !containsSubstr (renderNormFunc f) "cir.case" &&
+    !containsSubstr (renderNormFunc f) "cir.try" &&
+    !containsSubstr (renderNormFunc f) "cir.trap" &&
+    !containsSubstr (renderNormFunc f) "cir.ptr_stride" &&
+    !containsSubstr (renderNormFunc f) "cir.inttoptr" &&
+    !containsSubstr (renderNormFunc f) "cir.ptrtoint" &&
+    !containsSubstr (renderNormFunc f) "cir.call @llvm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
+/-- `heap_sort` in-place ascending shape: single-ref mut vector +
+    owned `u64` heap length in, `void` out. Down-counting heapify
+    (`usub`) plus extract-max, wrapping `2*root+1` (`umul` /
+    `uadd`), twenty mut-`at()` sites, four `while`, six `if` +
+    two ternary with four `break`. Mirrors
+    `isHeapSortShape`. -/
+def isVecHeapSortFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, n] =>
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 20 &&
+    f.countOp "cir.while" == 4 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 6 &&
+    f.countOp "cir.ternary" == 2 &&
+    f.countOp "cir.cmp" == 10 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ge" == 4 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp gt" == 2 &&
+    f.countOp "cir.mul" == 2 &&
+    f.countOp "cir.add" == 4 &&
+    f.countOp "cir.sub" == 2 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    f.countOp "cir.const" == 30 &&
+    f.countOp "cir.cast" == 0 &&
+    f.countOp "cir.alloca" == 13 &&
+    f.countOp "cir.load" == 78 &&
+    f.countOp "cir.store" == 25 &&
+    f.countOp "cir.break" == 4 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
 
 end Lower
