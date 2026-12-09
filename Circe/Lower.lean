@@ -19,7 +19,8 @@ then the allowlist, then the slot-machine lowering:
   2.18: fused N4d-i array (`arrayRefFunc` / `arrayAtFunc` / `arraySumFunc`);
   2.19: fixed `incr` sig (bare L-ptr `conc_incr_racy`);
   2.20: K2 `xor_n` writer loop (fused `xorNFunc`, first `arrSet`/`idxu`);
-  2.21: N9 `std::array<uint32_t, 4>` sort (fused leaves + `insertion_sort`))
+  2.21: N9 `std::array<uint32_t, 4>` sort (fused leaves + `insertion_sort`);
+  2.22: N9b 8-word monomorph (fused `insertion_sort8` + closed entry))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -72,6 +73,7 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isNestedFrag f || isSkipFrag f || isFindEqFrag f ||
   isArrayRefFrag f || isArrayAtFrag f || isArraySumFrag f ||
   isXorNFrag f ||
+  isArrayAtU32_8Frag f || isInsertionSort8Frag f || isArraySortSum8Frag f ||
   isArrayRefU32Frag f || isArrayAtU32Frag f || isInsertionSortFrag f ||
   isArraySortSumFrag f
 
@@ -93,7 +95,8 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isArrayRefFrag f then ["t", "n"]
     else if isArrayAtFrag f then ["a", "n"]
     else if isArrayRefU32Frag f then ["t", "n"]
-    else if isArrayAtU32Frag f then ["a", "n"]
+    else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then ["a", "n"]
+    else if isInsertionSort8Frag f then ["a"]
     else if isInsertionSortFrag f then ["a"]
     else (List.range f.sig.params.length).map fun i =>
     match argSlots.find? (fun q => q.2 == i) with
@@ -111,9 +114,11 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     `sharedBorrow` array, `u64` index kept), `incr` (bare or
     `noalias` `i32` pointer → `mutBorrow`, void return), `xor_n`
     (writer + two reader 4096-arrays + `u64` length, array return),
-    and N9 `std::array<uint32_t, 4>` (element reads + mutating sort
-    + closed entry). Admission pins the exact shapes, so the fixed
-    sigs are sound. -/
+    N9 `std::array<uint32_t, 4>` (element reads + mutating sort +
+    closed entry), and the N9b 8-word monomorph (same, with the
+    8-bound sort loop; leaves reuse the N4 canonicals exactly as
+    the old gate does). Admission pins the exact shapes, so the
+    fixed sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
   let arr : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
@@ -124,6 +129,7 @@ def lowerSigSum (f : CirFunc) :
   let arr32 : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
   let uarr4 : CType × BorrowRole := ((.array (.u 32) 4), .sharedBorrow)
   let muarr4 : CType × BorrowRole := ((.array (.u 32) 4), .mutBorrow 0)
+  let muarr8 : CType × BorrowRole := ((.array (.u 32) 8), .mutBorrow 0)
   if isSumFrag f || isSumCallerFrag f then
     some ([arr, len], some (.u 32))
   else if isSumTwoFrag f then
@@ -138,8 +144,12 @@ def lowerSigSum (f : CirFunc) :
     some ([marr32, arr32, arr32, u64len], some (.array (.u 32) 4096))
   else if isArrayRefU32Frag f then
     some ([uarr4, u64len], some (.u 32))
-  else if isArrayAtU32Frag f then
+  else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then
     some ([muarr4, u64len], some (.u 32))
+  else if isInsertionSort8Frag f then
+    some ([muarr8], some (.array (.u 32) 8))
+  else if isArraySortSum8Frag f then
+    some ([], some (.u 32))
   else if isInsertionSortFrag f then
     some ([muarr4], some (.array (.u 32) 4))
   else if isArraySortSumFrag f then

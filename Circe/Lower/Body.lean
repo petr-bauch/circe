@@ -956,6 +956,54 @@ def arraySortSumEntryBody : CStmt :=
   (.return_ (.uadd (.uadd (.uadd (.var "e0") (.var "e1"))
   (.var "e2")) (.var "e3"))))))))))))
 
+/-- Fused `insertion_sort8` body for N=8 (mirrors
+    `insertionSortFunc 8`). -/
+def insertionSort8EntryBody : CStmt :=
+  .seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.while_ (.ult (.var "i") (.lit (.u64 (BitVec.ofNat 64 8))))
+  (.seq (.let_ "j" (.u 64) (.var "i"))
+  (.seq (.while_
+  (.tif (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.var "j"))
+  (.ult (.idxu "a" (.var "j"))
+  (.idxu "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))))
+  (.lit (.b false)))
+  (.seq (.let_ "t" (.u 32) (.idxu "a" (.var "j")))
+  (.seq (.arrSet "a" (.var "j")
+  (.idxu "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))))
+  (.seq (.arrSet "a" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.var "t"))
+  (.assign "j" (.usub (.var "j") (.lit (.u64 (BitVec.ofNat 64 1)))))))))
+  (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1))))))))
+  (.return_ (.var "a")))
+
+/-- Fused `array_sort_sum8` entry body (mirrors
+    `arraySortSum8EntryFunc`; callee names inlined as literals). -/
+def arraySortSum8EntryBody : CStmt :=
+  .seq (.let_ "a" (.array (.u 32) 8)
+  (.lit (.arr32 [BitVec.ofNat 32 3, BitVec.ofNat 32 1,
+  BitVec.ofNat 32 2, BitVec.ofNat 32 0, BitVec.ofNat 32 7,
+  BitVec.ofNat 32 5, BitVec.ofNat 32 6, BitVec.ofNat 32 4])))
+  (.seq (.callProg "s" "_Z15insertion_sort8RSt5arrayIjLm8EE" ["a"])
+  (.seq (.let_ "i0" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.callRet "e0" "_ZNSt5arrayIjLm8EEixEm" ["s", "i0"])
+  (.seq (.let_ "i1" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+  (.seq (.callRet "e1" "_ZNSt5arrayIjLm8EEixEm" ["s", "i1"])
+  (.seq (.let_ "i2" (.u 64) (.lit (.u64 (BitVec.ofNat 64 2))))
+  (.seq (.callRet "e2" "_ZNSt5arrayIjLm8EEixEm" ["s", "i2"])
+  (.seq (.let_ "i3" (.u 64) (.lit (.u64 (BitVec.ofNat 64 3))))
+  (.seq (.callRet "e3" "_ZNSt5arrayIjLm8EEixEm" ["s", "i3"])
+  (.seq (.let_ "i4" (.u 64) (.lit (.u64 (BitVec.ofNat 64 4))))
+  (.seq (.callRet "e4" "_ZNSt5arrayIjLm8EEixEm" ["s", "i4"])
+  (.seq (.let_ "i5" (.u 64) (.lit (.u64 (BitVec.ofNat 64 5))))
+  (.seq (.callRet "e5" "_ZNSt5arrayIjLm8EEixEm" ["s", "i5"])
+  (.seq (.let_ "i6" (.u 64) (.lit (.u64 (BitVec.ofNat 64 6))))
+  (.seq (.callRet "e6" "_ZNSt5arrayIjLm8EEixEm" ["s", "i6"])
+  (.seq (.let_ "i7" (.u 64) (.lit (.u64 (BitVec.ofNat 64 7))))
+  (.seq (.callRet "e7" "_ZNSt5arrayIjLm8EEixEm" ["s", "i7"])
+  (.return_ (.uadd (.uadd (.uadd (.uadd (.uadd (.uadd
+  (.uadd (.var "e0") (.var "e1")) (.var "e2")) (.var "e3"))
+  (.var "e4")) (.var "e5")) (.var "e6")) (.var "e7"))))))))))))))))))))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -1070,26 +1118,35 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                                   match isArraySortSumFrag f with
                                   | true => some (arraySortSumEntryBody, .u 32)
                                   | false =>
-                                    match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                                          | none => none
-                                          | some (st', none) =>
-                                            match st'.doneBody with
-                                            | some b =>
-                                              match ret with
-                                              | some ty => some (b, ty)
-                                              | none => none
-                                            | none => none
-                                          | some (st', some e) =>
-                                            let retSt := match e with
-                                            | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                                            | _ => .return_ e
-                                          let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                                          let body := if st'.cleanupPending then .cleanup body else body
-                                          match ret with
-                                          | some ty => some (body, ty)
-                                          | none =>
-                                            match st'.retTy with
-                                            | none => none
-                                            | some ty => some (body, ty)
+                                    match isArrayAtU32_8Frag f with
+                                    | true => some (arrayAtU32EntryBody, .u 32)
+                                    | false =>
+                                      match isInsertionSort8Frag f with
+                                      | true => some (insertionSort8EntryBody, .array (.u 32) 8)
+                                      | false =>
+                                        match isArraySortSum8Frag f with
+                                        | true => some (arraySortSum8EntryBody, .u 32)
+                                        | false =>
+                                          match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                                                | none => none
+                                                | some (st', none) =>
+                                                  match st'.doneBody with
+                                                  | some b =>
+                                                    match ret with
+                                                    | some ty => some (b, ty)
+                                                    | none => none
+                                                  | none => none
+                                                | some (st', some e) =>
+                                                  let retSt := match e with
+                                                  | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                                                  | _ => .return_ e
+                                                let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                                                let body := if st'.cleanupPending then .cleanup body else body
+                                                match ret with
+                                                | some ty => some (body, ty)
+                                                | none =>
+                                                  match st'.retTy with
+                                                  | none => none
+                                                  | some ty => some (body, ty)
 
 end Lower

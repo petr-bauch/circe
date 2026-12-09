@@ -1728,17 +1728,16 @@ def isStdArrayU4TypeAST (t : String) : Bool :=
 /-- The u32 `_S_ref` unchecked-index leaf: single `const&` to the
     raw 4-word `u32` array with the single-reference triple, `u64`
     index, pointer-to-`u32` return, one `cir.get_element`.
-    Mirrors `isArrayRefU32Shape`. The `x 4>` pin keeps the N4
-    monomorph disjoint from N8 (same precedent as `4UL`); the
-    `operator[]`/`insertion_sort`/`sort_sum` frags are disjoint by
-    construction (`4UL` marker / call counts). -/
+    Mirrors `isArrayRefU32Shape` (which likewise has no monomorph
+    pin — the old gate admits the N8 `_S_ref` through the N4
+    predicate, and so does this frag; `at`/`insertion_sort`/
+    `sort_sum` split by marker and callee names). -/
 def isArrayRefU32Frag (f : CirFunc) : Bool :=
   match f.sig.params with
   | [t, n] =>
     noBCSwitchAST f &&
     isPtrType t.ctype && t.singleRef &&
     isPrefixOfList "!cir.ptr<!cir.array<!u32i".toList t.ctype.toList &&
-    containsSubstr t.ctype "x 4>" &&
     isU64 n.ctype && !isPtrType n.ctype &&
     (match ptrInner f.sig.ret with | some inner => isU32 inner | none => false) &&
     f.allNames.contains "cir.get_element" &&
@@ -1852,6 +1851,122 @@ def isArraySortSumFrag (f : CirFunc) : Bool :=
     f.countOp "cir.alloca" == 2 &&
     f.countOp "cir.store" == 2 &&
     f.countOp "cir.load" == 5 &&
+    f.countOp "cir.return" == 1 &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.dec" &&
+    !f.allNames.contains "cir.sub" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.cmp"
+  | _ => false
+
+/-- The N9b `std::array<unsigned int, 8UL>` object type (mirrors
+    `isStdArrayU8Type`). -/
+def isStdArrayU8TypeAST (t : String) : Bool :=
+  containsSubstr t "array" && containsSubstr t "8UL" &&
+    containsSubstr t "unsigned"
+
+/-- The N9b 8-word mutating-`operator[]` monomorph (same delegation
+    shape over `std::array<uint32_t, 8>`; mirrors
+    `isArrayAtU32_8Shape`). -/
+def isArrayAtU32_8Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArrayU8TypeAST a.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isU32 inner | none => false) &&
+    callsFuncAST f "_ZNSt14__array_traitsIjLm8EE6_S_refERA8_Kjm" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    f.allNames.contains "cir.get_member" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The N9b 8-word `insertion_sort` monomorph (same loop core over
+    `std::array<uint32_t, 8>`, `i in [1,8)`; mirrors
+    `isInsertionSort8Shape` — per-function op tables match N4
+    exactly, only the array type marker and the `operator[]`
+    callee differ). -/
+def isInsertionSort8Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdArrayU8TypeAST a.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNSt5arrayIjLm8EEixEm" &&
+    callCountTo f "_ZNSt5arrayIjLm8EEixEm" == 6 &&
+    f.countOp "cir.call" == 6 &&
+    !callsFuncAST f f.sig.name &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.condition" == 2 &&
+    f.countOp "cir.cmp" == 3 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp gt" == 2 &&
+    f.countOp "cir.sub" == 3 &&
+    f.countOp "cir.dec" == 1 &&
+    f.countOp "cir.alloca" == 4 &&
+    f.countOp "cir.store" == 8 &&
+    f.countOp "cir.load" == 22 &&
+    countSubstrOcc (renderNormFunc f) "cir.const" == 13 &&
+    f.countOp "cir.yield" == 5 &&
+    f.countOp "cir.return" == 1 &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.add nsw" &&
+    !f.allNames.contains "cir.mul" &&
+    !f.allNames.contains "cir.div" &&
+    !f.allNames.contains "cir.trap"
+  | _ => false
+
+/-- The N9b `array_sort_sum8` closed entry: no params, `u32` return,
+    exactly one call into `insertion_sort8` plus eight into the
+    mutating `operator[]`, const-record init (no `trailing_zeros` —
+    the 8-init ends in `4`), seven wrapping `u32` adds. Mirrors
+    `isArraySortSum8Shape`. -/
+def isArraySortSum8Frag (f : CirFunc) : Bool :=
+  noBCSwitchAST f &&
+  isU32 f.sig.ret &&
+  match f.sig.params with
+  | [] =>
+    !callsFuncAST f f.sig.name &&
+    callsFuncAST f "_Z15insertion_sort8RSt5arrayIjLm8EE" &&
+    callCountTo f "_Z15insertion_sort8RSt5arrayIjLm8EE" == 1 &&
+    callsFuncAST f "_ZNSt5arrayIjLm8EEixEm" &&
+    callCountTo f "_ZNSt5arrayIjLm8EEixEm" == 8 &&
+    f.countOp "cir.call" == 9 &&
+    countSubstrOcc (renderNormFunc f) "cir.const_record" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.const_array" == 1 &&
+    !containsSubstr (renderNormFunc f) "trailing_zeros" &&
+    f.countOp "cir.add" == 7 &&
+    countSubstrOcc (renderNormFunc f) "cir.const" == 19 &&
+    f.countOp "cir.alloca" == 2 &&
+    f.countOp "cir.store" == 2 &&
+    f.countOp "cir.load" == 9 &&
     f.countOp "cir.return" == 1 &&
     !callsFuncAST f "malloc" &&
     !callsFuncAST f "free" &&

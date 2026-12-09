@@ -566,6 +566,36 @@ Notable findings:
   use 4096-bound slices, N9 uses exact-4 stack arrays. Copy the
   bound from the canonical params, not from the nearest slice.
 
+## Step 2.22 — N9b 8-word monomorph (2026-12-08): done
+
+`insertion_sort8`, the 8-word mutating `operator[]`, the 8-word
+`_S_ref`, and the `array_sort_sum8` closed entry join the
+allowlist. The sort loop and closed entry fuse with N=8 bodies
+(mechanically extracted, token-verified); the leaves reuse the N4
+canonicals verbatim — exactly as the old gate does (it has no
+separate N8 leaf canonicals: `isArrayAtU32_8Shape` emits
+`arrayAtU32Func`, and the N8 `_S_ref` passes through the N4
+`isArrayRefU32Shape` predicate, which has no size pin). So the
+2.21 `x 4>` pin was wrong for an exact mirror: removed, the
+shared ref frag admits both monomorphs. The `at`/`insertion`/
+entry frags split by `8UL` marker, N8 callee names, and counts
+(8 calls, 7 adds, 19 consts, no `trailing_zeros`). `LowerParity`
+dual-runs 109 file cases + 6 inline box cases (all eight new
+cases admit byte-identically under both verdicts) —
+`LOWERPARITY-OK checks=302`, sweep 70 admits (66 + 4), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Monomorph discipline, corrected: the old gate splits N8 only
+  where the canonical differs (sort bound, entry body) or the
+  predicate must (callee names, `8UL`, counts). The `_S_ref`
+  needs no split — one prefix, one canonical — and inventing a
+  pin for it created a parity gap, not safety.
+- The N8 entry's `trailing_zeros`-free init (`{3,1,2,0,7,5,6,4}`)
+  is pinned by *absence* (`!trailing_zeros`): the count pins
+  (19 consts = 17 plain + 2 record lines) already force the
+  shape, the absence pin just names the difference.
+
 ## Step 2.19 — bare-pointer `incr` sig (2026-12-08): done
 
 `conc_incr_racy` (structurally a void `nsw` load-add-store, no
