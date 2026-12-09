@@ -23,6 +23,7 @@ canonical `Func`s; dual-run proves it.
 -/
 import Circe.Lower.Sig
 import Circe.Lower.Shape
+import Circe.Lower.Frag
 import Circe.CirParse
 
 namespace Lower
@@ -1346,6 +1347,35 @@ def aliasBothEntryBody : CStmt :=
     (.return_ (.lit (.u32 0)))))
 
 
+/-- Fused `_M_extent` leaf body (mirrors `spanExtentFunc`). -/
+def spanExtentEntryBody : CStmt :=
+  .return_ (.spanLen "e")
+
+/-- Fused `size` body (mirrors `spanSizeFunc`). -/
+def spanSizeEntryBody : CStmt :=
+  .return_ (.spanLen "s")
+
+/-- Fused `operator[]` body (mirrors `spanIndexFunc`). -/
+def spanIndexEntryBody : CStmt :=
+  .return_ (.spanAt "s" (.var "n"))
+
+/-- Fused `span_sum` loop body: `t = t+s[i]; i = i + 1`
+    (mirrors `spanBody`). -/
+def spanLoopBody : CStmt :=
+  .seq (.assign "t" (.add (.var "t") (.spanAt "s" (.var "i"))))
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- Fused `span_sum` loop (mirrors `spanWhile`). -/
+def spanLoop : CStmt :=
+  .while_ (.ult (.var "i") (.spanLen "s")) spanLoopBody
+
+/-- Fused `span_sum` entry body (mirrors `spanSumFunc`). -/
+def spanSumEntryBody : CStmt :=
+  .seq (.let_ "t" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+  (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq spanLoop
+    (.return_ (.var "t"))))
+
 /-- Lower a body to its returned statement and type. `params` come
     from `lowerSig`; names follow slots (raw names as fallback). A
     top-level `tif` normalizes to `if_` with `return_` branches (same
@@ -1487,26 +1517,38 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
                                                     match isAliasBothFrag f with
                                                     | true => some (aliasBothEntryBody, .void)
                                                     | false =>
-                                                      match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
-                                                            | none => none
-                                                            | some (st', none) =>
-                                                              match st'.doneBody with
-                                                              | some b =>
-                                                                match ret with
-                                                                | some ty => some (b, ty)
-                                                                | none => none
-                                                              | none => none
-                                                            | some (st', some e) =>
-                                                              let retSt := match e with
-                                                              | .tif c t e' => .if_ c (.return_ t) (.return_ e')
-                                                              | _ => .return_ e
-                                                            let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
-                                                            let body := if st'.cleanupPending then .cleanup body else body
-                                                            match ret with
-                                                            | some ty => some (body, ty)
-                                                            | none =>
-                                                              match st'.retTy with
-                                                              | none => none
-                                                              | some ty => some (body, ty)
+                                                      match isSpanExtentFrag f with
+                                                      | true => some (spanExtentEntryBody, .u 64)
+                                                      | false =>
+                                                        match isSpanSizeFrag f with
+                                                        | true => some (spanSizeEntryBody, .u 64)
+                                                        | false =>
+                                                          match isSpanIndexFrag f with
+                                                          | true => some (spanIndexEntryBody, .i 32)
+                                                          | false =>
+                                                            match isSpanSumFrag f with
+                                                            | true => some (spanSumEntryBody, .i 32)
+                                                            | false =>
+                                                              match lowerTopOps (f.allOps.length + 1) LowerSt.empty ctx bodyOps with
+                                                                    | none => none
+                                                                    | some (st', none) =>
+                                                                      match st'.doneBody with
+                                                                      | some b =>
+                                                                        match ret with
+                                                                        | some ty => some (b, ty)
+                                                                        | none => none
+                                                                      | none => none
+                                                                    | some (st', some e) =>
+                                                                      let retSt := match e with
+                                                                      | .tif c t e' => .if_ c (.return_ t) (.return_ e')
+                                                                      | _ => .return_ e
+                                                                    let body := st'.stmts.foldr (fun s acc => .seq s acc) retSt
+                                                                    let body := if st'.cleanupPending then .cleanup body else body
+                                                                    match ret with
+                                                                    | some ty => some (body, ty)
+                                                                    | none =>
+                                                                      match st'.retTy with
+                                                                      | none => none
+                                                                      | some ty => some (body, ty)
 
 end Lower

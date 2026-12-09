@@ -22,7 +22,8 @@ then the allowlist, then the slot-machine lowering:
   2.21: N9 `std::array<uint32_t, 4>` sort (fused leaves + `insertion_sort`);
   2.22: N9b 8-word monomorph (fused `insertion_sort8` + closed entry);
   2.23: crypto trio (fused `chacha20_block` / `sha256` / `chacha20_encrypt`);
-  2.24: S1 alias entries (fused `alias_cond` / `alias_cond2` / `alias_both`))
+  2.24: S1 alias entries (fused `alias_cond` / `alias_cond2` / `alias_both`);
+  2.25: span reads (`spanExtent` / `spanSize` / `spanIndex` / `span_sum`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -39,6 +40,7 @@ each definition independently.
 import Circe.Lower.Safety
 import Circe.Lower.Sig
 import Circe.Lower.Body
+import Circe.Lower.Frag
 import Circe.Validator.Features
 import Circe.Oracle
 
@@ -79,7 +81,9 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isArrayRefU32Frag f || isArrayAtU32Frag f || isInsertionSortFrag f ||
   isArraySortSumFrag f ||
   isChachaBlockFrag f || isSha256Frag f || isChacha20EncryptFrag f ||
-  isAliasCondFrag f || isAliasCond2Frag f || isAliasBothFrag f
+  isAliasCondFrag f || isAliasCond2Frag f || isAliasBothFrag f ||
+  isSpanExtentFrag f || isSpanSizeFrag f || isSpanIndexFrag f ||
+  isSpanSumFrag f
 
 /-- An M2b leaf shape (fused emission, never threaded). -/
 def isAccLeaf (f : CirFunc) : Bool :=
@@ -102,6 +106,10 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then ["a", "n"]
     else if isInsertionSort8Frag f then ["a"]
     else if isInsertionSortFrag f then ["a"]
+    else if isSpanExtentFrag f then ["e"]
+    else if isSpanSizeFrag f then ["s"]
+    else if isSpanIndexFrag f then ["s", "n"]
+    else if isSpanSumFrag f then ["s"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -126,8 +134,9 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     closed entry), and the N9b 8-word monomorph (same, with the
     8-bound sort loop; leaves reuse the N4 canonicals exactly as
     the old gate does), and the crypto trio (state buffers +
-    mutating sort/entry shapes). Admission pins the exact shapes,
-    so the fixed sigs are sound. -/
+    mutating sort/entry shapes), and the span family
+    (`std::span` element/length objects → `sharedBorrow` structs).
+    Admission pins the exact shapes, so the fixed sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
   let arr : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
@@ -143,6 +152,8 @@ def lowerSigSum (f : CirFunc) :
   let m24 : CType × BorrowRole := ((.array (.u 32) 24), .mutBorrow 0)
   let keyArr : CType × BorrowRole := ((.array (.u 32) 8), .sharedBorrow)
   let nonceArr : CType × BorrowRole := ((.array (.u 32) 3), .sharedBorrow)
+  let spanExt : CType × BorrowRole := ((.struct "std::__detail::__extent_storage" [.u 64]), .sharedBorrow)
+  let spanObj : CType × BorrowRole := ((.struct "std::span<const int>" [.u 64, .u 64]), .sharedBorrow)
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   if isSumFrag f || isSumCallerFrag f then
@@ -165,6 +176,14 @@ def lowerSigSum (f : CirFunc) :
     some ([muarr8], some (.array (.u 32) 8))
   else if isArraySortSum8Frag f then
     some ([], some (.u 32))
+  else if isSpanExtentFrag f then
+    some ([spanExt], some (.u 64))
+  else if isSpanSizeFrag f then
+    some ([spanObj], some (.u 64))
+  else if isSpanIndexFrag f then
+    some ([spanObj, u64len], some (.i 32))
+  else if isSpanSumFrag f then
+    some ([spanObj], some (.i 32))
   else if isInsertionSortFrag f then
     some ([muarr4], some (.array (.u 32) 4))
   else if isArraySortSumFrag f then

@@ -736,3 +736,40 @@ Notable findings:
   table-driven dispatch (`List (CirFunc → Bool × CoreIR)` first-match)
   instead of adding a tenth level. Same for `isLowerableLeaf`'s
   `||` chain and `lowerSigSum`'s if-chain if they keep growing.
+
+
+## Step 2.25 — `std::span` reads (2026-12-09): done
+
+`_M_extent`, `size`, `operator[]`, and `span_sum` join the
+allowlist — the N4d-i sequel for borrowed slices. The leaves
+fuse `get_member`-projection + call chains into `spanLen` /
+`spanAt` reads; the entry fuses the `cir.for` index loop (with
+`nsw` add + `ult` guard) over them. Sig arms map the
+`__extent_storage` object and the `span<const int>` pair to
+`sharedBorrow` structs; `lowerBodyNames` pins the canonical
+`t`/`s`/`a`/`n` (slots are `this`/`__idx`). The span shape needs
+no alias work (single-ref params skip the block) and no safety
+changes (nothing in it trips `forbiddenOp`). `LowerParity`
+dual-runs 135 file cases + 17 inline cases (all eight new cases
+admit byte-identically under both verdicts) —
+`LOWERPARITY-OK checks=383`, sweep 77 admits (73 + 4), full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Mid-slice, the line-budget gate fired (`Shape.lean` hit 2547
+  vs the 2400 limit): the tail (cross-family exemption +
+  two-arm pin + alias/span frags, ~416 lines) moved verbatim
+  into a new `Circe/Lower/Frag.lean` (`Shape` \u2192 `Frag`
+  import, no semantic change; both files share `namespace
+  Lower` so no call-site churn beyond the import). The split
+  point is a stopgap, not the design: the recorded
+  table-dispatch debt now has a companion file-layout debt
+  (per-family `Frag/` modules mirroring `Emit/`).
+- The `where`-clause `armLink` survived the move unchanged;
+  Lean accepts `where` on `def` only when it directly follows
+  the signature line — a blank line or comment between
+  breaks it (learned while reordering the 2.24 helpers).
+- One `open ... with` slip destroyed `Body.lean` mid-slice
+  (`write` of a list fails *after* truncating the file): file
+  surgery must write to temp + rename, or use the edit tools.
+  Recovered losslessly from git (nothing uncommitted was lost).
