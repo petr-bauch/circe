@@ -896,6 +896,9 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isListSortedInsertFrag f then some (listSortedInsertEntryBody, nodeTy) else none,
   fun f => if isListRotateLeftFrag f then some (listRotateLeftEntryBody, nodeTy) else none,
   fun f => if isPushFrontFrag f then some (pushFrontEntryBody, nodeTy) else none,
+  fun f => if isBstSearchFrag f then some (bstSearchEntryBody, .i 32) else none,
+  fun f => if isBstInsertFrag f then some (bstInsertEntryBody, nodeTy) else none,
+  fun f => if isBstInorderFrag f then some (bstInorderEntryBody, .i 32) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

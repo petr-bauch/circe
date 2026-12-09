@@ -1140,3 +1140,44 @@ Notable findings:
   a checker blind spot (multi-line `match` bodies need
   normalization, not line diffing). Transcribe from the dump,
   never from memory; the dump is ground truth.
+
+
+## Step 2.35 — BST entries (2026-12-09): done
+
+`bst_search`, `bst_insert`, and `bst_inorder` join the
+allowlist — the plan scoped 2, but recon showed `inorder`
+is old-admit/new-reject too (under `.noalias`; it rejects
+under `unknown`, the reverse split). New `isBst*Frag`
+predicates in `Circe/Lower/Frag/List.lean` (the BST census
+lives with the list family, like the old `CharList` shapes);
+bodies + helpers sliced directory-wide and token-verified
+(`BstInsert/` and `BstInorder/` span subdirs). Sigs map bare
+`Node*` params to the owned `Node` object (matches the
+canonicals, including the `i32` out-buffer modeled as
+`nodeTy`). `LowerParity` dual-runs 6 new cases:
+search/insert admit-identical under `unknown` and reject
+with the byte-identical rule-1 message under `noalias`;
+inorder admits byte-identically under `noalias` and rejects
+with the byte-identical verdict-demand message under
+`unknown` — `LOWERPARITY-OK checks=938`, sweep 332 admits
+(330 + search + insert; inorder is noalias-only, covered by
+dual-run like `incr`), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `inorder` needed the one genuinely new safety mechanism
+  of the slice: a writer+reader exemption for its two bare
+  pointers (root + caller-owned out-record), exactly the
+  exemption the old gate already carries
+  (`!isBstInorderShape`, ported to `isExemptWriterReader` as
+  the Safety header anticipated). Without it the new
+  pipeline rejects noalias; with it, all three verdicts
+  agree with old byte-for-byte.
+- The plan's "bst_inorder already lowers" was stale — it
+  never did (old admits it only under noalias). Recon
+  probes beat plan text; the full-corpus gap probe counts
+  (old-admits under *some* verdict) remain the source of
+  truth for scope.
+- Slicers must strip docstrings *as blocks* when computing
+  code references: line-based filtering re-admitted
+  `mkHeapEnv` via a docstring continuation line. The
+  code-only reachability pass (block-aware) drops it.

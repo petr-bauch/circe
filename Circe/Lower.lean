@@ -112,6 +112,7 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isListCopyFrag, isListClearFrag, isListEraseFrag,
   isListFilterFrag, isListMiddleFrag, isListUniqueFrag,
   isListSortedInsertFrag, isListRotateLeftFrag, isPushFrontFrag,
+  isBstSearchFrag, isBstInsertFrag, isBstInorderFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -215,6 +216,9 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isListSortedInsertFrag f then ["head", "val"]
     else if isListRotateLeftFrag f then ["head", "k"]
     else if isPushFrontFrag f then ["head", "val"]
+    else if isBstSearchFrag f then ["root", "key"]
+    else if isBstInsertFrag f then ["root", "key"]
+    else if isBstInorderFrag f then ["root", "out", "cap"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -347,6 +351,9 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isListSortedInsertFrag f then some ([nodeObj, i32own], some nodeTy) else none,
     fun f => if isListRotateLeftFrag f then some ([nodeObj, u64len], some nodeTy) else none,
     fun f => if isPushFrontFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isBstSearchFrag f then some ([nodeObj, i32own], some (.i 32)) else none,
+    fun f => if isBstInsertFrag f then some ([nodeObj, i32own], some nodeTy) else none,
+    fun f => if isBstInorderFrag f then some ([nodeObj, nodeObj, i32own], some (.i 32)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

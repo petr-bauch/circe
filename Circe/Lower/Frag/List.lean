@@ -574,4 +574,163 @@ def isPushFrontFrag (f : CirFunc) : Bool :=
     !containsSubstr (renderNormFunc f) "cir.unreachable"
   | _ => false
 
+
+/-- BST search (the `bst_search` shape): `Node*` root + `i32`
+    key in, `i32` payload-or-`-1` out. One `while` with one `ne`
+    `cur`-null guard, one `if` with one `eq` (hit) + one `lt`
+    (left descent), five `get_member` (`[0]` payload + four
+    `[1]` link reads), seven consts. Mirrors
+    `isBstSearchShape`. -/
+def isBstSearchFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [root, key] =>
+    noBCSwitchAST f &&
+    isNodePtrAST root &&
+    isI32 key.ctype && !isPtrType key.ctype &&
+    isI32 f.sig.ret &&
+    containsSubstr (renderNormFunc f) "#cir.ptr<null>" &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 2 &&
+    f.countOp "cir.ternary" == 0 &&
+    f.countOp "cir.cmp" == 3 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    f.countOp "cir.get_member" == 4 &&
+    0 < getMemberIdxCount f 0 &&
+    0 < getMemberIdxCount f 1 &&
+    0 < getMemberIdxCount f 2 &&
+    f.countOp "cir.const" == 3 &&
+    f.countOp "cir.cast" == 7 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 0 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    f.countOp "cir.alloca" == 4 &&
+    f.countOp "cir.load" == 14 &&
+    f.countOp "cir.store" == 7 &&
+    f.countOp "cir.return" == 2 &&
+    f.countOp "cir.yield" == 1 &&
+    f.countOp "cir.call" == 0 &&
+    freeCallCountAST f == 0 &&
+    f.countOp "cir.get_global" == 0 &&
+    f.countOp "cir.break" == 0 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_Znwm" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_ZdlPvm" &&
+    !containsSubstr (renderNormFunc f) "realloc" &&
+    !containsSubstr (renderNormFunc f) "cir.try" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
+/-- BST insert (the `bst_insert` shape): `Node*` root + `i32` key
+    in, new-root `Node*` out. One `while`, four `if` (null-root
+    + duplicate-key early outs + descent/side), one `ne` + two
+    `eq` + one `lt`, one `cir.call @malloc` + `get_global`.
+    Mirrors `isBstInsertShape`. -/
+def isBstInsertFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [root, key] =>
+    noBCSwitchAST f &&
+    isNodePtrAST root &&
+    isI32 key.ctype && !isPtrType key.ctype &&
+    (match ptrInner f.sig.ret with | some inner => inner == "!rec_Node" | none => false) &&
+    containsSubstr (renderNormFunc f) "#cir.ptr<null>" &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 4 &&
+    f.countOp "cir.ternary" == 0 &&
+    f.countOp "cir.cmp" == 4 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    f.countOp "cir.get_member" == 9 &&
+    0 < getMemberIdxCount f 0 &&
+    0 < getMemberIdxCount f 1 &&
+    0 < getMemberIdxCount f 2 &&
+    f.countOp "cir.const" == 9 &&
+    f.countOp "cir.cast" == 12 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 0 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr (renderNormFunc f) "nsw" &&
+    f.countOp "cir.alloca" == 7 &&
+    f.countOp "cir.load" == 30 &&
+    f.countOp "cir.store" == 20 &&
+    f.countOp "cir.return" == 3 &&
+    f.countOp "cir.yield" == 1 &&
+    f.countOp "cir.call" == 1 &&
+    freeCallCountAST f == 0 &&
+    f.countOp "cir.get_global" == 1 &&
+    f.countOp "cir.break" == 0 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_Znwm" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_ZdlPvm" &&
+    !containsSubstr (renderNormFunc f) "realloc" &&
+    !containsSubstr (renderNormFunc f) "cir.try" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
+/-- BST inorder flatten (the `bst_inorder` shape): `Node*` root +
+    `i32*` out + `i32` cap in, `i32` count (or `-1`) out. Two
+    `while` (left-spine push + pop/emit/right-advance), two
+    `if`, one ternary, five compares (`ne` x2, `gt`, `ge` x2;
+    no `eq`/`lt`), three `get_member` (`[0]`/`[1]`/`[2]`),
+    45 consts (five `INF`, two `-1`), 17 casts, 2 `nsw` adds +
+    1 sub, 3 returns, no calls. Mirrors `isBstInorderShape`. -/
+def isBstInorderFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [root, out, cap] =>
+    noBCSwitchAST f &&
+    isNodePtrAST root &&
+    isPtrType out.ctype &&
+    (match ptrInner out.ctype with | some inner => inner == "!s32i" | none => false) &&
+    isI32 cap.ctype && !isPtrType cap.ctype &&
+    isI32 f.sig.ret &&
+    containsSubstr (renderNormFunc f) "#cir.ptr<null>" &&
+    f.countOp "cir.while" == 2 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 2 &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.cmp" == 5 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 0 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp gt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ge" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 0 &&
+    f.countOp "cir.get_member" == 3 &&
+    0 < getMemberIdxCount f 0 &&
+    0 < getMemberIdxCount f 1 &&
+    0 < getMemberIdxCount f 2 &&
+    f.countOp "cir.const" == 14 &&
+    f.countOp "cir.cast" == 17 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 2 &&
+    containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    f.countOp "cir.sub" == 1 &&
+    f.countOp "cir.alloca" == 8 &&
+    f.countOp "cir.load" == 26 &&
+    f.countOp "cir.store" == 17 &&
+    f.countOp "cir.return" == 3 &&
+    f.countOp "cir.yield" == 4 &&
+    f.countOp "cir.call" == 0 &&
+    freeCallCountAST f == 0 &&
+    f.countOp "cir.get_global" == 0 &&
+    f.countOp "cir.break" == 0 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr (renderNormFunc f) "cir.switch" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_Znwm" &&
+    !containsSubstr (renderNormFunc f) "cir.call @_ZdlPvm" &&
+    !containsSubstr (renderNormFunc f) "realloc" &&
+    !containsSubstr (renderNormFunc f) "cir.try" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable"
+  | _ => false
+
 end Lower

@@ -388,4 +388,134 @@ def listRotateLeftEntryBody : CStmt :=
 def pushFrontEntryBody : CStmt :=
    pushFrontBody
 
+/-- Loop body: hit returns `1` early; miss on `==` descends —
+    left while `key < cur->key` (signed), right otherwise. -/
+def bstSearchLoopBody : CStmt :=
+  (.if_ (.ueq (.pgetVal (.var "cur")) (.var "key"))
+    (.return_ (.lit (.i32 1)))
+    (.if_ (.slt (.var "key") (.pgetVal (.var "cur")))
+      (.assign "cur" (.pgetNext (.var "cur")))
+      (.assign "cur" (.pgetRight (.var "cur")))))
+
+/-- Loop `while (cur != nullptr) body`. -/
+def bstSearchLoop : CStmt :=
+  (.while_ (.une (.var "cur") (.lit .nullptr)) bstSearchLoopBody)
+
+/-- Whole function: seed the cursor at the root, chase, return
+    `0` on exhaustion. -/
+def bstSearchBody : CStmt :=
+  (.seq (.let_ "cur" nodeTy (.var "root"))
+    (.seq bstSearchLoop (.return_ (.lit (.i32 0)))))
+
+/-- Loop body: duplicate returns the old root early; otherwise
+    swing the parent down, descend, and record the side taken. -/
+def bstInsertLoopBody : CStmt :=
+  (.if_ (.ueq (.pgetVal (.var "cur")) (.var "key"))
+    (.return_ (.var "root"))
+    (.if_ (.slt (.var "key") (.pgetVal (.var "cur")))
+      (.seq (.assign "parent" (.var "cur"))
+      (.seq (.assign "cur" (.pgetNext (.var "cur")))
+            (.assign "went_left" (.lit (.i32 1)))))
+      (.seq (.assign "parent" (.var "cur"))
+      (.seq (.assign "cur" (.pgetRight (.var "cur")))
+            (.assign "went_left" (.lit (.i32 0)))))))
+
+/-- Loop `while (cur != nullptr) body` (the search guard). -/
+def bstInsertLoop : CStmt :=
+  (.while_ (.une (.var "cur") (.lit .nullptr)) bstInsertLoopBody)
+
+/-- Attach: fresh 3-word node, init key/null/null, swing the
+    recorded link (empty tree returns the fresh node). -/
+def bstInsertAttach : CStmt :=
+  (.seq (.let_ "nd" nodeTy .nnew3)
+  (.seq (.psetVal (.var "nd") (.var "key"))
+  (.seq (.psetNext (.var "nd") (.lit .nullptr))
+  (.seq (.psetRight (.var "nd") (.lit .nullptr))
+  (.if_ (.ueq (.var "parent") (.lit .nullptr))
+    (.return_ (.var "nd"))
+    (.if_ (.une (.var "went_left") (.lit (.i32 0)))
+      (.psetNext (.var "parent") (.var "nd"))
+      (.psetRight (.var "parent") (.var "nd"))))))))
+
+/-- Whole function: seed parent/cur/side, chase, attach, return
+    the old root. -/
+def bstInsertBody : CStmt :=
+  (.seq (.let_ "parent" nodeTy (.lit .nullptr))
+  (.seq (.let_ "cur" nodeTy (.var "root"))
+  (.seq (.let_ "went_left" (.i 32) (.lit (.i32 0)))
+  (.seq bstInsertLoop
+  (.seq bstInsertAttach
+        (.return_ (.var "root")))))))
+
+/-- Fixed stack depth (the `st[64]` local array). -/
+def bstInorderStackSize : Nat := 64
+
+/-- Push leg: store the cursor encoding, bump the top,
+    swing the cursor left. -/
+def bstInorderPushSeq : CStmt :=
+  (.seq (.arrSet "st" (.var "top") (.linkOf (.var "cur")))
+  (.seq (.assign "top"
+            (.uadd (.var "top") (.lit (.u64 (BitVec.ofNat 64 1)))))
+        (.assign "cur" (.pgetNext (.var "cur")))))
+
+/-- Loud overflow leg (shared by both capacity checks). -/
+def bstInorderBail : CStmt :=
+  (.return_ (.lit (.i32 (BitVec.ofNat 32 (2 ^ 32 - 1)))))
+
+/-- Inner loop: push the left spine (`while (cur != NULL)`).
+    The room check branches around the push: no room returns
+    `-1` (the loud stack-overflow leg). -/
+def bstInorderSpineBody : CStmt :=
+  (.if_ (.ult (.var "top") (.lit (.u64 (BitVec.ofNat 64 64))))
+    bstInorderPushSeq
+    bstInorderBail)
+
+/-- Inner `while (cur != nullptr)` (left-spine push). -/
+def bstInorderSpineLoop : CStmt :=
+  (.while_ (.une (.var "cur") (.lit .nullptr)) bstInorderSpineBody)
+
+/-- Outer-loop step past the spine: pop the top, emit, swing
+    right. The capacity check branches around the emit: no room
+    returns `-1` (the loud out-overflow leg). -/
+def bstInorderStepBody : CStmt :=
+  (.seq (.assign "top"
+          (.usub (.var "top") (.lit (.u64 (BitVec.ofNat 64 1)))))
+  (.seq (.assign "cur" (.ptrOf (.idxu "st" (.var "top"))))
+  (.seq (.if_ (.ult (.var "n") (.var "capU"))
+    (.seq (.mstore "out" (.var "n") (.pgetVal (.var "cur")))
+    (.seq (.assign "n"
+              (.uadd (.var "n") (.lit (.u64 (BitVec.ofNat 64 1)))))
+          (.assign "cur" (.pgetRight (.var "cur")))))
+    (.return_ (.lit (.i32 (BitVec.ofNat 32 (2 ^ 32 - 1))))))
+    .skip)))
+
+/-- Outer `while (cur != NULL || top > 0)`: spine, step, repeat. -/
+def bstInorderOuterLoop : CStmt :=
+  (.while_
+    (.tif (.une (.var "cur") (.lit .nullptr))
+      (.lit (.b true))
+      (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.var "top")))
+    (.seq bstInorderSpineLoop bstInorderStepBody))
+
+/-- Whole function: fresh stack, counters, cursor, capacity word,
+    outer loop, count return. -/
+def bstInorderBody : CStmt :=
+  (.seq (.let_ "st" (.array (.u 32) bstInorderStackSize)
+          (.arrNew (.lit (.u64 (BitVec.ofNat 64 bstInorderStackSize)))))
+  (.seq (.let_ "top" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.let_ "cur" nodeTy (.var "root"))
+  (.seq (.let_ "n" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq (.let_ "capU" (.u 64) (.u64ofI32 (.var "cap")))
+        (.seq bstInorderOuterLoop
+              (.return_ (.i32ofU64 (.var "n")))))))))
+
+def bstSearchEntryBody : CStmt :=
+   bstSearchBody
+
+def bstInsertEntryBody : CStmt :=
+   bstInsertBody
+
+def bstInorderEntryBody : CStmt :=
+   bstInorderBody
+
 end Lower
