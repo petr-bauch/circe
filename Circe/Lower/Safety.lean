@@ -172,7 +172,12 @@ def forbiddenOpPreAST (f : CirFunc) (text : String) : Option String :=
     some "`longjmp` (non-local control flow)"
   else if hasGlobalDefAST f then
     some "global state (`cir.global`: only read-only `const` globals, and none yet in v0.1)"
-  else if hasNonHeapGlobalAST f then
+  -- The `_M_range_check` leaf carries one `cir.get_global` (the
+  -- `__throw_out_of_range` format string on the throw path, which
+  -- the fused body models as `.fail`): the frag pins the exact
+  -- shape, so the old-gate-admitted leaf is exempt here, exactly as
+  -- the old gate checks the shape before `forbiddenOp`.
+  else if hasNonHeapGlobalAST f && !isStdVecRangeCheckFrag f then
     some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
   else if containsSubstr text "call_indirect" then
     some "function pointer (indirect call: no function pointers in v0.1)"
@@ -311,7 +316,10 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
   | none => match lowerAlias f o with
     | .error e => .error e
     | .ok _ =>
-      if hasSmallWidthAST f then
+      -- The `_M_range_check` leaf's throw path names the `s8`
+      -- format-string type (pinned by the frag; the fused body models
+      -- the throw as `.fail`), so the exact shape is exempt here.
+      if hasSmallWidthAST f && !isStdVecRangeCheckFrag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg

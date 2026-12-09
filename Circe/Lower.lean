@@ -23,7 +23,8 @@ then the allowlist, then the slot-machine lowering:
   2.22: N9b 8-word monomorph (fused `insertion_sort8` + closed entry);
   2.23: crypto trio (fused `chacha20_block` / `sha256` / `chacha20_encrypt`);
   2.24: S1 alias entries (fused `alias_cond` / `alias_cond2` / `alias_both`);
-  2.25: span reads (`spanExtent` / `spanSize` / `spanIndex` / `span_sum`))
+  2.25: span reads (`spanExtent` / `spanSize` / `spanIndex` / `span_sum`);
+  2.26: vec read path (fused leaves + `vec_at_one` / `vec_at_sum` / `vec_read_sum` / `vec_at_set`))
   lower to byte-identical `Func`s (proved by the dual-run suite).
 - anything else (or any unhandled construct inside) fails closed
   with the generic out-of-subset rejection — never a silent
@@ -82,6 +83,9 @@ def isLowerableLeaf (f : CirFunc) : Bool :=
   isArraySortSumFrag f ||
   isChachaBlockFrag f || isSha256Frag f || isChacha20EncryptFrag f ||
   isAliasCondFrag f || isAliasCond2Frag f || isAliasBothFrag f ||
+  isStdVecSizeFrag f || isStdVecIndexFrag f || isStdVecRangeCheckFrag f ||
+  isStdVecAtFrag f || isVecAtOneFrag f || isVecAtSumFrag f ||
+  isVecReadSumFrag f || isVecAtSetFrag f ||
   isSpanExtentFrag f || isSpanSizeFrag f || isSpanIndexFrag f ||
   isSpanSumFrag f
 
@@ -110,6 +114,14 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isSpanSizeFrag f then ["s"]
     else if isSpanIndexFrag f then ["s", "n"]
     else if isSpanSumFrag f then ["s"]
+    else if isStdVecSizeFrag f then ["s"]
+    else if isStdVecIndexFrag f then ["s", "n"]
+    else if isStdVecRangeCheckFrag f then ["s", "n"]
+    else if isStdVecAtFrag f then ["s", "n"]
+    else if isVecAtOneFrag f then ["v"]
+    else if isVecAtSumFrag f then ["s"]
+    else if isVecReadSumFrag f then ["s"]
+    else if isVecAtSetFrag f then ["v", "i", "x"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -133,9 +145,10 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     N9 `std::array<uint32_t, 4>` (element reads + mutating sort +
     closed entry), and the N9b 8-word monomorph (same, with the
     8-bound sort loop; leaves reuse the N4 canonicals exactly as
-    the old gate does), and the crypto trio (state buffers +
-    mutating sort/entry shapes), and the span family
-    (`std::span` element/length objects → `sharedBorrow` structs).
+    the old gate does), the crypto trio (state buffers), the S1
+    alias writers (`pinnedCell` + `bool`), the span family
+    (`std::span` element/length objects), and the vec read path
+    (3-word vector object reads + checked access).
     Admission pins the exact shapes, so the fixed sigs are sound. -/
 def lowerSigSum (f : CirFunc) :
     Option (List (CType × BorrowRole) × Option CType) :=
@@ -154,6 +167,10 @@ def lowerSigSum (f : CirFunc) :
   let nonceArr : CType × BorrowRole := ((.array (.u 32) 3), .sharedBorrow)
   let spanExt : CType × BorrowRole := ((.struct "std::__detail::__extent_storage" [.u 64]), .sharedBorrow)
   let spanObj : CType × BorrowRole := ((.struct "std::span<const int>" [.u 64, .u 64]), .sharedBorrow)
+  let vecObj : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .sharedBorrow)
+  let vecMut : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 0)
+  let i32own : CType × BorrowRole := ((.i 32), .owned)
+  let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   if isSumFrag f || isSumCallerFrag f then
@@ -184,6 +201,18 @@ def lowerSigSum (f : CirFunc) :
     some ([spanObj, u64len], some (.i 32))
   else if isSpanSumFrag f then
     some ([spanObj], some (.i 32))
+  else if isStdVecSizeFrag f then
+    some ([vecObj], some (.u 64))
+  else if isStdVecIndexFrag f then
+    some ([vecObj, u64len], some (.i 32))
+  else if isStdVecRangeCheckFrag f then
+    some ([vecObj, u64len], some (.u 64))
+  else if isStdVecAtFrag f then
+    some ([vecObj, u64len], some (.i 32))
+  else if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f then
+    some ([vecObj], some (.i 32))
+  else if isVecAtSetFrag f then
+    some ([vecMut, u64len, i32own], some vecObjTy)
   else if isInsertionSortFrag f then
     some ([muarr4], some (.array (.u 32) 4))
   else if isArraySortSumFrag f then

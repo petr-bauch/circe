@@ -773,3 +773,43 @@ Notable findings:
   (`write` of a list fails *after* truncating the file): file
   surgery must write to temp + rename, or use the edit tools.
   Recovered losslessly from git (nothing uncommitted was lost).
+
+
+## Step 2.26 — vec read path (2026-12-09): done
+
+`size`, `operator[]` (const + mutating), `_M_range_check`,
+`at` (const + mutating), and the `vec_at_one` / `vec_at_sum` /
+`vec_read_sum` / `vec_at_set` entries join the allowlist — the
+10-function read path over `std::vector<int>`. Leaves fuse the
+`_M_impl`/`_M_start` projection pairs into `stdVecLen` /
+`stdVecAt` reads; the entries fuse the `cir.for` index loops
+(the `at` guard wraps the shared read loop). Sig arms map the
+3-word vector object (`sharedBorrow`, `mutBorrow` for the
+`vec_at_set` writer) with `u64` index / `i32` value; names pin
+the canonicals (`s`/`n`, `v` for `vec_at_one`, `s` for the sum
+entries — the matcher keys on them, and a `["v"]` slip on the
+sum entries failed loudly at emit-match). `LowerParity`
+dual-runs 20 new file cases (all ten admit byte-identically
+under both verdicts) — `LOWERPARITY-OK checks=608`, sweep 262
+admits (77 + 185: the six pinned leaves repeat as comdat
+copies across 30+ corpus files), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The `_M_range_check` leaf carries two pinned-but-unmodeled
+  details on its throw path: one `cir.get_global` (the
+  `__throw_out_of_range` format string) and the `s8`
+  format-string type. Both needed exact-shape exemptions in
+  the safety pre-pass (`hasNonHeapGlobalAST` arm,
+  `hasSmallWidthAST` call site), gated on
+  `isStdVecRangeCheckFrag` — the throw path fuses to `.fail`.
+  Only `range_check` of the ten trips either check (probed
+  per-function op names first).
+- The `vec_at_set` sig reused the `len` (`u32`) binding for the
+  `x` (`i32`) param and failed at `matchFrag` (which pins the
+  full param list): new bindings per exact type, never reuse
+  across different canonical types.
+- Sweep scale lesson: migrating a leaf family admits every
+  comdat copy corpus-wide (185 new pairs here), so the
+  `knownAdmits` delta dwarfs the recon file list. One
+  dual-run case per shape still suffices (fused lowering is a
+  pure function of the frag-pinned shape).
