@@ -1017,3 +1017,46 @@ Notable findings:
   byte-identical, kept once).
 - No safety exemptions were needed (the 2.30 pattern holds:
   `mutBorrow` + calls pass the pre-pass once pinned).
+
+
+## Step 2.32 — vec multi-vector entries (2026-12-09): done
+
+`vec_union`, `vec_difference`, `vec_intersect`, `vec_merge_into`,
+`merge_runs` + `vec_merge_sort`, `vec_partition_copy`,
+`vec_unique`, and `vec_unique_copy` join the allowlist — 9
+multi-vector entries (three-vector unions/intersections/merges,
+ranged merge runs, caller-record partitions, squeezes). New
+`isVec*Frag` predicates extend `Circe/Lower/Frag/VecScan.lean`;
+bodies + helpers (45 + 9) sliced from the Emit canonicals and
+token-verified, including the `merge_runs` callee literal
+inlined into `sortSegCall` (a helper, not just entry bodies —
+the slicer's substitution has to cover helpers too). Sigs cover
+two/three-vector params with `mutBorrow` outputs (region 1 for
+the second record in `merge_sort`/`partition_copy`), `u64`
+counts, and struct returns (`merge_into`/`merge_runs`/
+`merge_sort` return the workspace, the in-place precedent).
+`LowerParity` dual-runs 18 new cases (all nine admit
+byte-identically under both verdicts) — `LOWERPARITY-OK
+checks=839`, sweep 313 admits (304 + 9), full gate `707 jobs,
+707 ok`.
+
+Notable findings:
+- Mid-slice the line-budget gate fired again (`Body.lean`
+  hit 2789 vs the 2400 limit): all 251 named bodies moved
+  verbatim into `Circe/Lower/Body/*.lean` (9 family files
+  mirroring `Frag/`), leaving the machine + table + `lowerBody`
+  (~960 lines). Parity and sweep identical before/after —
+  the split is pure motion.
+- The generator dropped the `=` on entry defs (`def f : CStmt :`
+  with no body) and, separately, only substituted callee-name
+  literals in entry bodies while `sortSegCall` (a helper)
+  kept `VecMergeRuns.mergeRunsName`. Both caught by the build,
+  not by review; the substitution pass must cover helpers too.
+- Six in-place canonicals return the workspace struct while
+  CIR spells `void` (2.30–2.31 re-confirmed for the record
+  writers). I fixed my sig/table rets to match — note the
+  suite cannot catch this class of slip (emit ignores the
+  return), so canonical-header cross-checks stay manual.
+- No safety exemptions were needed (multi-`mutBorrow` +
+  `callShare` pass once pinned; the writer+reader exemption
+  the plan anticipated was not triggered).

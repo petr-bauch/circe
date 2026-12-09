@@ -103,6 +103,9 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isVecRemoveFrag, isVecPartialSumFrag, isVecTransformAddFrag,
   isVecPartitionFrag, isVecCopyIfFrag, isVecReverseCopyFrag,
   isVecReverseFrag, isVecSegReverseFrag, isVecRotateFrag,
+  isVecUnionFrag, isVecDifferenceFrag, isVecIntersectFrag,
+  isVecMergeIntoFrag, isVecMergeRunsFrag, isVecMergeSortFrag,
+  isVecPartitionCopyFrag, isVecUniqueFrag, isVecUniqueCopyFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -180,6 +183,15 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecReverseFrag f then ["v"]
     else if isVecSegReverseFrag f then ["v", "lo", "hi"]
     else if isVecRotateFrag f then ["v", "k"]
+    else if isVecUnionFrag f then ["a", "b", "out"]
+    else if isVecDifferenceFrag f then ["a", "b", "out"]
+    else if isVecIntersectFrag f then ["a", "b", "out"]
+    else if isVecMergeIntoFrag f then ["a", "b", "out"]
+    else if isVecMergeRunsFrag f then ["a", "tmp", "lo", "mid", "hi"]
+    else if isVecMergeSortFrag f then ["a", "tmp"]
+    else if isVecPartitionCopyFrag f then ["a", "yes", "no", "pivot"]
+    else if isVecUniqueFrag f then ["v"]
+    else if isVecUniqueCopyFrag f then ["a", "out"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -226,6 +238,7 @@ def lowerSigSum (f : CirFunc) :
   let spanExt : CType × BorrowRole := ((.struct "std::__detail::__extent_storage" [.u 64]), .sharedBorrow)
   let spanObj : CType × BorrowRole := ((.struct "std::span<const int>" [.u 64, .u 64]), .sharedBorrow)
   let vecObj : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .sharedBorrow)
+  let vecMut1 : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 1)
   let vecMut : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 0)
   let i32own : CType × BorrowRole := ((.i 32), .owned)
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
@@ -284,6 +297,15 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isVecReverseFrag f then some ([vecMut], some vecObjTy) else none,
     fun f => if isVecSegReverseFrag f then some ([vecMut, u64len, u64len], some vecObjTy) else none,
     fun f => if isVecRotateFrag f then some ([vecMut, u64len], some vecObjTy) else none,
+    fun f => if isVecUnionFrag f then some ([vecObj, vecObj, vecMut], some (.u 64)) else none,
+    fun f => if isVecDifferenceFrag f then some ([vecObj, vecObj, vecMut], some (.u 64)) else none,
+    fun f => if isVecIntersectFrag f then some ([vecObj, vecObj, vecMut], some (.u 64)) else none,
+    fun f => if isVecMergeIntoFrag f then some ([vecObj, vecObj, vecMut], some vecObjTy) else none,
+    fun f => if isVecMergeRunsFrag f then some ([vecObj, vecMut, u64len, u64len, u64len], some vecObjTy) else none,
+    fun f => if isVecMergeSortFrag f then some ([vecMut, vecMut1], some vecObjTy) else none,
+    fun f => if isVecPartitionCopyFrag f then some ([vecObj, vecMut, vecMut1, i32own], some (.u 64)) else none,
+    fun f => if isVecUniqueFrag f then some ([vecMut], some (.u 64)) else none,
+    fun f => if isVecUniqueCopyFrag f then some ([vecObj, vecMut], some (.u 64)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
