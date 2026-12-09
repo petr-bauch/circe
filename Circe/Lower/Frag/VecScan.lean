@@ -1,9 +1,12 @@
 /-
-Circe.Lower.Frag.VecScan — single-vector scan/query entry admission
-predicates (binary search, find, mismatch, search, two-sum, kadane,
-mat_at, mark_count, stack_push, min_index, selection_sort).
+Circe.Lower.Frag.VecScan — single/multi-vector scan, in-place, and
+wiring entry admission predicates (binary search, find, mismatch,
+search, two-sum, kadane, mat_at, mark_count, stack_push, min_index,
+selection_sort, remove, partial_sum, transform_add, partition,
+copy_if, reverse_copy, reverse, seg_reverse, rotate).
 
-Split out as its own family in 2.30.
+Split out as its own family in 2.30; reverse/seg_reverse/rotate
+dataflow pins plus six in-place entries in 2.31.
 -/
 import Circe.Lower.Shape
 import Circe.Lower.Frag.Vec
@@ -450,5 +453,698 @@ def isVecSelectionSortFrag (f : CirFunc) : Bool :=
     !containsSubstr (renderNormFunc f) "cir.unreachable" &&
     !containsSubstr (renderNormFunc f) "cir.add nsw"
   | _ => false
+
+/-- Leading SSA definition id: a line whose left-trimmed text is
+    `%N = ...` defines SSA value `N` (`%arg0`-style params never
+    match: the char after `%` must be a digit). -/
+def ssaDefOn (line : String) : Option Nat := do
+  let cs := line.toList.dropWhile (· == ' ')
+  match cs with
+  | '%' :: d :: ds =>
+    if d.isDigit then
+      let after := (ds.dropWhile (·.isDigit)).dropWhile (· == ' ')
+      match after with
+      | '=' :: _ => some (String.toNat! (String.ofList (d :: ds.takeWhile (·.isDigit))))
+      | _ => none
+    else none
+  | _ => none
+/-- Operand text: drops a leading `%M = ` definition prefix (the
+    birth is never a use); non-definition lines pass through. -/
+def defRest (line : String) : String :=
+  match ssaDefOn line with
+  | none => line
+  | some _ =>
+    match ((line.toList.dropWhile (· == ' ')).drop 1 |>.dropWhile (·.isDigit) |>.dropWhile (· == ' ')) with
+    | '=' :: rest => String.ofList rest
+    | _ => line
+/-- SSA operands in order: every `%N` token with a digit run and a
+    non-alphanumeric boundary (`%5,` and `%6` count; `%arg0`,
+    `#cir.int<1>`, `loc(#loc22)` never do). Tokens are
+    space-separated, so no recursion is needed. -/
+def tokSSA (tok : String) : Option Nat :=
+  match tok.toList with
+  | '%' :: d :: ds =>
+    if d.isDigit then
+      let digs := d :: ds.takeWhile (·.isDigit)
+      let rest := ds.dropWhile (·.isDigit)
+      if rest.all (fun c => !c.isDigit && !c.isAlpha) then
+        some (String.toNat! (String.ofList digs))
+      else none
+    else none
+  | _ => none
+/-- Operand list of a line (definition prefix dropped, so the birth
+    is never a use). -/
+def ssaOperands (line : String) : List Nat :=
+  ((defRest line).splitOn " ").filterMap tokSSA
+/-- Line indices matching a predicate (file order). -/
+def linesIdxOf (ls : List String) (pred : String → Bool) : List Nat :=
+  (List.range ls.length).filter (fun k => match ls[k]? with
+    | some ln => pred ln | none => false)
+/-- The unique line matching a predicate (`none` unless exactly one). -/
+def theLineIdx (ls : List String) (pred : String → Bool) : Option Nat :=
+  match linesIdxOf ls pred with
+  | [k] => some k
+  | _ => none
+/-- Operands of a line by index (`[]` off the end). -/
+def lineOps (ls : List String) (k : Nat) : List Nat :=
+  match ls[k]? with
+  | some ln => ssaOperands ln
+  | none => []
+/-- Call-site argument operands: the callee name glues to the first
+    argument (`...2atEm(%10,`), defeating whitespace tokenization, so
+    the parenthesized argument list is cut out first and split on
+    commas (the `:` return annotation follows the first `)`, and CIR
+    types carry no parens). -/
+def callArgOps (ln : String) : List Nat :=
+  let args := String.ofList
+    (((ln.toList.dropWhile (· != '(')).drop 1).takeWhile (· != ')'))
+  (args.splitOn ",").filterMap (fun t =>
+    tokSSA (String.ofList ((t.toList.dropWhile (· == ' ')))))
+/-- Call-site argument operands by line index (`[]` off the end). -/
+def lineCallOps (ls : List String) (k : Nat) : List Nat :=
+  match ls[k]? with
+  | some ln => callArgOps ln
+  | none => []
+/-- Nearest preceding definition of an SSA value before a use line.
+    Scope-structured CIR reuses numbers across `cir.scope` regions
+    (the reverse body redefines the condition's `%7/%8/%9`), so the
+    whole-text first match (`List.find?`) is unsound here: the
+    correct definition is the nearest one strictly above the use. -/
+def prevDefIdx (ls : List String) (useIdx v : Nat) : Option Nat :=
+  (List.range useIdx).reverse.find? (fun k => match ls[k]? with
+    | some ln => ssaDefOn ln == some v | none => false)
+/-- Chase a use to its alloca line through single-operand definitions,
+    resolving every step by nearest-preceding-definition (shadow
+    sound). Multi-operand definitions resolve to nothing. -/
+def chaseIdxToAlloca : List String → Nat → Nat → Nat → Option Nat
+  | _, _, _, 0 => none
+  | ls, useIdx, v, fuel + 1 =>
+    match prevDefIdx ls useIdx v with
+    | none => none
+    | some d =>
+      match ls[d]? with
+      | none => none
+      | some dln =>
+        if containsSubstr dln "cir.alloca" then some d
+        else match ssaOperands dln with
+          | [w] => chaseIdxToAlloca ls d w fuel
+          | _ => none
+/-- The SSA value is defined by a `u64` zero constant (nearest-
+    preceding-definition resolves to the materialized `cir.const`
+    `#cir.int<0> : !u64i` line). -/
+def isU64ZeroDef (ls : List String) (useIdx v : Nat) : Bool :=
+  match prevDefIdx ls useIdx v with
+  | some d => match ls[d]? with
+    | some dln => containsSubstr dln "cir.const" &&
+      containsSubstr dln "!u64i" && containsSubstr dln "<0>"
+    | none => false
+  | none => false
+/-- The SSA value is defined by a load whose single operand chases
+    to the expected alloca (nearest-preceding-definition + the
+    scope-safe alloca chase). -/
+def isAllocaLoadDef (ls : List String) (useIdx v alloca : Nat) : Bool :=
+  match prevDefIdx ls useIdx v with
+  | some d => match ls[d]? with
+    | some dln => containsSubstr dln "cir.load" &&
+      match ssaOperands dln with
+      | [w] => chaseIdxToAlloca ls d w 8 == some alloca
+      | _ => false
+    | none => false
+  | none => false
+/-- The swap dataflow pin (what op counts alone cannot say): the four
+    checked-`at()` sites read `(i, j, i, j)` off the vector alloca in
+    file order; the first two results load into the `t` spill and the
+    second read; the last two sites are stored through with the
+    crossed words (`b` at `i`, reloaded `t` at `j`). Every step is
+    resolved by nearest-preceding-definition, so scope renumbering
+    cannot reroute a use. This rejects the near-miss shapes with
+    identical op counts: same-index double writes, swapped
+    read/write roles, and spill bypasses. -/
+def vecReverseSwapPin (ls : List String) : Bool :=
+  match theLineIdx ls (containsSubstr · "cir.alloca \"v\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"i\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"j\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"t\"") with
+  | some vA, some iA, some jA, some tA =>
+    match linesIdxOf ls (containsSubstr · "cir.call @_ZNSt6vectorIiSaIiEE2atEm(%"),
+        linesIdxOf ls (containsSubstr · "cir.load align(4)"),
+        linesIdxOf ls (containsSubstr · "cir.store align(4)") with
+    | [a1, a2, a3, a4], [l1, l2, l3], [s1, s2, s3] =>
+      a1 < l1 && l1 < s1 && s1 < a2 && a2 < l2 && l2 < a3 && a3 < s2 &&
+        s2 < l3 && l3 < a4 && a4 < s3 &&
+      match lineCallOps ls a1, lineCallOps ls a2, lineCallOps ls a3,
+          lineCallOps ls a4 with
+      | [v1, i1], [v2, i2], [v3, i3], [v4, i4] =>
+        chaseIdxToAlloca ls a1 v1 8 == some vA &&
+        chaseIdxToAlloca ls a2 v2 8 == some vA &&
+        chaseIdxToAlloca ls a3 v3 8 == some vA &&
+        chaseIdxToAlloca ls a4 v4 8 == some vA &&
+        chaseIdxToAlloca ls a1 i1 8 == some iA &&
+        chaseIdxToAlloca ls a2 i2 8 == some jA &&
+        chaseIdxToAlloca ls a3 i3 8 == some iA &&
+        chaseIdxToAlloca ls a4 i4 8 == some jA &&
+        match lineOps ls l1, lineOps ls l2, lineOps ls l3 with
+        | [w1], [w2], [w3] =>
+          prevDefIdx ls l1 w1 == some a1 &&
+          prevDefIdx ls l2 w2 == some a2 &&
+          prevDefIdx ls l3 w3 == some tA &&
+          match lineOps ls s1, lineOps ls s2, lineOps ls s3 with
+          | [u1, p1], [u2, p2], [u3, p3] =>
+            prevDefIdx ls s1 u1 == some l1 &&
+            prevDefIdx ls s1 p1 == some tA &&
+            prevDefIdx ls s2 u2 == some l2 &&
+            prevDefIdx ls s2 p2 == some a3 &&
+            prevDefIdx ls s3 u3 == some l3 &&
+            prevDefIdx ls s3 p3 == some a4
+          | _, _, _ => false
+        | _, _, _ => false
+      | _, _, _, _ => false
+    | _, _, _ => false
+  | _, _, _, _ => false
+/-- Index-skeleton pin: the `lt` guard compares the `i` cell against
+    the `j` cell (in order); `inc` feeds `i`, `dec` feeds `j`; the
+    `i` cell is zero-initialized and `inc`-updated, the `j` cell is
+    size-initialized and `dec`-updated (file order: init before
+    writeback). -/
+def vecReverseIndexPin (ls : List String) : Bool :=
+  match theLineIdx ls (containsSubstr · "cir.cmp lt"),
+      theLineIdx ls (containsSubstr · "cir.inc "),
+      theLineIdx ls (containsSubstr · "cir.dec "),
+      theLineIdx ls (containsSubstr · "cir.alloca \"i\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"j\""),
+      theLineIdx ls (containsSubstr · "cir.const #cir.int<0>: !u64i"),
+      theLineIdx ls (containsSubstr · "cir.call @_ZNKSt6vectorIiSaIiEE4sizeEv(%") with
+  | some ci, some ni, some di, some iA, some jA, some zA, some sA =>
+    match lineOps ls ci, lineOps ls ni, lineOps ls di with
+    | [a, b], [x], [y] =>
+      chaseIdxToAlloca ls ci a 8 == some iA &&
+      chaseIdxToAlloca ls ci b 8 == some jA &&
+      chaseIdxToAlloca ls ni x 8 == some iA &&
+      chaseIdxToAlloca ls di y 8 == some jA &&
+      match (linesIdxOf ls (containsSubstr · "cir.store align(8)")).filter
+          (fun k => match lineOps ls k with | [_, d] => d == 1 | _ => false),
+        (linesIdxOf ls (containsSubstr · "cir.store align(8)")).filter
+          (fun k => match lineOps ls k with | [_, d] => d == 2 | _ => false) with
+      | [si0, si1], [sj0, sj1] =>
+        match lineOps ls si0, lineOps ls si1,
+            lineOps ls sj0, lineOps ls sj1 with
+        | [vi0, _], [vi1, _], [vj0, _], [vj1, _] =>
+          prevDefIdx ls si0 vi0 == some zA &&
+          prevDefIdx ls si1 vi1 == some ni &&
+          prevDefIdx ls sj0 vj0 == some sA &&
+          prevDefIdx ls sj1 vj1 == some di
+        | _, _, _, _ => false
+      | _, _ => false
+    | _, _, _ => false
+  | _, _, _, _, _, _, _ => false
+/-- Index-skeleton pin, segment variant: the `lt` guard compares
+    the `i` cell against the `j` cell (in order); `inc` feeds `i`,
+    `dec` feeds `j`; the `i` cell is `lo`-initialized (copy chain
+    through the `lo` alloca) and `inc`-updated, the `j` cell is
+    `hi`-initialized (copy chain through the `hi` alloca) and
+    `dec`-updated. Store lines are classified by chasing the
+    destination to its alloca (no SSA literals — scope renumbering
+    cannot reroute a use). -/
+def vecSegReverseIndexPin (ls : List String) : Bool :=
+  match theLineIdx ls (containsSubstr · "cir.cmp lt"),
+      theLineIdx ls (containsSubstr · "cir.inc "),
+      theLineIdx ls (containsSubstr · "cir.dec "),
+      theLineIdx ls (containsSubstr · "cir.alloca \"i\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"j\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"lo\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"hi\"") with
+  | some ci, some ni, some di, some iA, some jA, some loA, some hiA =>
+    match lineOps ls ci, lineOps ls ni, lineOps ls di with
+    | [a, b], [x], [y] =>
+      chaseIdxToAlloca ls ci a 8 == some iA &&
+      chaseIdxToAlloca ls ci b 8 == some jA &&
+      chaseIdxToAlloca ls ni x 8 == some iA &&
+      chaseIdxToAlloca ls di y 8 == some jA &&
+      match ((linesIdxOf ls (containsSubstr · "cir.store align(8)")).filter
+          (fun k => match lineOps ls k with
+            | [_, d] => chaseIdxToAlloca ls k d 8 == some iA
+            | _ => false)),
+          ((linesIdxOf ls (containsSubstr · "cir.store align(8)")).filter
+          (fun k => match lineOps ls k with
+            | [_, d] => chaseIdxToAlloca ls k d 8 == some jA
+            | _ => false)) with
+      | [si0, si1], [sj0, sj1] =>
+        match lineOps ls si0, lineOps ls si1,
+            lineOps ls sj0, lineOps ls sj1 with
+        | [vi0, _], [vi1, _], [vj0, _], [vj1, _] =>
+          chaseIdxToAlloca ls si0 vi0 8 == some loA &&
+          prevDefIdx ls si1 vi1 == some ni &&
+          chaseIdxToAlloca ls sj0 vj0 8 == some hiA &&
+          prevDefIdx ls sj1 vj1 == some di
+        | _, _, _, _ => false
+      | _, _ => false
+    | _, _, _ => false
+  | _, _, _, _, _, _, _ => false
+/-- The call-wiring pin (what op counts alone cannot say): one
+    `size` call off the vector alloca whose result is stored to the
+    `n` alloca (the unique `align(8)` store), then three
+    `vec_seg_reverse` calls in file order with `(v, 0, k)`,
+    `(v, k, n)`, `(v, 0, n)` wiring — zero args resolve to the
+    materialized `u64` constants, every other arg to an alloca
+    load. Every step is resolved by nearest-preceding-definition,
+    so scope renumbering cannot reroute a use. This rejects the
+    near-miss shapes with identical op counts: permuted call
+    order, swapped bounds, and size-bypassed windows. -/
+def vecRotateCallPin (ls : List String) : Bool :=
+  match theLineIdx ls (containsSubstr · "cir.alloca \"v\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"k\""),
+      theLineIdx ls (containsSubstr · "cir.alloca \"n\""),
+      theLineIdx ls
+        (containsSubstr · "cir.call @_ZNKSt6vectorIiSaIiEE4sizeEv(%") with
+  | some vA, some kA, some nA, some sZ =>
+    match linesIdxOf ls
+        (containsSubstr · "cir.call @_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm(%") with
+    | [c1, c2, c3] =>
+      sZ < c1 && c1 < c2 && c2 < c3 &&
+      match lineCallOps ls sZ with
+      | [sv] =>
+        chaseIdxToAlloca ls sZ sv 8 == some vA &&
+        match theLineIdx ls (containsSubstr · "cir.store align(8)") with
+        | some st =>
+          match lineOps ls st with
+          | [r, d] =>
+            prevDefIdx ls st r == some sZ &&
+            chaseIdxToAlloca ls st d 8 == some nA &&
+            match lineCallOps ls c1, lineCallOps ls c2,
+                lineCallOps ls c3 with
+            | [v1, a1, b1], [v2, k1, n1], [v3, a2, b2] =>
+              chaseIdxToAlloca ls c1 v1 8 == some vA &&
+              chaseIdxToAlloca ls c2 v2 8 == some vA &&
+              chaseIdxToAlloca ls c3 v3 8 == some vA &&
+              isU64ZeroDef ls c1 a1 &&
+              isU64ZeroDef ls c3 a2 &&
+              isAllocaLoadDef ls c1 b1 kA &&
+              isAllocaLoadDef ls c2 k1 kA &&
+              isAllocaLoadDef ls c2 n1 nA &&
+              isAllocaLoadDef ls c3 b2 nA
+            | _, _, _ => false
+          | _ => false
+        | none => false
+      | _ => false
+    | _ => false
+  | _, _, _, _ => false
+
+
+/-- `vec_remove` entry shape: single-ref vector + owned `i32` in,
+    `u64` out, exactly four calls (two `size` + two mut `at()`),
+    one `while`, one `if`, one `ne` guard. Mirrors
+    `isVecRemoveShape`. -/
+def isVecRemoveFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, x] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isI32 x.ctype &&
+    f.sig.ret == "!u64i" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 4 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.cmp" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 1 &&
+    f.countOp "cir.const" == 8 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.alloca" == 5 &&
+    f.countOp "cir.load" == 15 &&
+    f.countOp "cir.store" == 8 &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw"
+  | _ => false
+
+/-- `vec_partial_sum` entry shape: one `mutBorrow` vector in,
+    `void` out, exactly four calls (one `size` + three mut
+    `at()`), one `while` from index 1, no `if`, one `lt`, one
+    plain `u64` sub, one `nsw` add. Mirrors
+    `isVecPartialSumShape`. -/
+def isVecPartialSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 4 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 0 &&
+    f.countOp "cir.cmp" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.add nsw" == 1 &&
+    f.countOp "cir.add" == 2 &&
+    f.countOp "cir.sub" == 1 &&
+    f.countOp "cir.const" == 6 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.alloca" == 2 &&
+    f.countOp "cir.load" == 11 &&
+    f.countOp "cir.store" == 4 &&
+    containsSubstr (renderNormFunc f) "#cir.int<1>" &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !callsFuncAST f f.sig.name
+  | _ => false
+
+/-- `vec_transform_add` entry shape: single-ref input + single-ref
+    mut output + owned `i32` in, `void` out, exactly three calls
+    (one `size` + one const `at()` + one mut `at()`), one `while`,
+    no `if`, one `nsw` add. Mirrors
+    `isVecTransformAddShape`. -/
+def isVecTransformAddFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [inp, out, c] =>
+    noBCSwitchAST f &&
+    isPtrType inp.ctype && inp.singleRef && isStdVectorTypeAST inp.ctype &&
+    isPtrType out.ctype && out.singleRef && isStdVectorTypeAST out.ctype &&
+    isI32 c.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 3 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.cmp" == 1 &&
+    f.countOp "cir.const" == 4 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.alloca" == 4 &&
+    f.countOp "cir.load" == 9 &&
+    f.countOp "cir.store" == 6 &&
+    containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.if" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.call @malloc" &&
+    !containsSubstr (renderNormFunc f) "cir.call @free(" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm"
+  | _ => false
+
+/-- `vec_partition` entry shape: one `mutBorrow` vector + owned
+    `i32` pivot in, `void` out, exactly six calls (one `size` +
+    five `at()`), one `while`, one `if`, two compares.
+    Mirrors `isVecPartitionShape`. -/
+def isVecPartitionFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, piv] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isI32 piv.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 6 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.cmp" == 2 &&
+    f.countOp "cir.const" == 8 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.alloca" == 5 &&
+    f.countOp "cir.load" == 19 &&
+    f.countOp "cir.store" == 9 &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw"
+  | _ => false
+
+/-- `vec_copy_if` entry shape: single-ref input + single-ref mut
+    output + owned `i32` in, `u64` count out, exactly four calls
+    (one `size` + one const `at()` + two mut `at()`), one `while`,
+    one `if`, `lt` + `ne`. Mirrors `isVecCopyIfShape`. -/
+def isVecCopyIfFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, out, x] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdVectorTypeAST a.ctype &&
+    isPtrType out.ctype && out.singleRef && isStdVectorTypeAST out.ctype &&
+    isI32 x.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 4 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.cmp" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp ne" == 1 &&
+    f.countOp "cir.const" == 8 &&
+    f.countOp "cir.return" == 1 &&
+    f.countOp "cir.alloca" == 6 &&
+    f.countOp "cir.load" == 15 &&
+    f.countOp "cir.store" == 9 &&
+    countSubstrOcc (renderNormFunc f) "cir.add " == 2 &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm"
+  | _ => false
+
+/-- `vec_reverse_copy` entry shape: single-ref input + single-ref
+    mut output in, `u64` out, exactly four calls (one `size` +
+    one const `at()` + two mut `at()`), one `while`, one `if`,
+    `lt` + `eq`. Mirrors `isVecReverseCopyShape`. -/
+def isVecReverseCopyFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, out] =>
+    noBCSwitchAST f &&
+    isPtrType a.ctype && a.singleRef && isStdVectorTypeAST a.ctype &&
+    isPtrType out.ctype && out.singleRef && isStdVectorTypeAST out.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 4 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.cmp" == 2 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.cmp eq" == 1 &&
+    f.countOp "cir.const" == 12 &&
+    f.countOp "cir.return" == 2 &&
+    f.countOp "cir.alloca" == 5 &&
+    f.countOp "cir.load" == 13 &&
+    f.countOp "cir.store" == 9 &&
+    countSubstrOcc (renderNormFunc f) "cir.add " == 1 &&
+    countSubstrOcc (renderNormFunc f) "cir.sub " == 1 &&
+    !containsSubstr (renderNormFunc f) "cir.ternary" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !containsSubstr (renderNormFunc f) "cir.for" &&
+    !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm"
+  | _ => false
+
+/-- Structural half of reverse recognition: `void`, single
+    single-reference vector param, one `size` + four
+    checked-`at()` calls, one `while` (`lt` guard, `inc`/`dec`
+    updates, `t` spill). Mirrors `structuralVecReverse`. -/
+def structuralVecReverseFrag (f : CirFunc) : Bool :=
+  f.sig.ret == "" &&
+  f.countOp "cir.call" == 5 &&
+  callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+  countSubstrOcc (renderNormFunc f) "cir.call @_ZNSt6vectorIiSaIiEE2atEm(" == 4 &&
+  f.countOp "cir.while" == 1 &&
+  f.countOp "cir.cmp" == 1 &&
+  countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+  f.countOp "cir.condition" == 1 &&
+  f.countOp "cir.const" == 2 &&
+  containsSubstr (renderNormFunc f) "#cir.int<0>" &&
+  f.countOp "cir.alloca" == 4 &&
+  f.countOp "cir.load" == 16 &&
+  f.countOp "cir.store" == 8 &&
+  alignLoadCount f == 3 &&
+  alignStoreCount f == 3 &&
+  align8StoreCount f == 4 &&
+  f.countOp "cir.return" == 1 &&
+  f.countOp "cir.inc" == 1 &&
+  f.countOp "cir.dec" == 1 &&
+  f.countOp "cir.scope" == 2 &&
+  f.countOp "cir.yield" == 1 &&
+  !callsFuncAST f f.sig.name &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+  !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+  !containsSubstr (renderNormFunc f) "cir.if" &&
+  !containsSubstr (renderNormFunc f) "cir.for" &&
+  !containsSubstr (renderNormFunc f) "cir.switch" &&
+  !containsSubstr (renderNormFunc f) "cir.try" &&
+  !containsSubstr (renderNormFunc f) "cir.trap" &&
+  !containsSubstr (renderNormFunc f) "cir.div" &&
+  !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+  !containsSubstr (renderNormFunc f) "cir.cleanup" &&
+  !containsSubstr (renderNormFunc f) "cir.get_member" &&
+  !containsSubstr (renderNormFunc f) "cir.get_global" &&
+  !containsSubstr (renderNormFunc f) "cir.get_element" &&
+  !containsSubstr (renderNormFunc f) "cir.cast" &&
+  !containsSubstr (renderNormFunc f) "cir.ternary" &&
+  !containsSubstr (renderNormFunc f) "cir.do" &&
+  !containsSubstr (renderNormFunc f) "cir.cond_br" &&
+  !containsSubstr (renderNormFunc f) "cir.sub " &&
+  !containsSubstr (renderNormFunc f) "cir.add " &&
+  !containsSubstr (renderNormFunc f) "cir.shift" &&
+  !containsSubstr (renderNormFunc f) "cir.cmp eq" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_stride" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_diff" &&
+  noBCSwitchAST f &&
+  (match f.sig.params with
+   | [v] =>
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype
+   | _ => false)
+
+/-- `vec_reverse` exact shape: the structural skeleton plus the
+    swap dataflow pin (in-order checked sites with crossed words)
+    plus the index-skeleton pin (`i` up from zero, `j` down from
+    size). The single `mutBorrow`ed vector is the only pointer
+    param. Mirrors `isVecReverseShape` (pins run over the
+    canonical render lines). -/
+def isVecReverseFrag (f : CirFunc) : Bool :=
+  structuralVecReverseFrag f &&
+  vecReverseSwapPin ((renderNormFunc f).splitOn "\n") &&
+  vecReverseIndexPin ((renderNormFunc f).splitOn "\n")
+
+/-- Structural half of segment-reverse recognition. Mirrors
+    `structuralVecSegReverse`. -/
+def structuralVecSegReverseFrag (f : CirFunc) : Bool :=
+  f.sig.ret == "" &&
+  f.countOp "cir.call" == 4 &&
+  callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+  countSubstrOcc (renderNormFunc f) "cir.call @_ZNSt6vectorIiSaIiEE2atEm(" == 4 &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+  f.countOp "cir.while" == 1 &&
+  f.countOp "cir.cmp" == 1 &&
+  countSubstrOcc (renderNormFunc f) "cir.cmp lt" == 1 &&
+  f.countOp "cir.condition" == 1 &&
+  !containsSubstr (renderNormFunc f) "cir.const" &&
+  f.countOp "cir.alloca" == 6 &&
+  f.countOp "cir.load" == 17 &&
+  f.countOp "cir.store" == 10 &&
+  alignLoadCount f == 3 &&
+  alignStoreCount f == 3 &&
+  align8StoreCount f == 4 &&
+  f.countOp "cir.return" == 1 &&
+  f.countOp "cir.inc" == 1 &&
+  f.countOp "cir.dec" == 1 &&
+  f.countOp "cir.scope" == 2 &&
+  f.countOp "cir.yield" == 1 &&
+  !callsFuncAST f f.sig.name &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+  !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+  !containsSubstr (renderNormFunc f) "cir.if" &&
+  !containsSubstr (renderNormFunc f) "cir.for" &&
+  !containsSubstr (renderNormFunc f) "cir.switch" &&
+  !containsSubstr (renderNormFunc f) "cir.try" &&
+  !containsSubstr (renderNormFunc f) "cir.trap" &&
+  !containsSubstr (renderNormFunc f) "cir.div" &&
+  !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+  !containsSubstr (renderNormFunc f) "cir.cleanup" &&
+  !containsSubstr (renderNormFunc f) "cir.get_member" &&
+  !containsSubstr (renderNormFunc f) "cir.get_global" &&
+  !containsSubstr (renderNormFunc f) "cir.get_element" &&
+  !containsSubstr (renderNormFunc f) "cir.cast" &&
+  !containsSubstr (renderNormFunc f) "cir.ternary" &&
+  !containsSubstr (renderNormFunc f) "cir.do" &&
+  !containsSubstr (renderNormFunc f) "cir.cond_br" &&
+  !containsSubstr (renderNormFunc f) "cir.sub " &&
+  !containsSubstr (renderNormFunc f) "cir.add " &&
+  !containsSubstr (renderNormFunc f) "cir.shift" &&
+  !containsSubstr (renderNormFunc f) "cir.cmp eq" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_stride" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_diff" &&
+  noBCSwitchAST f &&
+  (match f.sig.params with
+   | [v, lo, hi] =>
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 lo.ctype && isU64 hi.ctype
+   | _ => false)
+
+/-- `vec_seg_reverse` exact shape: the structural skeleton
+    (window opened by owned `lo`/`hi` params — no `size` call, no
+    materialized constants) plus the shared swap dataflow pin
+    plus the segment index-skeleton pin (`i` up from `lo`, `j`
+    down from `hi`). Mirrors `isVecSegReverseShape`. -/
+def isVecSegReverseFrag (f : CirFunc) : Bool :=
+  structuralVecSegReverseFrag f &&
+  vecReverseSwapPin ((renderNormFunc f).splitOn "\n") &&
+  vecSegReverseIndexPin ((renderNormFunc f).splitOn "\n")
+
+/-- Structural half of rotate recognition. Mirrors
+    `structuralVecRotate`. -/
+def structuralVecRotateFrag (f : CirFunc) : Bool :=
+  f.sig.ret == "" &&
+  f.countOp "cir.call" == 4 &&
+  callsFuncAST f "_ZNKSt6vectorIiSaIiEE4sizeEv" &&
+  countSubstrOcc (renderNormFunc f) "cir.call @_ZNKSt6vectorIiSaIiEE4sizeEv(" == 1 &&
+  callsFuncAST f "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" &&
+  countSubstrOcc (renderNormFunc f) "cir.call @_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm(" == 3 &&
+  !callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+  !callsFuncAST f f.sig.name &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+  !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+  !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+  f.countOp "cir.while" == 0 &&
+  f.countOp "cir.const" == 4 &&
+  f.countOp "cir.alloca" == 3 &&
+  f.countOp "cir.load" == 8 &&
+  f.countOp "cir.store" == 3 &&
+  align8LoadCount f == 4 &&
+  align8StoreCount f == 1 &&
+  f.countOp "cir.return" == 1 &&
+  !containsSubstr (renderNormFunc f) "cir.if" &&
+  !containsSubstr (renderNormFunc f) "cir.for" &&
+  !containsSubstr (renderNormFunc f) "cir.switch" &&
+  !containsSubstr (renderNormFunc f) "cir.try" &&
+  !containsSubstr (renderNormFunc f) "cir.trap" &&
+  !containsSubstr (renderNormFunc f) "cir.div" &&
+  !containsSubstr (renderNormFunc f) "cir.unreachable" &&
+  !containsSubstr (renderNormFunc f) "cir.cleanup" &&
+  !containsSubstr (renderNormFunc f) "cir.get_member" &&
+  !containsSubstr (renderNormFunc f) "cir.get_global" &&
+  !containsSubstr (renderNormFunc f) "cir.get_element" &&
+  !containsSubstr (renderNormFunc f) "cir.cast" &&
+  !containsSubstr (renderNormFunc f) "cir.ternary" &&
+  !containsSubstr (renderNormFunc f) "cir.do" &&
+  !containsSubstr (renderNormFunc f) "cir.cond_br" &&
+  !containsSubstr (renderNormFunc f) "cir.sub " &&
+  !containsSubstr (renderNormFunc f) "cir.add " &&
+  !containsSubstr (renderNormFunc f) "cir.shift" &&
+  !containsSubstr (renderNormFunc f) "cir.cmp" &&
+  !containsSubstr (renderNormFunc f) "cir.condition" &&
+  !containsSubstr (renderNormFunc f) "cir.inc" &&
+  !containsSubstr (renderNormFunc f) "cir.dec" &&
+  !containsSubstr (renderNormFunc f) "cir.scope" &&
+  !containsSubstr (renderNormFunc f) "cir.yield" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_stride" &&
+  !containsSubstr (renderNormFunc f) "cir.ptr_diff" &&
+  noBCSwitchAST f &&
+  (match f.sig.params with
+   | [v, k] =>
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 k.ctype
+   | _ => false)
+
+/-- `vec_rotate` exact shape: the structural skeleton (one `size`
+    call, three `vec_seg_reverse` calls, two materialized zeros,
+    no loop) plus the call-wiring pin (`(v, 0, k)`, `(v, k, n)`,
+    `(v, 0, n)` off the right allocas). Mirrors
+    `isVecRotateShape`. -/
+def isVecRotateFrag (f : CirFunc) : Bool :=
+  structuralVecRotateFrag f &&
+  vecRotateCallPin ((renderNormFunc f).splitOn "\n")
 
 end Lower

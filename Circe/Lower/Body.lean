@@ -1986,6 +1986,170 @@ def vecSelectionSortEntryBody : CStmt :=
        (.seq selectionSortLoop
          (.return_ (.var "v")))))
 
+/-- Loop body: keep `v[r]` iff it differs from `x` — store it
+    at the write cursor and advance `w`; the read cursor always
+    advances. -/
+def vecRemoveBody : CStmt :=
+  (.seq (.if_ (.une (.stdVecAt "v" (.var "r")) (.var "x"))
+          (.seq (.vecSet "v" (.var "w") (.stdVecAt "v" (.var "r")))
+            (.assign "w" (.uadd (.var "w") (.lit (.u64 1)))))
+          .skip)
+    (.assign "r" (.uadd (.var "r") (.lit (.u64 1)))))
+
+/-- Loop `while (r < n) body`. -/
+def vecRemoveLoop : CStmt :=
+  (.while_ (.ult (.var "r") (.stdVecLen "v")) vecRemoveBody)
+
+/-- Loop body: rewrite `v[i]` as the checked sum of the current
+    value and the previous output, then advance the cursor. -/
+def vecPartialSumBody : CStmt :=
+  (.seq (.vecSet "v" (.var "i")
+          (.add (.stdVecAt "v" (.var "i"))
+            (.stdVecAt "v" (.usub (.var "i") (.lit (.u64 1))))))
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))
+
+/-- Loop `while (i < n) body`, entered with `i = 1`. -/
+def vecPartialSumLoop : CStmt :=
+  (.while_ (.ult (.var "i") (.stdVecLen "v")) vecPartialSumBody)
+
+/-- Loop body: guarded store of `in[i] + c`, advance. -/
+def vecTransformBody : CStmt :=
+  (.seq (.if_ (.ult (.var "i") (.stdVecLen "out"))
+            (.vecSet "out" (.var "i")
+              (.add (.stdVecAt "in" (.var "i")) (.var "c")))
+            .fail)
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))
+
+/-- Loop `while (i < n) body`. -/
+def vecTransformLoop : CStmt :=
+  (.while_ (.ult (.var "i") (.stdVecLen "in")) vecTransformBody)
+
+/-- Loop body: conditional swap of `v[i]` below the pivot to the
+    store front, both counters advance. -/
+def vecPartitionBody : CStmt :=
+  (.seq (.if_ (.slt (.stdVecAt "v" (.var "i")) (.var "pivot"))
+            (.seq (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+              (.seq (.vecSet "v" (.var "i") (.stdVecAt "v" (.var "s")))
+                (.seq (.vecSet "v" (.var "s") (.var "t"))
+                  (.assign "s"
+                    (.uadd (.var "s") (.lit (.u64 1)))))))
+            .skip)
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))
+
+/-- Loop `while (i < n) body`. -/
+def vecPartitionLoop : CStmt :=
+  (.while_ (.ult (.var "i") (.stdVecLen "v")) vecPartitionBody)
+
+/-- Loop body: keep `a[r]` iff it differs from `x` — the checked
+    `out.at(w)` store (loud on short `out`) and both cursors
+    advance; the read cursor always advances. -/
+def vecCopyIfBody : CStmt :=
+  (.seq (.if_ (.une (.stdVecAt "a" (.var "r")) (.var "x"))
+          (.if_ (.ult (.var "w") (.stdVecLen "out"))
+            (.seq (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "r")))
+              (.assign "w" (.uadd (.var "w") (.lit (.u64 1)))))
+            .fail)
+          .skip)
+    (.assign "r" (.uadd (.var "r") (.lit (.u64 1)))))
+
+/-- Loop `while (r < n) body`. -/
+def vecCopyIfLoop : CStmt :=
+  (.while_ (.ult (.var "r") (.stdVecLen "a")) vecCopyIfBody)
+
+/-- Loop body: decrement `j` (the countdown, unconditional like
+    the CIR `sub`), then — guarded by `w < out.size()` — store
+    `a[j]` at `out[w]` and advance `w`; otherwise loud
+    `AssertFail`. -/
+def vecReverseCopyBody : CStmt :=
+  (.seq (.assign "j"
+           (.usub (.var "j") (.lit (.u64 (1 : BitVec 64)))))
+    (.if_ (.ult (.var "w") (.stdVecLen "out"))
+      (.seq (.vecSet "out" (.var "w")
+               (.stdVecAt "a" (.var "j")))
+        (.assign "w" (.uadd (.var "w")
+          (.lit (.u64 (1 : BitVec 64))))))
+      .fail))
+
+/-- Loop `while (0 < j) body`. -/
+def vecReverseCopyLoop : CStmt :=
+  (.while_ (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.var "j"))
+    vecReverseCopyBody)
+
+/-- Loop body: `--j`, checked reads of both ends, crossed `vecSet`
+    writes, `++i`. The `t` spill is a pure `let_` (loads/stores of
+    the CIR alloca fuse to the direct word flow). -/
+def vecReverseBody : CStmt :=
+  (.seq (.assign "j" (.usub (.var "j") (.lit (.u64 1))))
+    (.seq (.callRet "a" "_ZNSt6vectorIiSaIiEE2atEm" ["v", "i"])
+      (.seq (.callRet "b" "_ZNSt6vectorIiSaIiEE2atEm" ["v", "j"])
+        (.seq (.vecSet "v" (.var "i") (.var "b"))
+          (.seq (.vecSet "v" (.var "j") (.var "a"))
+            (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))))))
+
+/-- The swap loop `while (i < j) body`. -/
+def vecReverseWhile : CStmt :=
+  (.while_ (.ult (.var "i") (.var "j")) vecReverseBody)
+
+def vecRemoveEntryBody : CStmt :=
+   (.seq (.let_ "w" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq (.let_ "r" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq vecRemoveLoop
+         (.return_ (.var "w")))))
+
+def vecPartialSumEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 1)))
+     (.seq vecPartialSumLoop
+       (.return_ (.var "v"))))
+
+def vecTransformAddEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq vecTransformLoop
+       (.return_ (.var "out"))))
+
+def vecPartitionEntryBody : CStmt :=
+   (.seq (.let_ "s" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq vecPartitionLoop
+         (.return_ (.var "v")))))
+
+def vecCopyIfEntryBody : CStmt :=
+   (.seq (.let_ "r" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+     (.seq (.let_ "w" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq vecCopyIfLoop
+         (.return_ (.var "w")))))
+
+def vecReverseCopyEntryBody : CStmt :=
+   (.seq (.if_ (.ueq (.stdVecLen "a")
+                  (.lit (.u64 (BitVec.ofNat 64 0))))
+            (.return_ (.lit (.u64 (BitVec.ofNat 64 0))))
+            .skip)
+     (.seq (.let_ "w" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+       (.seq (.let_ "j" (.u 64) (.stdVecLen "a"))
+         (.seq vecReverseCopyLoop
+           (.return_ (.var "w"))))))
+
+def vecReverseEntryBody : CStmt :=
+   (.seq (.callRet "m" "_ZNKSt6vectorIiSaIiEE4sizeEv" ["v"])
+     (.seq (.let_ "i" (.u 64) (.lit (.u64 0)))
+       (.seq (.let_ "j" (.u 64) (.var "m"))
+         (.seq (.let_ "t" (.i 32) (.lit (.i32 0)))
+           (.seq vecReverseWhile
+             (.return_ (.var "v")))))))
+
+def vecSegReverseEntryBody : CStmt :=
+   (.seq (.let_ "i" (.u 64) (.var "lo"))
+     (.seq (.let_ "j" (.u 64) (.var "hi"))
+       (.seq vecReverseWhile
+         (.return_ (.var "v")))))
+
+def vecRotateEntryBody : CStmt :=
+   (.seq (.callRet "m" "_ZNKSt6vectorIiSaIiEE4sizeEv" ["v"])
+     (.seq (.let_ "z" (.u 64) (.lit (.u64 0)))
+       (.seq (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "z", "k"])
+         (.seq (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "k", "m"])
+           (.seq (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "z", "m"])
+             (.return_ (.var "v")))))))
+
 /-- Fused-entry table: one closed arm per fused family, first match
     wins (same order as the old nested chain; frags are disjoint so
     order is documentary). The reborrow arm stays inline in
@@ -2071,6 +2235,15 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isVecStackPushFrag f then some (stackPushEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
   fun f => if isVecMinIndexFrag f then some (minIndexEntryBody, .u 64) else none,
   fun f => if isVecSelectionSortFrag f then some (vecSelectionSortEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecRemoveFrag f then some (vecRemoveEntryBody, .u 64) else none,
+  fun f => if isVecPartialSumFrag f then some (vecPartialSumEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecTransformAddFrag f then some (vecTransformAddEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecPartitionFrag f then some (vecPartitionEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecCopyIfFrag f then some (vecCopyIfEntryBody, .u 64) else none,
+  fun f => if isVecReverseCopyFrag f then some (vecReverseCopyEntryBody, .u 64) else none,
+  fun f => if isVecReverseFrag f then some (vecReverseEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecSegReverseFrag f then some (vecSegReverseEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
+  fun f => if isVecRotateFrag f then some (vecRotateEntryBody, .struct "std::vector<int>" [.u 64, .u 64, .u 64]) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

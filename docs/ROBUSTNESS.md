@@ -968,3 +968,52 @@ Notable findings:
   name-constants (inline the literal), and `def` blocks the
   splitter mis-seats (multi-line signatures need the docstring
   check, not a 3-line window).
+
+
+## Step 2.31 — vec in-place mutating entries (2026-12-09): done
+
+`vec_remove`, `vec_partial_sum`, `vec_transform_add`,
+`vec_partition`, `vec_copy_if`, `vec_reverse_copy`,
+`vec_reverse`, `vec_seg_reverse`, and `vec_rotate` join the
+allowlist — 9 entries with `vecSet`-bearing loop bodies over
+`mutBorrow` workspaces. New `isVec*Frag` predicates extend
+`Circe/Lower/Frag/VecScan.lean` (reusing the file created in
+2.30 after repairing an overwrite that had clobbered the scan
+frags — verified by the post-merge build plus per-family
+probes). Bodies + helpers (14 + 9) sliced from the Emit
+canonicals and token-verified; sigs cover `mutBorrow`
+workspaces, struct returns (the six in-place entries return the
+workspace even though CIR spells `void`, the stack_push
+precedent), and `.u64` for the counting entries. `LowerParity`
+dual-runs 18 new cases (all nine admit byte-identically under
+both verdicts) — `LOWERPARITY-OK checks=794`, sweep 304 admits
+(295 + 9), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The reverse/seg_reverse/rotate admission shapes are
+  line-index dataflow pins (`theLineIdx`/`prevDefIdx`/
+  `chaseIdxToAlloca` over `raw.text.splitOn "\n"`), not count
+  shapes. They port verbatim onto the canonical render lines:
+  the render preserves line order, SSA numbers, slot names,
+  and every needle but one (it drops the pre-colon space in
+  `cir.const #cir.int<0> : !u64i`, adapted). 13 string helpers
+  + 4 pins copied verbatim; structural halves rewritten as
+  AST counts. The pins fired exactly-once on the first probe.
+- The render spaces `name(` into `name (` (2.30 lesson
+  generalized): the raw `cir.call @...2atEm(` needle still
+  matches the render (`(%` glue preserved), but raw
+  `cir.shift(right`-style needles would be vacuous — the
+  binary-search halving step already used the `headShiftDir`
+  op-based idiom for this reason.
+- `countSubstrOcc "cir.add nsw" == 1` vs `countOp "cir.add" ==
+  N`: flag-bearing counts must read off the render (bare op
+  names can't see the flag), while plain totals use `countOp`.
+  The two-sum shape needs both (4 total, 1 `nsw`).
+- Overwriting `Frag/VecScan.lean` instead of appending
+  silently dropped the 2.30 frags (build failures named the
+  missing identifiers, not the cause). Merging = old defs +
+  new defs with docstring-block moves, deduplicated by name
+  (the shared `isIPairTypeAST`/`shiftRightCount` were
+  byte-identical, kept once).
+- No safety exemptions were needed (the 2.30 pattern holds:
+  `mutBorrow` + calls pass the pre-pass once pinned).

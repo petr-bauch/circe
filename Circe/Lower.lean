@@ -100,6 +100,9 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isVecSearchFrag, isVecTwoSumFrag, isVecKadaneFrag,
   isMatAtFrag, isVecMarkCountFrag, isVecStackPushFrag,
   isVecMinIndexFrag, isVecSelectionSortFrag,
+  isVecRemoveFrag, isVecPartialSumFrag, isVecTransformAddFrag,
+  isVecPartitionFrag, isVecCopyIfFrag, isVecReverseCopyFrag,
+  isVecReverseFrag, isVecSegReverseFrag, isVecRotateFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -168,6 +171,15 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecStackPushFrag f then ["st", "top", "x"]
     else if isVecMinIndexFrag f then ["a", "lo"]
     else if isVecSelectionSortFrag f then ["v"]
+    else if isVecRemoveFrag f then ["v", "x"]
+    else if isVecPartialSumFrag f then ["v"]
+    else if isVecTransformAddFrag f then ["in", "out", "c"]
+    else if isVecPartitionFrag f then ["v", "pivot"]
+    else if isVecCopyIfFrag f then ["a", "out", "x"]
+    else if isVecReverseCopyFrag f then ["a", "out"]
+    else if isVecReverseFrag f then ["v"]
+    else if isVecSegReverseFrag f then ["v", "lo", "hi"]
+    else if isVecRotateFrag f then ["v", "k"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -263,6 +275,15 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isVecStackPushFrag f then some ([vecMut, u64len, i32own], some vecObjTy) else none,
     fun f => if isVecMinIndexFrag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isVecSelectionSortFrag f then some ([vecMut], some vecObjTy) else none,
+    fun f => if isVecRemoveFrag f then some ([vecMut, i32own], some (.u 64)) else none,
+    fun f => if isVecPartialSumFrag f then some ([vecMut], some vecObjTy) else none,
+    fun f => if isVecTransformAddFrag f then some ([vecObj, vecMut, i32own], some vecObjTy) else none,
+    fun f => if isVecPartitionFrag f then some ([vecMut, i32own], some vecObjTy) else none,
+    fun f => if isVecCopyIfFrag f then some ([vecObj, vecMut, i32own], some (.u 64)) else none,
+    fun f => if isVecReverseCopyFrag f then some ([vecObj, vecMut], some (.u 64)) else none,
+    fun f => if isVecReverseFrag f then some ([vecMut], some vecObjTy) else none,
+    fun f => if isVecSegReverseFrag f then some ([vecMut, u64len, u64len], some vecObjTy) else none,
+    fun f => if isVecRotateFrag f then some ([vecMut, u64len], some vecObjTy) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

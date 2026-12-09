@@ -107,20 +107,6 @@ def isU32PtrNoaliasAST (p : RawParam) : Bool :=
   isPtrType p.ctype && p.noalias &&
   (match ptrInner p.ctype with | some inner => isU32 inner | none => false)
 
-/-- `cir.load align(4)` sites (the word-sized element loads, as
-    opposed to the `align(8)` pointer/index loads). -/
-def alignLoadCount (f : CirFunc) : Nat :=
-  (f.allOps.filter fun op =>
-    op.name == "cir.load" &&
-    containsSubstr (renderHead op.head) "align(4)").length
-
-/-- `cir.store align(4)` sites (the single word-sized element
-    store). -/
-def alignStoreCount (f : CirFunc) : Nat :=
-  (f.allOps.filter fun op =>
-    op.name == "cir.store" &&
-    containsSubstr (renderHead op.head) "align(4)").length
-
 /-- `xor_n`: `mutBorrow` out + two `sharedBorrow` u32 buffers (all
     three `__restrict__`), `u64` length, void return, single bounded
     `cir.for` with one `cir.xor` + one word-store per iteration.

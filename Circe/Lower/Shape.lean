@@ -11,6 +11,8 @@ Reduced to helpers in 2.27 (the family predicates moved to
 - `argIdxOf`, `callsFuncAST`, `nonHeapCallees`.
 - `countSubstrOcc`: substring occurrence counts (mirrors `opCount`
   text semantics for needles spanning op names and payloads).
+- `alignLoadCount` / `alignStoreCount` / `align8LoadCount` /
+  `align8StoreCount`: width-pinned load/store site counts.
 -/
 import Circe.CirAST
 import Circe.Parser
@@ -179,5 +181,31 @@ def intConsts (f : CirFunc) (n : String) : List CirOp :=
     matching the `cir.const_record`/`cir.const_array` payload line). -/
 def countSubstrOcc (text needle : String) : Nat :=
   (text.splitOn needle).length - 1
+
+/-- `cir.load align(4)` sites (the word-sized element loads, as
+    opposed to the `align(8)` pointer/index loads). -/
+def alignLoadCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.load" &&
+    containsSubstr (renderHead op.head) "align(4)").length
+
+/-- `cir.store align(4)` sites (the single word-sized element
+    store). -/
+def alignStoreCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.store" &&
+    containsSubstr (renderHead op.head) "align(4)").length
+
+/-- `cir.load align(8)` sites (the pointer/index loads). -/
+def align8LoadCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.load" &&
+    containsSubstr (renderHead op.head) "align(8)").length
+
+/-- `cir.store align(8)` sites (the pointer/index stores). -/
+def align8StoreCount (f : CirFunc) : Nat :=
+  (f.allOps.filter fun op =>
+    op.name == "cir.store" &&
+    containsSubstr (renderHead op.head) "align(8)").length
 
 end Lower
