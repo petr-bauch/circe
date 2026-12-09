@@ -93,6 +93,9 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isSpanSumFrag,
   isViewBeginFrag, isViewEndFrag, isViewSizeFrag,
   isViewAtFrag, isViewSumFrag, isIniLookupFrag,
+  isOptHasFrag, isOptGetFrag, isOptHasValueFrag,
+  isOptImplGetFrag, isOptDerefOpFrag, isOptValueOpFrag,
+  isOptThrowFrag, isOptDerefFrag, isOptValueFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -141,6 +144,15 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isViewAtFrag f then ["s", "n"]
     else if isViewSumFrag f then ["s"]
     else if isIniLookupFrag f then ["text", "section", "key", "dflt"]
+    else if isOptHasFrag f then ["b"]
+    else if isOptGetFrag f then ["p"]
+    else if isOptHasValueFrag f then ["o"]
+    else if isOptImplGetFrag f then ["o"]
+    else if isOptDerefOpFrag f then ["o"]
+    else if isOptValueOpFrag f then ["o"]
+    else if isOptThrowFrag f then []
+    else if isOptDerefFrag f then ["o"]
+    else if isOptValueFrag f then ["o"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -191,6 +203,7 @@ def lowerSigSum (f : CirFunc) :
   let i32own : CType × BorrowRole := ((.i 32), .owned)
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
   let viewObj : CType × BorrowRole := ((.struct "std::string_view<char>" [.u 64, .u 64]), .sharedBorrow)
+  let optObj : CType × BorrowRole := ((.struct "std::optional<int>" [.i 32, .bool]), .sharedBorrow)
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   let sigArms : List (CirFunc → Option (List (CType × BorrowRole) × Option CType)) := [
@@ -214,6 +227,15 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isViewAtFrag f then some ([viewObj, u64len], some (.i 32)) else none,
     fun f => if isViewSumFrag f then some ([viewObj], some (.i 32)) else none,
     fun f => if isIniLookupFrag f then some ([viewObj, viewObj, viewObj, i32own], some (.i 32)) else none,
+    fun f => if isOptHasFrag f then some ([optObj], some (.bool)) else none,
+    fun f => if isOptGetFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isOptHasValueFrag f then some ([optObj], some (.bool)) else none,
+    fun f => if isOptImplGetFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isOptDerefOpFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isOptValueOpFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isOptThrowFrag f then some ([], some (.void)) else none,
+    fun f => if isOptDerefFrag f then some ([optObj], some (.i 32)) else none,
+    fun f => if isOptValueFrag f then some ([optObj], some (.i 32)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

@@ -887,3 +887,40 @@ Notable findings:
   `size` needed nothing — its post-allowlist `get_member` trip
   vanished once admitted, a reminder that `lowerPostChecks`
   only constrains non-admitted functions.
+
+
+## Step 2.29 — optional leaves + entries (2026-12-09): done
+
+`_M_is_engaged`, payload `_M_get`, `has_value`, impl `_M_get`,
+`operator*`, checked `value()`, the `__throw_bad_optional_access`
+helper, and the `opt_deref` / `opt_val_guarded` entries join the
+allowlist — 13 functions over `std::optional<int>` (the plan
+scoped 12; recon showed the throw helper is also old-admitted).
+New `Circe/Lower/Frag/Optional.lean`: leaves fuse the
+base-impl/payload projection chains into `optHas` / `optGet`
+reads; the impl-`_M_get` keeps its `callRet` delegation, the
+entries their guard-call + branch bodies (copied verbatim —
+callee name literals inlined to avoid a Lower→Emit dependency,
+verified structurally identical modulo the name constants).
+Sigs map the 2-word optional object (`sharedBorrow`); names pin
+the canonicals (`b` for the engaged bit, `p` for payload, `o`
+everywhere else — `matchFrag` disambiguates `optHas` from
+`optHasValue` by name). `LowerParity` dual-runs 18 new cases
+(all nine shapes admit byte-identically under both verdicts) —
+`LOWERPARITY-OK checks=694`, sweep 284 admits (271 + 13; each
+copy lives in exactly one file), full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `value()` carries `cir.trap` after the noreturn throw call,
+  so it needed a mid-arm safety exemption (the old gate's
+  `isOptValueExemptText` is literally documented as "the
+  `forbiddenOp` exemption gate"). The fused body models the
+  disengaged arm as `.fail`.
+- `opt_val_unguarded` stays rejected on both sides with
+  different messages (old: dedicated O1 text; new: generic
+  fallback) — uncovered, like previous slices' out-of-scope
+  rejects; the 2.39 corpus-wide probe will pin it.
+- `countOp` matches bare op names only (2.28 lesson applied
+  preemptively): the disabled-assert skeleton pins use
+  `containsSubstr` for `cir.do` / `cir.condition` presence and
+  `cir.const #false` / `cir.const` counts.

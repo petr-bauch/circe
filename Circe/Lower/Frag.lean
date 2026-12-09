@@ -22,6 +22,7 @@ import Circe.Lower.Frag.Vec
 import Circe.Lower.Frag.Alias
 import Circe.Lower.Frag.Span
 import Circe.Lower.Frag.View
+import Circe.Lower.Frag.Optional
 
 namespace Lower
 

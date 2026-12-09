@@ -1641,6 +1641,52 @@ def iniLookupEntryBody : CStmt :=
   (.seq (.let_ "ch" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
   iniLookupRest)))))))))))
 
+/-- Fused `_M_is_engaged` leaf body (mirrors `optHasFunc`). -/
+def optHasEntryBody : CStmt :=
+  .return_ (.optHas "b")
+
+/-- Fused payload-`_M_get` leaf body (mirrors `optGetFunc`). -/
+def optGetEntryBody : CStmt :=
+  .return_ (.optGet "p")
+
+/-- Fused `has_value` leaf body (mirrors `optHasValueFunc`). -/
+def optHasValueEntryBody : CStmt :=
+  .return_ (.optHas "o")
+
+/-- Fused impl-`_M_get` body (mirrors `optImplGetFunc`). -/
+def optImplGetEntryBody : CStmt :=
+  .seq (.callRet "r" "_ZNKSt22_Optional_payload_baseIiE6_M_getEv" ["o"])
+    (.return_ (.var "r"))
+
+/-- Fused `operator*` leaf body (mirrors `optDerefOpFunc`). -/
+def optDerefOpEntryBody : CStmt :=
+  .return_ (.optGet "o")
+
+/-- Fused `value()` leaf body (mirrors `optValueOpFunc`). -/
+def optValueOpEntryBody : CStmt :=
+  .if_ (.optHas "o") (.return_ (.optGet "o")) .fail
+
+/-- Fused `__throw_bad_optional_access` body (mirrors `optThrowFunc`). -/
+def optThrowEntryBody : CStmt :=
+  .fail
+
+/-- Fused `opt_deref` entry body (mirrors `optDerefFunc`). -/
+def optDerefEntryBody : CStmt :=
+  .seq (.callRet "h" "_ZNKSt8optionalIiE9has_valueEv" ["o"])
+  (.if_ (.var "h")
+    (.seq (.callRet "v" "_ZNKRSt8optionalIiEdeEv" ["o"])
+          (.return_ (.var "v")))
+    (.return_ (.lit (.i32 (-1 : BitVec 32)))))
+
+/-- Fused `opt_val_guarded` entry body (mirrors `optValueFunc`). -/
+def optValueEntryBody : CStmt :=
+  .seq (.callRet "h" "_ZNKSt8optionalIiE9has_valueEv" ["o"])
+  (.if_ (.var "h")
+    (.seq (.callRet "v" "_ZNKRSt8optionalIiE5valueEv" ["o"])
+          (.return_ (.var "v")))
+    (.return_ (.lit (.i32 (-1 : BitVec 32)))))
+
+
 /-- Fused-entry table: one closed arm per fused family, first match
     wins (same order as the old nested chain; frags are disjoint so
     order is documentary). The reborrow arm stays inline in
@@ -1706,6 +1752,15 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isViewAtFrag f then some (viewAtEntryBody, .i 32) else none,
   fun f => if isViewSumFrag f then some (viewSumEntryBody, .i 32) else none,
   fun f => if isIniLookupFrag f then some (iniLookupEntryBody, .i 32) else none,
+  fun f => if isOptHasFrag f then some (optHasEntryBody, .bool) else none,
+  fun f => if isOptGetFrag f then some (optGetEntryBody, .i 32) else none,
+  fun f => if isOptHasValueFrag f then some (optHasValueEntryBody, .bool) else none,
+  fun f => if isOptImplGetFrag f then some (optImplGetEntryBody, .i 32) else none,
+  fun f => if isOptDerefOpFrag f then some (optDerefOpEntryBody, .i 32) else none,
+  fun f => if isOptValueOpFrag f then some (optValueOpEntryBody, .i 32) else none,
+  fun f => if isOptThrowFrag f then some (optThrowEntryBody, .void) else none,
+  fun f => if isOptDerefFrag f then some (optDerefEntryBody, .i 32) else none,
+  fun f => if isOptValueFrag f then some (optValueEntryBody, .i 32) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

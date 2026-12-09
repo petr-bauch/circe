@@ -224,9 +224,13 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
   match forbiddenOpPreAST f text with
   | some w => some w
   | none =>
+    -- The `value()` checked leaf carries `cir.trap` after the
+    -- noreturn throw call (the old gate's `isOptValueExemptText`
+    -- pin; the fused body models the disengaged arm as `.fail`).
     match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
         isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
-        isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f
+        isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f ||
+        isOptValueOpFrag f
       then none else forbiddenOpMidAST f) with
     | some w => some w
     | none => forbiddenOpPostAST f text
