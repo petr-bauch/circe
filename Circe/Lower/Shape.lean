@@ -9,6 +9,8 @@ Reduced to helpers in 2.27 (the family predicates moved to
 - Head token utilities (`headStartsWord`, `headSigToks`,
   `headFirstStr`, `headDictName`, `headBracketIdx`, `headHasWord`).
 - `argIdxOf`, `callsFuncAST`, `nonHeapCallees`.
+- `countSubstrOcc`: substring occurrence counts (mirrors `opCount`
+  text semantics for needles spanning op names and payloads).
 -/
 import Circe.CirAST
 import Circe.Parser
@@ -171,5 +173,11 @@ def intConsts (f : CirFunc) (n : String) : List CirOp :=
   f.allOps.filter fun op =>
     op.name == "cir.const" &&
     containsSubstr (renderHead op.head) ("#cir.int<" ++ n ++ ">: !s32i")
+
+/-- Count substring occurrences (mirrors `opCount` text semantics for
+    needles that span op names and payloads, e.g. `cir.const` also
+    matching the `cir.const_record`/`cir.const_array` payload line). -/
+def countSubstrOcc (text needle : String) : Nat :=
+  (text.splitOn needle).length - 1
 
 end Lower

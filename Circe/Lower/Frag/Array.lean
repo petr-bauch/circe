@@ -171,12 +171,6 @@ def isXorNFrag (f : CirFunc) : Bool :=
   | _ => false
 
 
-/-- Count substring occurrences (mirrors `opCount` text semantics for
-    needles that span op names and payloads, e.g. `cir.const` also
-    matching the `cir.const_record`/`cir.const_array` payload line). -/
-def countSubstrOcc (text needle : String) : Nat :=
-  (text.splitOn needle).length - 1
-
 /-- The N9 `std::array<unsigned int, 4UL>` object type (mirrors
     `isStdArrayU4Type`; the `unsigned` pin keeps it disjoint from the
     N4d-i `int` monomorph). -/

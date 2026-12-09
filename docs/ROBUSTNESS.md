@@ -847,3 +847,43 @@ Notable findings:
   with a moved block as "no current scope" and cascades into
   unknown-identifier noise; the first real error is the only one
   that matters.
+
+
+## Step 2.28 — view/ini leaves + entries (2026-12-09): done
+
+`begin`, `end`, `size`, checked `at()`, and the `view_sum` /
+`ini_lookup` entries join the allowlist — the 8-function
+`std::string_view` read path (the plan scoped 6, but recon
+showed both entries are also old-admit/new-reject;
+`ini_lookup_or` / `ini_get2` stay rejected on both sides). New
+`Circe/Lower/Frag/View.lean`: leaves fuse `_M_str` / `_M_len`
+loads to the `0` offset / `viewLen` / `viewAt` reads; entries
+fuse the pointer-chase loop (`view_sum`) and the 74-`if`
+char-class state machine (`ini_lookup`, body copied verbatim —
+165 lines — since the matcher pins it whole via `beqStmt`).
+Sigs map the 2-word view object (`sharedBorrow`, by-value views
+included); names pin the canonicals (`s` / `s,n` /
+`text,section,key,dflt`). `LowerParity` dual-runs 14 new cases
+(all eight admit byte-identically under both verdicts) —
+`LOWERPARITY-OK checks=645`, sweep 271 admits (262 + 9: no
+comdat copies this time, each shape lives in its own files),
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- `countOp` matches bare op names only (the `nsw` flag lives in
+  the head): flag-bearing counts (`cir.add nsw`) must read off
+  the render via `countSubstrOcc`, which is now hoisted to
+  `Shape`. (Two `Array.lean` `!allNames.contains "cir.add nsw"`
+  checks are vacuous for the same reason — always true — but
+  left alone: changing them is behavior drift, noted here
+  instead.)
+- The canonical render normalizes the pre-arrow space away
+  (`!s8i-> !s32i` vs raw `!s8i -> !s32i`): frag needles cover
+  both spellings, the `hasSmallWidthAST` precedent.
+- Safety grew two shape-gated exemptions (the 2.26 pattern):
+  `get_global` for `at` (throw format string) + `ini_lookup`
+  (twelve `get_global @abort`), small-width for five of the six
+  (`begin`/`end` return `s8` pointers; entries drive sexts).
+  `size` needed nothing — its post-allowlist `get_member` trip
+  vanished once admitted, a reminder that `lowerPostChecks`
+  only constrains non-admitted functions.

@@ -176,8 +176,13 @@ def forbiddenOpPreAST (f : CirFunc) (text : String) : Option String :=
   -- `__throw_out_of_range` format string on the throw path, which
   -- the fused body models as `.fail`): the frag pins the exact
   -- shape, so the old-gate-admitted leaf is exempt here, exactly as
-  -- the old gate checks the shape before `forbiddenOp`.
-  else if hasNonHeapGlobalAST f && !isStdVecRangeCheckFrag f then
+  -- the old gate checks the shape before `forbiddenOp`. Same for
+  -- the `string_view::at` leaf (format string + decay feeding the
+  -- noreturn throw, fused with the read) and the `ini_lookup`
+  -- entry (twelve `get_global @abort` materializations of the
+  -- noreturn abort; the old gate's `isAbortExemptText` pin).
+  else if hasNonHeapGlobalAST f && !isStdVecRangeCheckFrag f &&
+      !isViewAtFrag f && !isIniLookupFrag f then
     some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
   else if containsSubstr text "call_indirect" then
     some "function pointer (indirect call: no function pointers in v0.1)"
@@ -319,7 +324,13 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
       -- The `_M_range_check` leaf's throw path names the `s8`
       -- format-string type (pinned by the frag; the fused body models
       -- the throw as `.fail`), so the exact shape is exempt here.
-      if hasSmallWidthAST f && !isStdVecRangeCheckFrag f then
+      -- Same for the `string_view` family: `begin` / `end` return
+      -- `s8` pointers, `at` reads through one, and the `view_sum` /
+      -- `ini_lookup` entries drive `s8i -> s32i` sexts — each pinned
+      -- by its frag and fused away (offsets / `viewAt` reads).
+      if hasSmallWidthAST f && !isStdVecRangeCheckFrag f &&
+          !isViewBeginFrag f && !isViewEndFrag f && !isViewAtFrag f &&
+          !isViewSumFrag f && !isIniLookupFrag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg

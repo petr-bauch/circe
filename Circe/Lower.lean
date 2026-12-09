@@ -91,6 +91,8 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isVecReadSumFrag, isVecAtSetFrag,
   isSpanExtentFrag, isSpanSizeFrag, isSpanIndexFrag,
   isSpanSumFrag,
+  isViewBeginFrag, isViewEndFrag, isViewSizeFrag,
+  isViewAtFrag, isViewSumFrag, isIniLookupFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -133,6 +135,12 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecAtSumFrag f then ["s"]
     else if isVecReadSumFrag f then ["s"]
     else if isVecAtSetFrag f then ["v", "i", "x"]
+    else if isViewBeginFrag f then ["s"]
+    else if isViewEndFrag f then ["s"]
+    else if isViewSizeFrag f then ["s"]
+    else if isViewAtFrag f then ["s", "n"]
+    else if isViewSumFrag f then ["s"]
+    else if isIniLookupFrag f then ["text", "section", "key", "dflt"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -182,6 +190,7 @@ def lowerSigSum (f : CirFunc) :
   let vecMut : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 0)
   let i32own : CType × BorrowRole := ((.i 32), .owned)
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
+  let viewObj : CType × BorrowRole := ((.struct "std::string_view<char>" [.u 64, .u 64]), .sharedBorrow)
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   let sigArms : List (CirFunc → Option (List (CType × BorrowRole) × Option CType)) := [
@@ -199,6 +208,12 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isSpanSizeFrag f then some ([spanObj], some (.u 64)) else none,
     fun f => if isSpanIndexFrag f then some ([spanObj, u64len], some (.i 32)) else none,
     fun f => if isSpanSumFrag f then some ([spanObj], some (.i 32)) else none,
+    fun f => if isViewBeginFrag f then some ([viewObj], some (.u 64)) else none,
+    fun f => if isViewEndFrag f then some ([viewObj], some (.u 64)) else none,
+    fun f => if isViewSizeFrag f then some ([viewObj], some (.u 64)) else none,
+    fun f => if isViewAtFrag f then some ([viewObj, u64len], some (.i 32)) else none,
+    fun f => if isViewSumFrag f then some ([viewObj], some (.i 32)) else none,
+    fun f => if isIniLookupFrag f then some ([viewObj, viewObj, viewObj, i32own], some (.i 32)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
