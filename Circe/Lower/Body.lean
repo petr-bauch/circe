@@ -36,6 +36,7 @@ import Circe.Lower.Body.Optional
 import Circe.Lower.Body.VecScan
 import Circe.Lower.Body.List
 import Circe.Lower.Body.VecGrow
+import Circe.Lower.Body.VecEntry
 
 namespace Lower
 
@@ -925,6 +926,22 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isStdVecConstructFrag f then some (vecGrowConstructBody, .vecBlock) else none,
   fun f => if isStdVecRelocFrag f then some (vecGrowRelocBody, .vecBlock) else none,
   fun f => if isStdVecGrowCapacityFrag f then some (vecGrowCapacityBody, .u 64) else none,
+  fun f => if isStdVecShiftBackFrag f then some (vecGrowShiftBackBody, .vecBlock) else none,
+  fun f => if isStdVecShiftDownFrag f then some (vecGrowShiftDownBody, .vecBlock) else none,
+  fun f => if isStdVecReallocInsertFrag f then some (vecGrowReallocBody, .vecBlock) else none,
+  fun f => if isStdVecEmplaceBackFrag f then some (vecGrowEmplaceBody, .vecBlock) else none,
+  fun f => if isStdVecPushBackFrag f then some (vecGrowPushBackBody, .vecBlock) else none,
+  fun f => if isVecPushSumEntryFrag f then some (vecPushSumEntryBody, .i 32) else none,
+  fun f => if isStdVecReserveFrag f then some (vecGrowReserveBody, .vecBlock) else none,
+  fun f => if isVecReserveSumEntryFrag f then some (vecReserveSumEntryBody, .i 32) else none,
+  fun f => if isStdVecInsertAuxFrag f then some (vecGrowInsertAuxBody, .vecBlock) else none,
+  fun f => if isStdVecInsertRvalFrag f then some (vecGrowInsertRvalBody, .vecBlock) else none,
+  fun f => if isStdVecInsertFrag f then some (vecGrowInsertBody, .vecBlock) else none,
+  fun f => if isVecInsertSumEntryFrag f then some (vecInsertSumEntryBody, .i 32) else none,
+  fun f => if isStdVecEraseCoreFrag f then some (vecGrowEraseCoreBody, .vecBlock) else none,
+  fun f => if isStdVecEraseFrag f then some (vecGrowEraseBody, .vecBlock) else none,
+  fun f => if isVecEraseSumEntryFrag f then some (vecEraseSumEntryBody, .i 32) else none,
+  fun f => if isDfsGrowFrag f then some (vecDfsGrowBody, .u 64) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

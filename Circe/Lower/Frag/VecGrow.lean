@@ -994,9 +994,152 @@ def isStdVecGrowCapacityFrag (f : CirFunc) : Bool :=
     !containsSubstr text "cir.derived_class_addr"
   | _ => false
 
-/-- The 2.36 growth-leaf admission disjunction (mirrors the
-    `isVecGrowShape` growth-leaf half of the old gate's writer+reader
-    exemption; the composer half stays deferred to 2.37). -/
+/-- Backward-shift chain (mirrors `isStdVecShiftBackShape`). -/
+def isStdVecShiftBackFrag (f : CirFunc) : Bool :=
+  noBCSwitchAST f &&
+  !containsSubstr text "realloc" &&
+  !containsSubstr text "cir.get_global" &&
+  !callsFuncAST f "malloc" &&
+  !callsFuncAST f "free" &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.for" &&
+  !f.allNames.contains "cir.switch" &&
+  !f.allNames.contains "cir.cond_br" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.do" &&
+  !f.allNames.contains "cir.unreachable" &&
+  !f.allNames.contains "cir.trap" &&
+  !f.allNames.contains "cir.cleanup" &&
+  !containsSubstr text "cir.derived_class_addr" &&
+  match f.sig.params with
+  | [a, b, c] =>
+    isErasedIntPtrAST a && isErasedIntPtrAST b && isErasedIntPtrAST c &&
+    f.sig.ret == "!cir.ptr<!s32i>" &&
+    !callsFuncAST f f.sig.name &&
+    ((callsFuncAST f "_ZSt12__miter_baseIPiET_S1_" &&
+      callCountTo f "_ZSt12__miter_baseIPiET_S1_" == 2 &&
+      callsFuncAST f "_ZSt22__copy_move_backward_aILb1EPiS0_ET1_T0_S2_S1_" &&
+      callCountTo f "_ZSt22__copy_move_backward_aILb1EPiS0_ET1_T0_S2_S1_" == 1 &&
+      f.countOp "cir.call" == 3 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (callsFuncAST f "_ZSt12__niter_baseIPiET_S1_" &&
+      callCountTo f "_ZSt12__niter_baseIPiET_S1_" == 3 &&
+      callsFuncAST f "_ZSt12__niter_wrapIPiET_RKS1_S1_" &&
+      callCountTo f "_ZSt12__niter_wrapIPiET_RKS1_S1_" == 1 &&
+      callsFuncAST f "_ZSt23__copy_move_backward_a1ILb1EPiS0_ET1_T0_S2_S1_" &&
+      callCountTo f "_ZSt23__copy_move_backward_a1ILb1EPiS0_ET1_T0_S2_S1_" == 1 &&
+      f.countOp "cir.call" == 5 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (callsFuncAST f "_ZSt23__copy_move_backward_a2ILb1EPiS0_ET1_T0_S2_S1_" &&
+      callCountTo f "_ZSt23__copy_move_backward_a2ILb1EPiS0_ET1_T0_S2_S1_" == 1 &&
+      f.countOp "cir.call" == 1 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (callsFuncAST f "_ZNSt20__copy_move_backwardILb1ELb1ESt26random_access_iterator_tagE13__copy_move_bIiEEPT_PKS3_S6_S4_" &&
+      callCountTo f "_ZNSt20__copy_move_backwardILb1ELb1ESt26random_access_iterator_tagE13__copy_move_bIiEEPT_PKS3_S6_S4_" == 1 &&
+      f.countOp "cir.call" == 1 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (containsSubstr text "cir.libc.memmove" &&
+      f.countOp "cir.call" == 0 &&
+      f.countOp "cir.if" == 1 &&
+      f.countOp "cir.ptr_stride" == 2 &&
+      f.countOp "cir.ptr_diff" == 1 &&
+      f.countOp "cir.const" == 1 &&
+      containsSubstr text "cir.cast integral" &&
+      f.countOp "cir.minus" == 2))
+  | _ => false
+where text := renderNormFunc f
+
+/-- Forward-shift chain (mirrors `isStdVecShiftDownShape`). -/
+def isStdVecShiftDownFrag (f : CirFunc) : Bool :=
+  noBCSwitchAST f &&
+  !containsSubstr text "realloc" &&
+  !containsSubstr text "cir.get_global" &&
+  !callsFuncAST f "malloc" &&
+  !callsFuncAST f "free" &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.for" &&
+  !f.allNames.contains "cir.switch" &&
+  !f.allNames.contains "cir.cond_br" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.do" &&
+  !f.allNames.contains "cir.unreachable" &&
+  !f.allNames.contains "cir.trap" &&
+  !f.allNames.contains "cir.cleanup" &&
+  !containsSubstr text "cir.derived_class_addr" &&
+  match f.sig.params with
+  | [a, b, c] =>
+    !callsFuncAST f f.sig.name &&
+    ((isVecGrowIterParamAST a && isVecGrowIterParamAST b &&
+      isVecGrowIterParamAST c &&
+      f.sig.ret == "!rec___gnu_cxx3A3A__normal_iterator3Cint_2A2C_std3A3Avector3Cint2C_std3A3Aallocator3Cint3E3E3E" &&
+      callsFuncAST f "_ZSt12__miter_baseIN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEEET_S7_" &&
+      callCountTo f "_ZSt12__miter_baseIN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEEET_S7_" == 2 &&
+      callsFuncAST f "_ZSt13__copy_move_aILb1EN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES6_ET1_T0_S8_S7_" &&
+      callCountTo f "_ZSt13__copy_move_aILb1EN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES6_ET1_T0_S8_S7_" == 1 &&
+      f.countOp "cir.call" == 3 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (isVecGrowIterParamAST a && isVecGrowIterParamAST b &&
+      isVecGrowIterParamAST c &&
+      f.sig.ret == "!rec___gnu_cxx3A3A__normal_iterator3Cint_2A2C_std3A3Avector3Cint2C_std3A3Aallocator3Cint3E3E3E" &&
+      callsFuncAST f "_ZSt12__niter_baseIPiSt6vectorIiSaIiEEET_N9__gnu_cxx17__normal_iteratorIS4_T0_EE" &&
+      callCountTo f "_ZSt12__niter_baseIPiSt6vectorIiSaIiEEET_N9__gnu_cxx17__normal_iteratorIS4_T0_EE" == 3 &&
+      callsFuncAST f "_ZSt12__niter_wrapIN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES2_ET_S7_T0_" &&
+      callCountTo f "_ZSt12__niter_wrapIN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES2_ET_S7_T0_" == 1 &&
+      callsFuncAST f "_ZSt14__copy_move_a1ILb1EPiS0_ET1_T0_S2_S1_" &&
+      callCountTo f "_ZSt14__copy_move_a1ILb1EPiS0_ET1_T0_S2_S1_" == 1 &&
+      f.countOp "cir.call" == 5 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (isErasedIntPtrAST a && isErasedIntPtrAST b && isErasedIntPtrAST c &&
+      f.sig.ret == "!cir.ptr<!s32i>" &&
+      callsFuncAST f "_ZSt14__copy_move_a2ILb1EPiS0_ET1_T0_S2_S1_" &&
+      callCountTo f "_ZSt14__copy_move_a2ILb1EPiS0_ET1_T0_S2_S1_" == 1 &&
+      f.countOp "cir.call" == 1 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (isErasedIntPtrAST a && isErasedIntPtrAST b && isErasedIntPtrAST c &&
+      f.sig.ret == "!cir.ptr<!s32i>" &&
+      callsFuncAST f "_ZNSt11__copy_moveILb1ELb1ESt26random_access_iterator_tagE8__copy_mIiEEPT_PKS3_S6_S4_" &&
+      callCountTo f "_ZNSt11__copy_moveILb1ELb1ESt26random_access_iterator_tagE8__copy_mIiEEPT_PKS3_S6_S4_" == 1 &&
+      f.countOp "cir.call" == 1 &&
+      !f.allNames.contains "cir.cmp" &&
+      !f.allNames.contains "cir.if" &&
+      !f.allNames.contains "cir.const" &&
+      !containsSubstr text "cir.ptr_stride") ||
+     (isErasedIntPtrAST a && isErasedIntPtrAST b && isErasedIntPtrAST c &&
+      f.sig.ret == "!cir.ptr<!s32i>" &&
+      containsSubstr text "cir.libc.memmove" &&
+      f.countOp "cir.call" == 0 &&
+      f.countOp "cir.if" == 1 &&
+      f.countOp "cir.ptr_stride" == 1 &&
+      f.countOp "cir.ptr_diff" == 1 &&
+      f.countOp "cir.const" == 1 &&
+      containsSubstr text "cir.cast integral" &&
+      !containsSubstr text "cir.minus"))
+  | _ => false
+where text := renderNormFunc f
+
+/-- The growth admission disjunction (mirrors `isVecGrowShape`:
+    the 2.36 leaves plus the 2.37 shifts). -/
 def isVecGrowFrag (f : CirFunc) : Bool :=
   isStdVecEmptyCtorFrag f || isStdVecUnitFrag f ||
   isStdVecDtorFrag f || isStdVecDestroyNoopFrag f ||
@@ -1010,6 +1153,7 @@ def isVecGrowFrag (f : CirFunc) : Bool :=
   isStdVecIterNeFrag f || isStdVecAllocFrag f ||
   isStdVecDeallocFrag f || isStdVecDeallocGuardFrag f ||
   isStdVecConstructFrag f || isStdVecRelocFrag f ||
-  isStdVecGrowCapacityFrag f
+  isStdVecGrowCapacityFrag f || isStdVecShiftBackFrag f ||
+  isStdVecShiftDownFrag f
 
 end Lower

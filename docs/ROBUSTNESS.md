@@ -1231,3 +1231,43 @@ Notable findings:
   via `shiftDown`/`shiftBack`; the new side rejects loudly
   until the composer frags land), and all entry/composer
   bodies.
+
+
+## Step 2.37 — growth composers (2026-12-10): done
+
+The `std::vector<int>` growth composers close out the unknown
+corpus: `push_back`, `emplace_back`, `_M_realloc_insert`,
+`reserve`, `insert` (+ `insert_rval`, `insert_aux`), `erase`
+(+ `_M_erase`), the five `vec_*_sum` / `dfs_grow` entries, and
+the two shift chains (which also admit the `copy_move` /
+`copy_move_backward` families old-side). New
+`Circe/Lower/Frag/VecEntry.lean` (14 composer/entry frags) and
+`Circe/Lower/Body/VecEntry.lean` (14 fused bodies mirroring the
+`VecCompose` / `VecDfsGrow` canonicals token-for-token,
+callee-name literals inlined); shift frags + bodies join the
+`VecGrow` files. Wiring: allowlist + sig/name arms, the shift
+exemption completion, entry `cleanup`/`trap` mid-arm
+exemptions, and `get_global` / small-width exemptions for the
+`reserve` / `realloc_insert` throw paths. The shift chains are
+early arms in the old gate (pre-Safety), so they bypass
+`lowerSafety` exactly as the old gate does — everything else
+passes Safety vacuously (empty oracle params). `LowerParity`
+dual-runs 58 new cases (one representative per fused body
+under both verdicts, remaining copies under `unknown`) —
+`LOWERPARITY-OK checks=1383`, sweep 529 admits (491 + 38),
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- The `where text := renderNormFunc f` clause works for
+  hoisting the canonical render inside frag defs (no
+  `let`-nesting needed).
+- Depth-profile diffing against the canonical s-expressions
+  pinpoints transcription slips exactly: the `_a1`
+  forwarders call `_a2` (not `_a1`), and chain `seq` lines
+  must stay open (the extra-closer pattern from 2.36
+  recurred in the `s`-let lines).
+- The names chain outgrew the default recursion depth;
+  `maxRecDepth 8192` (the old gate's own precedent) fixes it.
+- Suite cost is dominated by the old gate's text scans
+  (~14s per big-file case vs ~1.4s new); the plan's
+  remaining steps should keep budgeting for it.

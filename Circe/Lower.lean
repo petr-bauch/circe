@@ -121,7 +121,12 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isStdVecMinusFrag, isStdVecPlusElFrag, isStdVecIterEqFrag,
   isStdVecIterNeFrag, isStdVecAllocFrag, isStdVecDeallocFrag,
   isStdVecDeallocGuardFrag, isStdVecConstructFrag, isStdVecRelocFrag,
-  isStdVecGrowCapacityFrag,
+  isStdVecGrowCapacityFrag, isStdVecShiftBackFrag, isStdVecShiftDownFrag,
+  isStdVecReallocInsertFrag, isStdVecEmplaceBackFrag, isStdVecPushBackFrag,
+  isVecPushSumEntryFrag, isStdVecReserveFrag, isVecReserveSumEntryFrag,
+  isStdVecInsertAuxFrag, isStdVecInsertRvalFrag, isStdVecInsertFrag,
+  isVecInsertSumEntryFrag, isStdVecEraseCoreFrag, isStdVecEraseFrag,
+  isVecEraseSumEntryFrag, isDfsGrowFrag,
 ]
 
 /-- The admission allowlist: every family the slot machine lowers,
@@ -136,6 +141,7 @@ def isAccLeaf (f : CirFunc) : Bool :=
   isAccCtorFrag f || isAccAddFrag f || isAccGetFrag f || isAccDtorFrag f ||
   isAccMoveCtorFrag f
 
+set_option maxRecDepth 8192 in
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
 def lowerBodyNames (f : CirFunc) (params : List Param)
@@ -253,6 +259,22 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isStdVecConstructFrag f then ["t", "p", "v"]
     else if isStdVecRelocFrag f then ["src", "dst", "first", "last", "result"]
     else if isStdVecGrowCapacityFrag f then ["t"]
+    else if isStdVecShiftBackFrag f then ["t", "first", "last", "result"]
+    else if isStdVecShiftDownFrag f then ["t", "first", "last", "result"]
+    else if isStdVecReallocInsertFrag f then ["t", "pos", "x"]
+    else if isStdVecEmplaceBackFrag f then ["t", "x"]
+    else if isStdVecPushBackFrag f then ["t", "x"]
+    else if isVecPushSumEntryFrag f then []
+    else if isStdVecReserveFrag f then ["t", "n"]
+    else if isVecReserveSumEntryFrag f then []
+    else if isStdVecInsertAuxFrag f then ["t", "pos", "x"]
+    else if isStdVecInsertRvalFrag f then ["t", "pos", "x"]
+    else if isStdVecInsertFrag f then ["t", "pos", "x"]
+    else if isVecInsertSumEntryFrag f then []
+    else if isStdVecEraseCoreFrag f then ["t", "pos"]
+    else if isStdVecEraseFrag f then ["t", "pos"]
+    else if isVecEraseSumEntryFrag f then []
+    else if isDfsGrowFrag f then ["m", "vis", "st", "n", "src"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -414,6 +436,22 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isStdVecConstructFrag f then some ([vecBlk, u64len, i32own], some (.vecBlock)) else none,
     fun f => if isStdVecRelocFrag f then some ([vecBlk, vecBlk, u64len, u64len, u64len], some (.vecBlock)) else none,
     fun f => if isStdVecGrowCapacityFrag f then some ([vecBlk], some (.u 64)) else none,
+    fun f => if isStdVecShiftBackFrag f then some ([vecBlk, u64len, u64len, u64len], some (.vecBlock)) else none,
+    fun f => if isStdVecShiftDownFrag f then some ([vecBlk, u64len, u64len, u64len], some (.vecBlock)) else none,
+    fun f => if isStdVecReallocInsertFrag f then some ([vecBlk, u64len, i32own], some (.vecBlock)) else none,
+    fun f => if isStdVecEmplaceBackFrag f then some ([vecBlk, i32own], some (.vecBlock)) else none,
+    fun f => if isStdVecPushBackFrag f then some ([vecBlk, i32own], some (.vecBlock)) else none,
+    fun f => if isVecPushSumEntryFrag f then some ([], some (.i 32)) else none,
+    fun f => if isStdVecReserveFrag f then some ([vecBlk, u64len], some (.vecBlock)) else none,
+    fun f => if isVecReserveSumEntryFrag f then some ([], some (.i 32)) else none,
+    fun f => if isStdVecInsertAuxFrag f then some ([vecBlk, u64len, i32own], some (.vecBlock)) else none,
+    fun f => if isStdVecInsertRvalFrag f then some ([vecBlk, u64len, i32own], some (.vecBlock)) else none,
+    fun f => if isStdVecInsertFrag f then some ([vecBlk, u64len, i32own], some (.vecBlock)) else none,
+    fun f => if isVecInsertSumEntryFrag f then some ([], some (.i 32)) else none,
+    fun f => if isStdVecEraseCoreFrag f then some ([vecBlk, u64len], some (.vecBlock)) else none,
+    fun f => if isStdVecEraseFrag f then some ([vecBlk, u64len], some (.vecBlock)) else none,
+    fun f => if isVecEraseSumEntryFrag f then some ([], some (.i 32)) else none,
+    fun f => if isDfsGrowFrag f then some ([vecBlk, vecBlk, vecBlk, u64len, u64len], some (.u 64)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

@@ -18,9 +18,9 @@ Deferred with loud fallback (documented divergences, all caught by
 dual-run when the owning family migrates):
 - `isVecGrowShape` / `isXorNShape` / `isChacha20EncryptShape` /
   `isAliasCondShape` / `isListAppendShape` / `isListMergeShape`
-  writer+reader exemptions (growth shifts/crypto/list; `sum_two`
+  writer+reader exemptions (crypto/list; `sum_two`
   ports its exemption with 2.16; `bst_inorder` with 2.35; the 2.36
-  growth leaves with 2.36).
+  growth leaves with 2.36, the shifts with 2.37).
 - `cir.cleanup` / `cir.trap` / `cir.switch` / non-plumbing
   `cir.get_global` / `cir.br` exemptions (`Acc`/move/scope_early/
   opt-value/range-check/view/at/abort/switch shapes):
@@ -191,7 +191,8 @@ def forbiddenOpPreAST (f : CirFunc) (text : String) : Option String :=
   -- entry (twelve `get_global @abort` materializations of the
   -- noreturn abort; the old gate's `isAbortExemptText` pin).
   else if hasNonHeapGlobalAST f && !isStdVecRangeCheckFrag f &&
-      !isViewAtFrag f && !isIniLookupFrag f then
+      !isViewAtFrag f && !isIniLookupFrag f &&
+      !isStdVecReallocInsertFrag f && !isStdVecReserveFrag f then
     some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
   else if containsSubstr text "call_indirect" then
     some "function pointer (indirect call: no function pointers in v0.1)"
@@ -239,7 +240,9 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
     match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
         isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
         isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f ||
-        isOptValueOpFrag f || isStdVecDtorFrag f || isStdVecUnitFrag f
+        isOptValueOpFrag f || isStdVecDtorFrag f || isStdVecUnitFrag f ||
+        isVecPushSumEntryFrag f || isVecReserveSumEntryFrag f ||
+        isVecInsertSumEntryFrag f || isVecEraseSumEntryFrag f
       then none else forbiddenOpMidAST f) with
     | some w => some w
     | none => forbiddenOpPostAST f text
@@ -320,9 +323,14 @@ def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
   else .ok ()
 
 /-- Full safety pre-pass in old order: wiring, forbidden ops, alias
-    discipline, small widths. -/
+    discipline, small widths. The shift chains (`move_backward` /
+    `std::move` families) are early arms in the old gate — a match
+    admits before every shape-independent check — so they bypass
+    the pre-pass exactly as the old gate does (all other 2.37
+    composers pass the pre-pass vacuously: empty oracle params). -/
 def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
-  if f.sig.name != o.funcName then
+  if isStdVecShiftBackFrag f || isStdVecShiftDownFrag f then .ok ()
+  else if f.sig.name != o.funcName then
     let msg :=
       s!"out-of-subset: oracle fact is for '{o.funcName}', not '{f.sig.name}' (wiring error; refusing to translate)"
     rejectAt f.sig.name RejectCode.outOfSubset msg
@@ -344,7 +352,8 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
       if hasSmallWidthAST f && !isStdVecRangeCheckFrag f &&
           !isViewBeginFrag f && !isViewEndFrag f && !isViewAtFrag f &&
           !isViewSumFrag f && !isIniLookupFrag f &&
-          !isStdVecCheckLenFrag f then
+          !isStdVecCheckLenFrag f && !isStdVecReallocInsertFrag f &&
+          !isStdVecReserveFrag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg
