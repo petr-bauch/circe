@@ -3,7 +3,9 @@
 -- Usage:
 --   lake exe circe-emit -- --in <file.cir> --out <file.lean> [--func <name>]
 --
--- Reads raw CIRGen text, validates every defined function, and
+-- Reads raw CIRGen text, lowers every defined function through
+-- `Lower.lowerModule` (the compositional pipeline; the old
+-- `validateModule` gate stays as the test oracle only), and
 -- writes the selected function's emitted Lean file. Oracle facts:
 -- repeatable `--fact name=verdict` flags win; every defined
 -- function without one defaults to `.unknown` (the N4a precedent
@@ -17,6 +19,10 @@
 -- against the output (see `examples/hello/`).
 import Circe.Validator
 import Circe.Emit
+import Circe.Lower
+import Circe.CirParse
+
+open CirParse
 
 /-- `--flag value` lookup. -/
 def getArg : List String → String → Option String
@@ -48,20 +54,22 @@ def main (args : List String) : IO Unit := do
   let some inF := getArg args "--in" | throw (IO.userError usage)
   let some outF := getArg args "--out" | throw (IO.userError usage)
   let text ← IO.FS.readFile inF
-  let some mod := parseModule text
-    | throw (IO.userError
-        "circe-emit: rejected:\nmodule: [outOfSubset] out-of-subset: parse failed: no `cir.func` signature found")
+  let mod ← match parseCirModule text with
+    | .error e => throw (IO.userError
+        s!"circe-emit: rejected:\nmodule: [outOfSubset] out-of-subset: parse failed: {e}")
+    | .ok m => pure m
   let mut facts : List OracleFact := []
   for fs in getArgs args "--fact" do
     facts := (← parseFact fs) :: facts
   -- Default: `.unknown` for every defined function without an
   -- explicit fact (the N4a precedent — pure by-value functions
   -- have no single-ref params, so the module default cannot kick
-  -- in; shape validation still enforces everything).
-  for raw in mod.funcs.filter isFuncDef do
-    if !(facts.any (fun f => f.funcName == raw.name)) then
-      facts := ⟨raw.name, .unknown⟩ :: facts
-  let results := validateModule text facts
+  -- in; shape validation still enforces everything). The new
+  -- parser keeps only definitions, so no declaration filter.
+  for f in mod.funcs do
+    if !(facts.any (fun g => g.funcName == f.sig.name)) then
+      facts := ⟨f.sig.name, .unknown⟩ :: facts
+  let results := Lower.lowerModule text facts
   let errs := results.filterMap fun (name, res) =>
     match res with
     | .error rej =>

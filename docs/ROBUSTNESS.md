@@ -1360,6 +1360,19 @@ Notable findings:
   by the cone case as `empty-identical`.
 
 
+## Cutover — `circe-emit` runs the new pipeline (2026-12-11): done
+
+`tools/EmitCli.lean` now parses with `parseCirModule` and
+lowers through `Lower.lowerModule` (CLI flags, fact
+defaulting, and messages unchanged — parity makes the
+switch behavior-preserving). The old `validateModule` gate
+stays as the dual-run test oracle with its Golden*
+regression suites frozen; `LowerParity` remains the parity
+proof. Verified by the frontend pin (re-emit `add.cir`,
+byte-identical to the committed emission) plus the full
+gate `707 jobs, 707 ok`.
+
+
 ## Step 2.39 — reject-message parity (2026-12-10): done
 
 The corpus-wide parity probe (every function under both
