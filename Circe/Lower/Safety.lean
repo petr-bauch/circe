@@ -122,6 +122,113 @@ def isRecoveredReaderParamAST (f : CirFunc) (p : RawParam) : Bool :=
 def isVecGrowErasedParamAST (f : CirFunc) (p : RawParam) : Bool :=
   isVecGrowFrag f && isErasedIntPtrAST p
 
+/-- Checked `value()` without a guard (mirrors
+    `isOptValueUnguardedShape`): the exact `opt_val_guarded`
+    2-site shape admits; this bare `.value()` call rejects with
+    the dedicated O1 message. -/
+def isOptValueUnguardedAST (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [o] =>
+    isPtrType o.ctype && o.singleRef &&
+    containsSubstr o.ctype "rec_std3A3Aoptional3Cint3E" &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKRSt8optionalIiE5valueEv" &&
+    !callsFuncAST f "_ZNKSt8optionalIiE9has_valueEv"
+  | _ => false
+
+/-- Width/sign class of an int type (mirrors `intClass`). -/
+def intClassAST (t : String) : Nat :=
+  if isI32 t then 0 else if isU32 t then 1
+  else if isI64 t then 2 else if isU64 t then 3 else 4
+
+/-- Leaf skeleton for arithmetic (mirrors `arithLeafSkeleton`). -/
+def arithLeafSkeletonAST (f : CirFunc) : Bool :=
+  let text := renderNormFunc f
+  noBCSwitchAST f &&
+  !hasNonHeapCallAST f &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.for" &&
+  !f.allNames.contains "cir.if" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.cond_br" &&
+  !f.allNames.contains "cir.ptr_stride" &&
+  !f.allNames.contains "cir.get_member" &&
+  !containsSubstr text "malloc" &&
+  !containsSubstr text "realloc" &&
+  !containsSubstr text "cir.call @free(" &&
+  !containsSubstr text "_Znwm" &&
+  !containsSubstr text "_ZdlPvm"
+
+/-- Generic caller shape (mirrors `isGenericCallerShape`): at least
+    one direct call, scalar-int or by-value-view params, scalar-int
+    return, no forbidden constructs. Only the unknown-callee
+    rejection half is ported (admission stays 2.25). -/
+def isGenericCallerAST (f : CirFunc) : Bool :=
+  let text := renderNormFunc f
+  !f.callTargets.isEmpty &&
+  f.sig.params.all (fun p =>
+    (p.ctype == "!s32i" || p.ctype == "!u32i" || p.ctype == "!u64i" || p.ctype == "!s64i") ||
+    (containsSubstr p.ctype "string_view" && !isPtrType p.ctype)) &&
+  (f.sig.ret == "!s32i" || f.sig.ret == "!u32i" || f.sig.ret == "!u64i" || f.sig.ret == "!s64i") &&
+  !["cir.for", "cir.while", "cir.cond_br", "cir.terminator",
+    "cir.malloc", "cir.free", "cir.new", "cir.delete",
+    "cir.get_member", "cir.get_element", "cir.ptr_stride",
+    "cir.cast", "cir.inttoptr", "cir.ptrtoint",
+    "cir.ternary", "cir.switch", "cir.break", "cir.continue",
+    "cir.goto", "cir.label", "cir.block",
+    "cir.try", "cir.catch", "cir.invoke", "cir.throw",
+    "cir.unreachable", "cir.yield",
+    "cir.call @abort(", "cir.call @_ZSt24__throw", "cir.call @llvm."].any
+    (containsSubstr text)
+
+/-- Unadmitted arithmetic leaf (mirrors `isUnadmittedArithLeaf`):
+    leaf-shaped with arithmetic but not an admitted single-op
+    leaf. Runs after every admission, so no exemptions. -/
+def isUnadmittedArithLeafAST (f : CirFunc) : Bool :=
+  let intParam := fun (p : RawParam) =>
+    !isPtrType p.ctype &&
+    (isI32 p.ctype || isU32 p.ctype || isI64 p.ctype || isU64 p.ctype)
+  let intRet := isI32 f.sig.ret || isU32 f.sig.ret || isI64 f.sig.ret || isU64 f.sig.ret
+  let leaf := intRet && arithLeafSkeletonAST f &&
+    !callsFuncAST f f.sig.name && 1 ≤ arithOpCountAST f
+  match f.sig.params with
+  | [x] => intParam x && leaf && intClassAST x.ctype == intClassAST f.sig.ret
+  | [a, b] => intParam a && intParam b && leaf &&
+    intClassAST a.ctype == intClassAST b.ctype && intClassAST a.ctype == intClassAST f.sig.ret
+  | _ => false
+
+/-- Cause phrase for unadmitted arithmetic (mirrors
+    `arithRejectWhy`; line-based on the canonical render, whose
+    one-op-per-line layout matches CIRGen's). -/
+def arithRejectWhyAST (f : CirFunc) : String :=
+  let lines := (renderNormFunc f).splitOn "\n"
+  let hasOp := fun (op : String) =>
+    lines.any (fun line => containsSubstr line op)
+  let hasTyped := fun (op : String) (tys : List String) =>
+    lines.any (fun line => containsSubstr line op &&
+      tys.any (fun ty => containsSubstr line ty))
+  let unsignedTys := ["!u32i", "!u64i", "<u, 32>", "<u,32>", "<u, 64>", "<u,64>"]
+  if 2 ≤ arithOpCountAST f then
+    s!"combines {arithOpCountAST f} arithmetic ops in one function — single-op leaves admit exactly one (`add`/`incr`/`add64`/`addu64`/`neg`/`sdiv`/`xor_u32`/`and_u32`/`or_u32`/`shl_u32`/`shr_u32`)"
+  else if hasTyped "cir.div " unsignedTys then
+    "unsigned division (`cir.div` on unsigned) is not admitted — only signed `sdiv` on `!s32i`"
+  else if hasTyped "cir.rem " unsignedTys then
+    "unsigned remainder (`cir.rem` on unsigned) is not admitted"
+  else if hasOp "cir.rem " then
+    "signed remainder (`cir.rem`) is not admitted — only `sdiv`"
+  else if hasOp "cir.sub " then
+    "subtraction (`cir.sub`) is not admitted — neither the `nsw` signed nor the wrapping unsigned spelling has a leaf"
+  else if hasOp "cir.mul " then
+    "multiplication (`cir.mul`) is not admitted outside the unsigned wrapping leaves — neither the `nsw` signed spelling nor a standalone leaf exists"
+  else if hasOp "cir.shift" then
+    "shifts (`cir.shift`) outside the `u32` single-op `shl_u32`/`shr_u32` leaves are not admitted"
+  else if hasOp "cir.and " || hasOp "cir.or " || hasOp "cir.xor " then
+    "bitwise ops (`cir.and` / `cir.or` / `cir.xor`) outside the `u32` single-op leaves are not admitted"
+  else if hasOp "cir.minus" then
+    "unary minus without `nsw` (wrapping negation overflow is UB in C: mark the op `nsw` for the `neg` leaf)"
+  else
+    "unwired arithmetic op (no leaf admits this spelling)"
+
 /-- `singleBarePointer`: exactly one oracle-governed pointer that is
     bare (no `noalias`, no single-reference triple, not an erased
     growth offset). -/
@@ -289,6 +396,24 @@ def lowerAlias (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
     message, and the deferred sequential-reborrow shape (each with
     the byte-identical old message). -/
 def lowerPostChecks (f : CirFunc) (_o : OracleFact) : Except Rejection Unit :=
+  -- Late-gate rejections, in old relative order (all three precede
+  -- the old escape/oob checks, so they precede the mirrored
+  -- post-checks below): the unguarded-`value` O1 message, the
+  -- arithmetic-leaf message, and the admitted-call-shapes
+  -- message. Each mirrors its old arm exactly.
+  if isOptValueUnguardedAST f then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' calls the checked `std::optional::value` leaf with no `has_value` guard: the disengaged throw path (`noreturn` `__throw_bad_optional_access` + `cir.trap` in the callee) is live on a disengaged optional — guard with `has_value` and return a sentinel on disengaged (the 2-site `opt_val_guarded` shape: `has_value` + `.value()` + one-sided `cir.if` + `-1` sentinel only; see docs/SUBSET.md)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else if isUnadmittedArithLeafAST f then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' uses integer arithmetic outside the admitted single-op leaves: {arithRejectWhyAST f} (see docs/SUBSET.md)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else if hasNonHeapCallAST f && !containsSubstr (renderNormFunc f) "realloc" then
+    let msg :=
+      s!"out-of-subset: function '{f.sig.name}' uses function call outside the admitted call shapes (S1: calls into `add`/`sum_array` with the exact `add_caller`/`sum_caller` shapes only; N4a: single-site 2-`i32` calls into the known overload leaves `_Z3addii` / `_ZN2ns3addEii` only; N4c: single-site 2-`i32` / 2-`i64` calls into the known template-instantiation leaves `_Z4taddIiET_S0_S0_` / `_Z4taddIlET_S0_S0_` only; N4d-i: the single-site `operator[]` call into the `_S_ref` leaf and the 4-site `array_sum` entry into `operator[]` only; M2b/N4b: the exact `Acc` leaf/entry call multisets only), outside the Ownable-C subset (see docs/SUBSET.md)"
+    rejectAt f.sig.name RejectCode.outOfSubset msg
+  else
   let frees := f.callTargets.filter (fun c => c == "free" || c == "_ZdlPvm")
   if isPtrType f.sig.ret && !frees.isEmpty then
     let msg :=

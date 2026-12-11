@@ -1320,3 +1320,41 @@ Notable findings:
   wiring-masked admits (2.36), single-fact modules show
   phase-1 truth, and phase-2-only admits (`ini or/get2`)
   need the caller fixpoint, not frags.
+
+
+## Step 2.39 — reject-message parity (2026-12-10): done
+
+The corpus-wide parity probe (every function under both
+verdicts; old vs new on admit/reject, reject code, exact
+message, and emit bytes) found 12 divergences, zero
+surprises: 4 `ini` gaps (phase-2 fixpoint admits, deferred
+to the 2.25 caller-fixpoint work) and 8 message diffs in 4
+groups, all ported. New mirrors in `Safety.lean`:
+`isOptValueUnguardedAST` + the dedicated O1 message,
+`isUnadmittedArithLeafAST` + `arithRejectWhyAST` (line-based
+on the canonical render, whose one-op-per-line layout
+matches CIRGen's), and the admitted-call-shapes message —
+all three prepended to `lowerPostChecks` in old relative
+order. Plus `isGenericCallerAST` (rejection half only) and a
+`rewriteUnknownCall` extension that reproduces the old
+finalize replacement (phase-1 rejection becomes the generic
+unknown-callee message for generic-caller-shaped functions).
+Also fixed: a missing `@realloc` plumbing exemption in
+`hasNonHeapGlobalAST` (pre-existing bug, exposed by
+`vec_realloc`). Parity probe is clean except the 4 `ini`
+gaps; `LOWERPARITY-OK checks=1476`, sweep 546, full gate
+`707 jobs, 707 ok`.
+
+Notable findings:
+- Reject-message parity needs the same mirror discipline
+  as admission: the three messages are byte-compared, and
+  the suite's existing reject cases plus the probe pin
+  them. Order matters — the three checks precede the
+  escape/oob/get_member checks exactly as the old arms do.
+- The generic-caller finalize replacement is separable:
+  its rejection half (shape predicate + rewrite) ports
+  without the admission fixpoint, closing `robust_caller`
+  while `ini or/get2` admission stays 2.25.
+- `renderNormFunc` preserves the needles the old text pins
+  (`cir.cast integral`, `!u32i`, call spellings), but drops
+  spaces (`!s8i-> !s32i`) — re-derive, don't assume.

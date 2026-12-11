@@ -560,14 +560,19 @@ def rewriteUnknownCall (defined : List String) (f : CirFunc)
   match r with
   | .ok _ => r
   | .error e =>
-    if e.message != (genericFallback f.sig.name).message then r
-    else
-      let unknown := f.callTargets.find? fun c =>
-        c != f.sig.name && !(defined.contains c) &&
-        !(knownRuntimeCallees.contains c)
-      match unknown with
-      | none => r
-      | some u => .error
+    -- The old finalize replaces any phase-1 rejection (including the
+    -- call-shapes message) with the unknown-callee message for
+    -- generic-caller-shaped functions; otherwise the phase-1
+    -- rejection stands.
+    let unknown := f.callTargets.find? fun c =>
+      c != f.sig.name && !(defined.contains c) &&
+      !(knownRuntimeCallees.contains c)
+    match unknown with
+    | none => r
+    | some u =>
+      if e.message != (genericFallback f.sig.name).message &&
+          !isGenericCallerAST f then r
+      else .error
           { func := f.sig.name, code := .outOfSubset,
             message := s!"generic caller '{f.sig.name}' calls unknown function '{u}' (callee must be defined in the module)" }
 
