@@ -11,17 +11,26 @@ one: a viable verification platform for the subset of C/C++
 amenable to Aeneas-style translation to Lean, with tactic and
 spec support for proving properties of the emitted code.
 
-State (2026-12-05, `main` at `20decd7`, gate 671/671): pillars
-1–2 are closed, pillar 3 has thin but real reuse, pillar 4 has a
-vendored Iris frame rule under a native-first policy, and pillar
-5 is closed (P5.1 INI core, P5.2 `ini_multi` +
+State (2026-12-11, `main` at `0b78dc1`, gate 707/707, 192 spec
+stubs): pillars 1–2 are closed, pillar 3 has thin but real reuse,
+pillar 4 has a vendored Iris frame rule under a native-first
+policy, and pillar 5 is closed (P5.1 INI core, P5.2 `ini_multi` +
 generic caller admission, P5-close harness boundary — see
-`DELIVERED.md` §§ P5.1, P5.2, P5-close).
+[DELIVERED.md](DELIVERED.md) §§ P5.1, P5.2, P5-close). Milestones
+G, S, P5-close, U, and C are delivered; milestone R (Dijkstra)
+is delivered through its kernel, facade, and Bellman–Ford second
+consumer (shell + R5 measurement remain); and the compositional
+lowering (Steps 0–2.40 + cutover, [ROBUSTNESS.md](ROBUSTNESS.md))
+has replaced `validateModule` as the user-facing pipeline, with
+the old gate frozen as the dual-run oracle.
 De-risk verdicts for everything below live in
-`docs/SPIKES-2026-12.md` (D1–D4, report-only, 2026-12-05). Work
-is organised as closed pillars, the largest missing areas, and
-six anchored milestones (G, S, P5-close, U, C, R) in dependency
-order. Each slice still follows the standing convention below.
+[SPIKES-2026-12.md](SPIKES-2026-12.md) (D1–D4, report-only,
+2026-12-05), [SPIKES-C-2026-12.md](SPIKES-C-2026-12.md) (C), and
+[SPIKES-R-2026-12.md](SPIKES-R-2026-12.md) (R-F1 fragility).
+Work is organised as closed pillars, the largest missing areas,
+and six anchored milestones (G, S, P5-close, U, C, R) in
+dependency order, plus the delivered robustness/lowering track.
+Each slice still follows the standing convention below.
 
 ## Closed tracks
 
@@ -30,16 +39,16 @@ order. Each slice still follows the standing convention below.
 Delivered: the C pipeline with proved memory transfer (M3a–M3c),
 C control-flow hardening (S3a), 64-bit widths (S3b), arithmetic +
 switch gaps (N6), lifetime-evidence work (L1–L5), the ChaCha20
-stream program (K6), and sixteen dynamic shapes — thirteen
+stream program (K6), and seventeen dynamic shapes — fourteen
 one-pointer list shapes (reversal, length/append, push-front,
 erase, find, deep copy, clear, sorted insert, sorted merge,
-filter, unique, rotation) and the three-shape BST kit
-(`bst_search` / `bst_insert` / `bst_inorder`). Nothing open.
-Remaining proposals `list_middle` (two-speed chase) and
-`list_reverse_copy` (allocating reverse) stay approved-but-queued
-behind milestone G, which should make them cheaper; either may be
-pulled forward as a G consumer. See `DELIVERED.md` §§ M3, S3, N6,
-L–L5, L-ptr, L-ptr2, P1-*, N15, K6.
+filter, unique, rotation, and the milestone-G two-speed
+`list_middle`) and the three-shape BST kit
+(`bst_search` / `bst_insert` / `bst_inorder`). Nothing open
+except the queued proposal `list_reverse_copy` (allocating
+reverse, generalising the `ListCopy` chase), held as the
+follow-up G consumer. See [DELIVERED.md](DELIVERED.md) §§ M3,
+S3, N6, L–L5, L-ptr, L-ptr2, P1-*, N15, K6, G6-middle.
 
 ### Pillar 2 — STD for C++ (closed)
 
@@ -51,9 +60,11 @@ reverse-copy, partition-copy, mismatch/search/find), STL-free
 C++-lite admission (M2a–M2c) with proved transfer (M3d),
 `string_view` loops, `std::array` insertion sort, binary search,
 two-sum, crypto over `std::array` (K1–K5), Kadane, BFS, DFS
-family, and the G-track vector idioms. Nothing open. See
-`DELIVERED.md` §§ P2-M1..M21, N7, N9, V1, V2, W, M, C, R, S, T,
-K1–K5, Kadane, B, J, H, G1–G5a.
+family, and the G-track vector idioms. The graph line continues
+in milestone R (Dijkstra kernel + Bellman–Ford consumer, below).
+Nothing open. See [DELIVERED.md](DELIVERED.md) §§ P2-M1..M21,
+N7, N9, V1, V2, W, M, C, R, S, T, K1–K5, Kadane, B, J, H,
+G1–G5a, R.
 
 ### Pillar 3 — Human-readable/writable proofs (open only on triggers)
 
@@ -62,17 +73,21 @@ the Hoare rule library with 23 counted galleries, program-level
 rules (P3a–e), the frontend MVP (`circe-emit` +
 `examples/hello/`), user tactics (U1), the modular-proof harness
 (U2), lemma packs (U3: `CheckedIx` extracted; squeeze pack in
-`Circe/Lemmas/TwoCursor.lean`), contract facades for
+[Circe/Lemmas/TwoCursor.lean](../Circe/Lemmas/TwoCursor.lean),
+plus `GuardIx` from milestone R), contract facades for
 `vec_unique` / `vec_unique_copy` (`Circe/Contracts/`), the
-fold-end tactic (T1), and generator tooling. See `DELIVERED.md`
-§§ N5, N8, H1–H5, P3a–f, U1–U3, T1 and `docs/VERIFYING.md`.
+fold-end tactic (T1), and generator tooling. Milestone G
+(below) industrialised the facades to 13 (+ Dijkstra /
+Bellman–Ford = 15) with `contract-*` regression jobs. See
+[DELIVERED.md](DELIVERED.md) §§ N5, N8, H1–H5, P3a–f, U1–U3,
+T1, G0–G6 and [VERIFYING.md](VERIFYING.md).
 
 Open triggers only (unchanged): `LoopOob` brick graduation at a
 third short-read-loop use; rule-of-three harvests for the third
 checked-add arity, third transfer-leg use, and third countdown
-shape. The structural gap — facades and packs cover only a
-fraction of the delivered shapes — is no longer trigger-gated;
-it is milestone G below.
+shape. The structural gap (facade/pack coverage) was milestone
+G, now delivered; remaining coverage grows only through priced
+consumers such as `list_reverse_copy`.
 
 ### Pillar 4 — Iris separation logic (native first, Iris on fallback)
 
@@ -82,44 +97,53 @@ MoSeL/classical Iris provides points-to over reified `Mem` and the
 reusable frame rule (`frame_memStore_cells`,
 `store_frame_cellAtI`), with hypothesis-free CondDemo discharges
 (P4/P4-2). The second-conditional-shape escalation trigger stays
-armed, and the frame-rule cost-comparison spike (re-prove one
-native M16 framing leg through `frame_memStore_cells`, record the
-proof-size delta) stays proposed as G's first measurement. What
-this pillar does *not* yet provide — invariants, ghost state, any
-concurrency — is spike D1's verdict and milestone C's problem;
-see `docs/SPIKES-2026-12.md` D1.
+armed; the frame-rule cost-comparison spike ran as G1 (native wins
+3× on the keep leg, [G1-frame-comparison.md](G1-frame-comparison.md)).
+Milestone C (below, delivered) adds the second Iris instance —
+invariants + full-ownership ghost state in `Circe/Iris/Conc/` —
+beside the classical one, which is untouched. General concurrency
+beyond the C v1 subset (relaxed atomics, `volatile`, fences,
+multi-cell protocols) remains gated on its own D-style spike;
+see [SPIKES-2026-12.md](SPIKES-2026-12.md) D1 and
+[SPIKES-C-2026-12.md](SPIKES-C-2026-12.md).
 
-## Largest missing areas (2026-12-05 assessment)
+## Largest missing areas (2026-12-11 reassessment)
 
-1. **Concurrency: no model at all.** No threads, atomics,
-   `volatile`, locks, or happens-before anywhere in the admitted
-   subset (`SUBSET.md` rejects atomics/`volatile` loudly); both
-   evaluators are sequential under one fuel budget. This is the
-   only gap that can invalidate the transfer theorem's shape
-   rather than extend it. (Spike D1.)
-2. **Unsafe aliasing and pointer manipulation.** Admission still
-   requires proved disjointness; may-alias mutable pointers,
-   interior/unbounded pointer arithmetic, and byte-level idioms
-   (int↔ptr casts, `void*`, unions, `memcpy`) are rejected, and
-   the word-level `Mem` has no bytes or layout. (Spike D2.)
-3. **Selective translation does not exist.** The locked P5
-   decision (translate-all / prove-selectively, emitter
-   spec-blind) has no mechanism for excluding irrelevant code:
-   `validate` is per-function exact-shape, so one unsupported
-   construct can reject a whole translation unit, and stubbed
-   callees currently reject instead of being contracted.
-   (Spike D3.)
-4. **Gallery scale.** Proof cost per shape is still largely
-   bespoke; 2 lemma packs + 2 contract facades cover the P1/P2
-   families while the INI core + callers cost ~9,500 proof lines
-   for three functions. Reuse, not admission breadth, is the
-   binding constraint. (Spike D4.)
-5. **Realistic surface.** Single compilation unit only;
-   `main`/`argc`/`argv`/stdin covered by the modeled shell +
-   native oracle (P5-close) rather than admitted IO; no float, no
-   multi-file linkage, no inheritance/vtables/exceptions
+The 2026-12-05 list is largely closed by G/S/P5-close/U/C/R and
+the lowering track; what remains is narrower:
+
+1. **Concurrency beyond v1.** Only the SC lock-bracketed
+   single-cell increment is admitted (`validateConc`, milestone
+   C); the two-thread SC flag protocol stays queued as the
+   stretch consumer, and relaxed atomics, `volatile`, fences,
+   and general thread creation remain rejected. Schedule-level
+   Iris lifting (per-step preservation → schedule induction) is
+   priced remainder, not built. (Spikes D1/C.)
+2. **Unsafe beyond the first idiom.** May-alias unconditional
+   writes are admitted (milestone U); interior/block-relative
+   pointer arithmetic (U2) and byte-level idioms (int↔ptr casts,
+   `void*`, unions, `memcpy`) still reject — the word-level
+   `Mem` has no bytes or layout, and each needs its own spike
+   with a named exemplar before any `Mem` redesign. (Spike D2.)
+3. **Front-end fragility.** The gate (old and new) is still a
+   recogniser for frozen program shapes: spike R-F1
+   ([SPIKES-R-2026-12.md](SPIKES-R-2026-12.md)) shows semantics-
+   preserving mutations (loop-form swap, branch reshape,
+   spilled temporary, increment idiom) reject loudly. The
+   compositional lowering (below) removes the string-parser
+   layer and makes each shape a `Frag` + `Body` pair, but does
+   not widen the subset; generic lowering over the admitted
+   constructs (dropping exact op counts) is the priced next
+   step, explicitly not bundled with subset widening.
+4. **Realistic surface.** Single compilation unit only;
+   `main`/`argc`/`argv`/stdin is the modeled shell + native
+   oracle (P5-close; Dijkstra shell queued under R); no float,
+   no multi-file linkage, no inheritance/vtables/exceptions
    (standing non-goals), templates monomorphized only.
-   (Pillar 5 below.)
+5. **Gallery tail.** 15 facades cover the main families, but
+   per-shape kernel cost is still bespoke for first-in-family
+   shapes (G6 `list_middle` 1,322 lines); the trend claim awaits
+   the `list_reverse_copy` second consumer.
 
 ## Milestones (dependency order)
 
@@ -391,9 +415,64 @@ slice, facade lines versus the G tier, and sliced vs full
 emitted lines at whole-program level; prior goldens
 byte-identical and the full gate green.
 
-Status 2026-12-05: proposed, not started. R0 is the next
-step; no corpus, validator, or emitter work lands before its
-verdict.
+Status 2026-12-11 (R verdict, see [DELIVERED.md](DELIVERED.md)
+§ R): delivered through the kernel, facade, and second
+consumer; shell + R5 remain. R0/R1a corpus + `isDijkstraShape`
+gate + Init/Select emitters; R1b full wiring (FragKind/Len78
+arm, render + spec templates, gate dispatch, native oracle,
+`DiffVecDijkstra`/`GoldenVecDijkstra`, spec stubs 191 → 192);
+R2 pure characterisation lemma + round/outer invariants +
+kernel labels + `dst` corollary (zero new `Mem` lemmas); R3
+path reconstruction + `dijkstra_contract` facade with
+`contract-vecdijkstra`, plus the `GuardIx` pack shared by the
+BFS/DFS/Dijkstra emitters. Shipped as the R4 consumer (the
+roadmap's Bellman–Ford fallback, promoted to a priced second
+kernel): `VecBellmanFord` round kernel (`bf_upper`/`bf_attain`/
+`bf_kernel`/`bf_facade`, chains bounded to `n+1` edges) reusing
+the Dijkstra chain kit unchanged, with `contract-vecbellmanford`.
+Gate 704/704 at the R head (707/707 at the current head).
+Remaining, in roadmap numbering: R4 whole-program shell
+(stdin/`argv` `main` in the P5-close mould, unreachable +
+malformed legs, brute-force cross-check) and R5 measurement
+closeout (milestone-S sliced spec over the shell entry,
+proof-line report) — neither started; the kernel result does
+not depend on them. Spike R-F1
+([SPIKES-R-2026-12.md](SPIKES-R-2026-12.md)) records the
+frozen-shape fragility this milestone priced.
+
+### Robustness track — compositional lowering (Steps 0–2.40 + cutover)
+
+Not one of the six anchored milestones: the front-end rebuild
+that spike R-F1 recommended (CONDITIONAL GO: generic lowering
+over the admitted subset, no subset widening in the same step).
+Delivered 2026-12-07..11 (see [ROBUSTNESS.md](ROBUSTNESS.md)
+per-step log and [DELIVERED.md](DELIVERED.md) § Lower):
+
+- Step 0: robustness baseline corpus + report-only harness
+  (accept 4/12, every rejection loud).
+- Step 1: structured CIR parser + normaliser (`CirAST` /
+  `CirParse` / `CirNorm`; `CIRPARITY-OK funcs=654
+  checks=30077`, norm idempotent, unknown ops reject loudly).
+- Steps 2.0–2.40: compositional `Circe.Lower` — safety pre-pass
+  (byte-identical rejection strings), signature lowering via
+  the module type table, slot machine + fused bodies per shape
+  family (`Frag/` admission, `Body/` lowering), table dispatch
+  (2.27) replacing the fused-chain nesting, phase-2 caller
+  fixpoint-lite for `ini_lookup_or`/`ini_get2` (2.40), and
+  reject-message parity (2.39). Dual-run parity against the old
+  gate on every corpus function: `LOWERPARITY-OK
+  checks=1486`, sweep 548 admits, zero divergences at the
+  cutover (admit/reject, code, exact message, emit bytes).
+- Cutover (2026-12-11, `0b78dc1`): `circe-emit` runs
+  `Lower.lowerModule`; `validateModule` stays as the dual-run
+  test oracle with its `Golden*` suites frozen. Frontend pin
+  byte-identical, gate 707/707.
+
+What this does *not* do: widen the admitted subset (each shape
+still needs its `Frag` + `Body` + proofs), or drop exact-shape
+admission — the R-F1 rejected mutations still reject, now
+through `Lower`. Generic lowering that drops op counts is the
+remaining priced step under “Largest missing areas” item 3.
 
 ## Guiding principle (locked)
 
@@ -420,14 +499,21 @@ compilation, and byte-level memory stay out until their milestone
 or spike above says otherwise — each re-enters only through a
 D-style spike with a named exemplar, never by silent admission.
 
-## Delivered reports (moved to `DELIVERED.md`)
+## Delivered reports (moved to [DELIVERED.md](DELIVERED.md))
 
-- Iris spike, P4 Phase 0/1, F2/S0–S4 dispositions — `DELIVERED.md`
-  "Iris spike report", "P4 Phase 0", "P4 Phase 1", "F2.", "S0–S4".
-- All S/M/N/K/H/A/B/G/R/S/T/J slices — `DELIVERED.md` under their
-  headers.
+- Iris spike, P4 Phase 0/1, F2/S0–S4 dispositions —
+  [DELIVERED.md](DELIVERED.md) "Iris spike report", "P4 Phase 0",
+  "P4 Phase 1", "F2.", "S0–S4".
+- All S/M/N/K/H/A/B/G/R/S/T/J slices — [DELIVERED.md](DELIVERED.md)
+  under their headers.
 - P1 list family + BST kit, P2 vector run, P3 program-level
-  rules, Frontend/U1–U3/T1 — `DELIVERED.md` under their headers.
+  rules, Frontend/U1–U3/T1 — [DELIVERED.md](DELIVERED.md) under
+  their headers.
 - Pillar 5: P5.1 INI core, P5.2 `ini_multi` + generic caller
-  admission — `DELIVERED.md` §§ P5.1, P5.2. R1 line-budget round
-  — `DELIVERED.md` § R1.
+  admission — [DELIVERED.md](DELIVERED.md) §§ P5.1, P5.2. R1
+  line-budget round — [DELIVERED.md](DELIVERED.md) § R1.
+- Milestones G, S, P5-close, U, C — [DELIVERED.md](DELIVERED.md)
+  §§ G0–G6, S, P5-close, U, C. Milestone R (Dijkstra +
+  Bellman–Ford) and the robustness/lowering track —
+  [DELIVERED.md](DELIVERED.md) §§ R, Lower (per-step log in
+  [ROBUSTNESS.md](ROBUSTNESS.md)).

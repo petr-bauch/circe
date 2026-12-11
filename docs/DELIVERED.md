@@ -3846,3 +3846,175 @@ two-thread SC flag protocol as stretch consumer; lifting the
 per-step Iris preservation to a schedule induction over
 `concOutcomes`; relaxed atomics/`volatile`/fences/byte-level
 memory (each needs its own D-style spike).
+
+## R. Milestone R — Dijkstra kernel + facade + Bellman–Ford consumer — DONE (kernel, 2026-12-06)
+
+The first larger realistic program beyond the INI testbed, through
+its kernel and facade; the whole-program shell (roadmap R4) and
+R5 measurement closeout remain queued and are not part of this
+verdict. Dense representation throughout: adjacency matrix `w`
+(`vector<int>`, `w[v * n + u]`, `0` = no edge), caller-provided
+`dist`/`prev`/`done` buffers, settled set recast from the G1
+visited gate. Input discipline locked: `1 ≤ n ≤ 64`, weights
+`1..99` or `0`, `INF = 1_000_000_000` (max simple-path cost
+`63 * 99 = 6237`, guarded relax only formed when `dist[u] ≠ INF`).
+
+R0/R1a — Corpus + gate + first emitters (`52abefd`): corpus
+`tests/cpp/dijkstra.cpp` + real CIRGen `tests/cir/dijkstra.cir`
+(957 lines, `cir-opt` VERIFY-OK), `isDijkstraShape` validator,
+and the Init (setup loop + seed) and Select (unsettled-minimum
+scan) emitters with agreement proofs
+(`Circe/Emit/VecDijkstra/Init.lean`, `Select.lean`). Composition
+verdict: monolithic entry (the generic caller is scalar-only at
+caller level, milestone U's U0 finding), as the roadmap's
+recorded fallback.
+
+R1b — Full wiring (`610df2e`..`9a3f7e8`, `369888c`): Relax /
+Settle / Walk / Outer / Tail emitters with body+loop agreement,
+entry theorem (`dijkstraEntry_ok`) + gate dispatch, `FragKind` +
+Len78 match arm, render + spec templates and emit dispatch,
+Dijkstra gate integration + native oracle
+(`circe_vec_dijkstra_native`) + `GoldenVecDijkstra` /
+`DiffVecDijkstra` suites; spec stubs 191 → 192. Outer-loop
+agreement by break/step body lemmas + fuel induction.
+
+R2 — Kernel proof (`fb5d690`, `c7e562d`): pure characterisation
+lemma in `Circe/Contracts/VecDijkstra` (+ `Labels` part) —
+`DPath` paths with `Nat` cost, `Option`-valued labels, the three
+conditions (`dist[src] = 0`, edge closure
+`dist[v] ≤ dist[u] + w(u,v)`, tight predecessor with strictly
+decreasing distances) proved exactly the shortest-path labels
+(lower bound by forward induction, attainment by strong
+induction on the label, no-path for unreachable), with no
+`BitVec`, no fuel. Round/outer invariants, kernel labels, and
+the single-destination `dst` corollary establish the three
+conditions at kernel exit; zero new `Mem` lemmas (the G-recipe
+target).
+
+R3 — Facade + pack (`d6d4277`, with R4 consumer): path
+reconstruction (walk `prev`-chain from `dst` to `src`, emitted
+forward) + `dijkstra_contract` facade in ideal vocabulary
+(rows as lists, costs as `Nat`, no `Env`/`Mem`/fuel beyond the
+entry bound) with `contract-vecdijkstra` regression job
+(`tests/lean/ContractVecDijkstra.lean`); line-budget split of
+`VecDijkstra.lean` into `Labels`/`Path` parts. New lemma pack
+`Circe/Lemmas/GuardIx.lean`, shared by the BFS/DFS/Dijkstra
+emitters (their `Head`/`Outer`/`Row` files refactored onto it).
+
+R4 consumer — Bellman–Ford second kernel (`d6d4277`): the
+roadmap's fallback promoted to a priced second consumer.
+`Circe/Contracts/VecBellmanFord.lean`: simultaneous-relaxation
+rounds over a dense `Nat` matrix with no settled set and no
+greedy invariant; `bf_upper` / `bf_attain` / `bf_kernel` /
+`bf_facade` (labels are `Option Nat`, chains bounded to
+`n + 1` edges, no cycle-removal argument), reusing the
+Dijkstra chain kit (`IsChain`/`chainCost`/`DPath`/
+`dpath_of_chain`) unchanged, with `contract-vecbellmanford`
+(`tests/lean/ContractVecBellmanFord.lean`).
+
+Fragility spike: `docs/SPIKES-R-2026-12.md` (R-F1) — eight
+semantics-preserving mutations of `dijkstra.cpp` through the
+real pipeline; renames/store-order/const-spelling accept with
+identical op vectors, predicate/temporary/loop-form/branch/
+increment mutations reject loudly (`outOfSubset`, never a silent
+mistranslation). Verdict: CONDITIONAL GO for generic lowering
+(the robustness track below); do not widen the subset in the
+same step.
+
+- Acceptance: full standing convention on the new corpus
+  (corpus → shape gate → emitter → goldens → tamper-checked
+  `DiffVecDijkstra` vs native → rejection/exactness rows →
+  gate stage); facade proves single-destination optimality +
+  path validity (oracle agreement alone does not close R2/R3);
+  prior goldens byte-identical; gate 704/704 `TEST-OK` at the
+  R head. Remainder: R4 shell (stdin/`argv` `main`, unreachable
+  answers `INF`, malformed aborts loudly, brute-force
+  cross-check) and R5 (milestone-S sliced spec over the shell
+  entry + proof-line report) — both queued, unstarted.
+
+## Lower. Robustness track — compositional lowering + cutover — DONE (2026-12-07..11)
+
+The front-end rebuild recommended by spike R-F1: replace the
+string-parser + exact-shape `validateModule` front end with a
+structured parser and a compositional CIR→CoreIR lowering, with
+exact parity as the acceptance bar and no subset widening.
+Per-step log (findings, counts, divergences) in
+[ROBUSTNESS.md](ROBUSTNESS.md); this is the summary entry.
+
+Step 0 — Baseline (`eea553f`, 2026-12-07): robustness corpus
+`tests/robust/*.cir` (12 single-function files + one
+definition-order pair) + report-only harness
+(`tests/lean/RobustBaseline.lean`, `robust-baseline` job).
+Baseline accept 4/12, expectations 12/12, every rejection loud;
+double emission byte-identical, definition-order invariant.
+
+Step 1 — Structured parser (`db9c63e`): `Circe/CirAST.lean`
+(`CirModule`/`CirFunc`/`CirOp`/`CirRegion`), `Circe/CirParse.lean`
+(tokenizer + fuel-bounded recursive descent, 44-op vocabulary +
+`cir.try`, unknown ops reject loudly with name + line), and
+`Circe/CirNorm.lean` (canonical SSA, sorted dicts, canonical
+rendering) beside the trusted string front end. Parity suite
+`tests/lean/CirParity.lean` (`cir-parity` job) over all 144
+`tests/cir` + `tests/robust` files: `CIRPARITY-OK funcs=654
+checks=30077`, norm idempotent everywhere.
+
+Step 2.0 — Module type table (`d2a64d3`): `!name` type aliases
+(multi-line) + `cir.global` names threaded into every
+`CirFunc`; parity extended (alias count/well-formedness, int-
+width spellings, global sites).
+
+Steps 2.1–2.38 — Compositional lowering (`Circe/Lower/`):
+safety pre-pass porting `forbiddenOp` + alias/writer+reader +
+small-width checks with byte-identical rejection strings;
+signature lowering via the type table; a slot machine (`var`
+denotes entry values, ternary → `tif`, stored `mutBorrow` slots
+functionalize) plus fused bodies for loop/call-heavy families.
+Admission is a separate AST-mirrored allowlist (`Frag/` per
+family: `Arith`, `Pair`, `Choose`, `Cls`, `Sum`, `Array`,
+`Span`, `View`, `Optional`, `Vec`/`VecScan`/`VecGrow`/
+`VecEntry`, `List`, `Crypto`, `Alias`, `Acc`, `Box`, …;
+`Body/` holds the fused + threaded bodies), so dual-run
+failures are loud, never silent. Slices in order: 2.1
+add/incr/choose slots, 2.2 struct (M2a/S2), 2.3 `wr_pair`,
+2.4 `cond_pair`, 2.5 64-bit adds, 2.6 N6 single-ops, 2.7
+`add_caller`, 2.8 `add3` ANF, 2.9 reborrowers, 2.10–2.12 M2b
+leaves/entries + `scope_early`/`move_acc`, 2.13–2.15 reject
+parity + `cls*` switch + `box_through`, 2.16 array-sum family,
+2.17 S3a loop trio, 2.18 array reads, 2.19 bare-pointer `incr`,
+2.20 `xor_n`, 2.21–2.22 array-sort monomorphs (×4, ×8), 2.23
+crypto trio, 2.24 alias entries, 2.25 span reads, 2.26 vector
+read path, 2.27 table dispatch + per-family `Frag` split
+(behavior-preserving; retires the 2.17 fused-chain debt), 2.28
+view/INI read path, 2.29 optional read path, 2.30 vec scan
+entries, 2.31 vec in-place entries, 2.32 vec multi-vector
+entries, 2.33 graph + sort entries (incl. `dijkstra`), 2.34
+list entries, 2.35 BST entries, 2.36 growth leaves, 2.37 growth
+composers/entries, 2.38 gap closure I (append/merge,
+`list_rev`, char-vec, callers, M1 entries).
+
+Steps 2.39–2.40 — Parity close (`84796c6`, `7e7641f`,
+2026-12-10..11): corpus-wide probe (every function, both
+verdicts; admit/reject, code, exact message, emit bytes) closed
+the last 12 divergences — reject-message parity
+(`Safety.lean`: opt-unguarded, arith-leaf, call-shape messages
++ generic-caller rewrite, in old arm order) and the phase-2
+caller fixpoint-lite (`settleCallers` over dedicated
+`ini_lookup_or`/`ini_get2` frags; `or` byte-identical, `get2`
+empty-emit parity via `buildCaller_get2_bridge`; new
+`checkLowerFacts` cone helper).
+
+Cutover (`0b78dc1`, 2026-12-11): `tools/EmitCli.lean`
+(`circe-emit`) now parses with `parseCirModule` and lowers
+through `Lower.lowerModule` (same flags, fact defaulting, and
+messages — parity makes it behavior-preserving). The old
+`validateModule` gate stays as the dual-run test oracle with
+its `Golden*` regression suites frozen; `LowerParity`
+(`tests/lean/LowerParity.lean`) remains the parity proof.
+
+- Acceptance: `LOWERPARITY-OK checks=1486`, corpus sweep 548
+  admits, zero divergences at cutover; frontend pin (re-emit
+  `add.cir`) byte-identical; full gate 707/707 `TEST-OK`, 192
+  spec stubs. Dual-run invariant going forward: any new shape
+  lands as `Frag` + `Body` + a `LowerParity` case, or it does
+  not land. The subset is unchanged — R-F1's rejected
+  mutations still reject, now through `Lower`.
