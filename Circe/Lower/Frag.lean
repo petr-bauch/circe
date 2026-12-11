@@ -44,6 +44,6 @@ open CirParse CirNorm
 def isExemptWriterReader (f : CirFunc) : Bool :=
   isChooseFrag f || isWrPairFrag f || isCondPairFrag f || isSumTwoFrag f ||
   isXorNFrag f || isChacha20EncryptFrag f || isBstInorderFrag f ||
-  isVecGrowFrag f
+  isVecGrowFrag f || isListAppendFrag f || isListMergeFrag f
 
 end Lower

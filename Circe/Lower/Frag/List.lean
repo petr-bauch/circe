@@ -733,4 +733,94 @@ def isBstInorderFrag (f : CirFunc) : Bool :=
     !containsSubstr (renderNormFunc f) "cir.unreachable"
   | _ => false
 
+/-- `list_append` (mirrors `isListAppendShape`): the noalias-only
+    writer pair — normalized node link, null-head early return,
+    tail chase, link swing. -/
+def isListAppendFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [head, nd] =>
+    noBCSwitchAST f &&
+    isNodePtrAST head &&
+    isNodePtrAST nd &&
+    (match ptrInner f.sig.ret with | some inner => inner == "!rec_Node" | none => false) &&
+    containsSubstr text "#cir.ptr<null>" &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.ternary" == 0 &&
+    f.countOp "cir.cmp" == 2 &&
+    countSubstrOcc text "cir.cmp ne" == 1 &&
+    countSubstrOcc text "cir.cmp eq" == 1 &&
+    f.countOp "cir.get_member" == 4 &&
+    f.countOp "cir.const" == 3 &&
+    f.countOp "cir.cast" == 0 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 0 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr text "nsw" &&
+    getMemberIdxCount f 0 == 0 &&
+    f.countOp "cir.alloca" == 4 &&
+    f.countOp "cir.load" == 13 &&
+    f.countOp "cir.store" == 8 &&
+    f.countOp "cir.call" == 0 &&
+    f.countOp "cir.break" == 0 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr text "cir.switch" &&
+    !containsSubstr text "cir.call @malloc" &&
+    !containsSubstr text "cir.call @free(" &&
+    !containsSubstr text "cir.call @_Znwm" &&
+    !containsSubstr text "cir.call @_ZdlPvm" &&
+    !containsSubstr text "cir.try" &&
+    !containsSubstr text "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `list_merge` (mirrors `isListMergeShape`): the noalias-only
+    sorted two-chain merge — null-entry early returns, seed pick,
+    chase with `slt` pick, remainder splice. -/
+def isListMergeFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    noBCSwitchAST f &&
+    isNodePtrAST a &&
+    isNodePtrAST b &&
+    (match ptrInner f.sig.ret with | some inner => inner == "!rec_Node" | none => false) &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.if" == 5 &&
+    f.countOp "cir.cmp" == 7 &&
+    countSubstrOcc text "cir.cmp ne" == 3 &&
+    containsSubstr text "cir.cmp le" &&
+    containsSubstr text "cir.cmp eq" &&
+    f.countOp "cir.ternary" == 1 &&
+    f.countOp "cir.get_member" == 13 &&
+    0 < getMemberIdxCount f 0 &&
+    0 < getMemberIdxCount f 1 &&
+    f.countOp "cir.const" == 6 &&
+    f.countOp "cir.cast" == 0 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 0 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr text "nsw" &&
+    !containsSubstr text "cir.ptr_stride" &&
+    f.countOp "cir.alloca" == 5 &&
+    f.countOp "cir.load" == 40 &&
+    f.countOp "cir.store" == 17 &&
+    f.countOp "cir.return" == 3 &&
+    f.countOp "cir.yield" == 3 &&
+    f.countOp "cir.call" == 0 &&
+    freeCallCountAST f == 0 &&
+    f.countOp "cir.get_global" == 0 &&
+    f.countOp "cir.break" == 0 &&
+    f.countOp "cir.continue" == 0 &&
+    !containsSubstr text "cir.switch" &&
+    !containsSubstr text "cir.call @malloc(" &&
+    !containsSubstr text "cir.call @free(" &&
+    !containsSubstr text "cir.call @_Znwm" &&
+    !containsSubstr text "cir.call @_ZdlPvm" &&
+    !containsSubstr text "realloc" &&
+    !containsSubstr text "cir.try" &&
+    !containsSubstr text "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
 end Lower

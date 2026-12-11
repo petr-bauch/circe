@@ -122,6 +122,12 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isStdVecIterNeFrag, isStdVecAllocFrag, isStdVecDeallocFrag,
   isStdVecDeallocGuardFrag, isStdVecConstructFrag, isStdVecRelocFrag,
   isStdVecGrowCapacityFrag, isStdVecShiftBackFrag, isStdVecShiftDownFrag,
+  isListAppendFrag, isListMergeFrag, isListRevFrag,
+  isCharVecRangeCheckFrag, isCharVecAtFrag, isCharVecAtMutFrag,
+  isCharMarkCountFrag, isCharVecIndexFrag,
+  isVecAllocEntryFrag, isVecCopySumEntryFrag,
+  isVecAllocU64EntryFrag, isVecReallocEntryFrag,
+  isUseAddFrag, isUseNsAddFrag, isUseTadd32Frag, isUseTadd64Frag,
   isStdVecReallocInsertFrag, isStdVecEmplaceBackFrag, isStdVecPushBackFrag,
   isVecPushSumEntryFrag, isStdVecReserveFrag, isVecReserveSumEntryFrag,
   isStdVecInsertAuxFrag, isStdVecInsertRvalFrag, isStdVecInsertFrag,
@@ -275,6 +281,22 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isStdVecEraseFrag f then ["t", "pos"]
     else if isVecEraseSumEntryFrag f then []
     else if isDfsGrowFrag f then ["m", "vis", "st", "n", "src"]
+    else if isListAppendFrag f then ["head", "nd"]
+    else if isListMergeFrag f then ["a", "b"]
+    else if isListRevFrag f then ["data", "nxt", "head", "n"]
+    else if isCharVecRangeCheckFrag f then ["s", "n"]
+    else if isCharVecIndexFrag f then ["s", "n"]
+    else if isCharVecAtFrag f then ["s", "n"]
+    else if isCharVecAtMutFrag f then ["s", "n"]
+    else if isCharMarkCountFrag f then ["m", "vis", "u"]
+    else if isVecAllocEntryFrag f then ["n"]
+    else if isVecCopySumEntryFrag f then ["n"]
+    else if isVecAllocU64EntryFrag f then ["n"]
+    else if isVecReallocEntryFrag f then ["n"]
+    else if isUseAddFrag f then ["x", "y"]
+    else if isUseNsAddFrag f then ["x", "y"]
+    else if isUseTadd32Frag f then ["x", "y"]
+    else if isUseTadd64Frag f then ["x", "y"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -326,6 +348,7 @@ def lowerSigSum (f : CirFunc) :
   let nodeObj : CType × BorrowRole := ((.struct "Node" [.i 32, .u 32]), .owned)
   let vecMut : CType × BorrowRole := ((.struct "std::vector<int>" [.u 64, .u 64, .u 64]), .mutBorrow 0)
   let i32own : CType × BorrowRole := ((.i 32), .owned)
+  let i64own : CType × BorrowRole := ((.i 64), .owned)
   let vecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
   let viewObj : CType × BorrowRole := ((.struct "std::string_view<char>" [.u 64, .u 64]), .sharedBorrow)
   let optObj : CType × BorrowRole := ((.struct "std::optional<int>" [.i 32, .bool]), .sharedBorrow)
@@ -452,6 +475,22 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isStdVecEraseFrag f then some ([vecBlk, u64len], some (.vecBlock)) else none,
     fun f => if isVecEraseSumEntryFrag f then some ([], some (.i 32)) else none,
     fun f => if isDfsGrowFrag f then some ([vecBlk, vecBlk, vecBlk, u64len, u64len], some (.u 64)) else none,
+    fun f => if isListAppendFrag f then some ([nodeObj, nodeObj], some nodeTy) else none,
+    fun f => if isListMergeFrag f then some ([nodeObj, nodeObj], some nodeTy) else none,
+    fun f => if isListRevFrag f then some ([vecMut, vecMut, u64len, u64len], some (.u 64)) else none,
+    fun f => if isCharVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isCharVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
+    fun f => if isCharVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isCharVecAtMutFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isCharMarkCountFrag f then some ([vecObj, vecMut, u64len], some (.i 32)) else none,
+    fun f => if isVecAllocEntryFrag f then some ([len], some (.u 32)) else none,
+    fun f => if isVecCopySumEntryFrag f then some ([len], some (.u 32)) else none,
+    fun f => if isVecAllocU64EntryFrag f then some ([u64len], some (.u 64)) else none,
+    fun f => if isVecReallocEntryFrag f then some ([len], some (.u 32)) else none,
+    fun f => if isUseAddFrag f then some ([i32own, i32own], some (.i 32)) else none,
+    fun f => if isUseNsAddFrag f then some ([i32own, i32own], some (.i 32)) else none,
+    fun f => if isUseTadd32Frag f then some ([i32own, i32own], some (.i 32)) else none,
+    fun f => if isUseTadd64Frag f then some ([i64own, i64own], some (.i 64)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,

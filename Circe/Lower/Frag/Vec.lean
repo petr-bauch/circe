@@ -4,6 +4,8 @@ Circe.Lower.Frag.Vec — N4d std::vector<int> leaves / entries admission predica
 Split out of `Circe.Lower.Shape` in 2.27 (behavior-preserving).
 -/
 import Circe.Lower.Shape
+import Circe.Lower.Frag.List
+import Circe.Lower.Frag.View
 
 namespace Lower
 
@@ -270,5 +272,377 @@ def isVecAtSetFrag (f : CirFunc) : Bool :=
     !callsFuncAST f "free" &&
     !f.allNames.contains "cir.unreachable"
   | _ => false
+
+/-- `realloc` call sites (mirrors `reallocCallCount`). -/
+def reallocCallCountAST (f : CirFunc) : Nat :=
+  (f.callTargets.filter (· == "realloc")).length
+
+/-- Non-heap, non-`realloc` calls (mirrors
+    `hasNonHeapNonReallocCall`: `malloc`/`free` plumbing plus the
+    M1c `realloc` are gated by the vec shapes instead). -/
+def hasNonHeapNonReallocCallAST (f : CirFunc) : Bool :=
+  !(f.callTargets.filter fun c =>
+    c != "malloc" && c != "free" && c != "_Znwm" && c != "_ZdlPvm" &&
+    c != "realloc").isEmpty
+
+/-- Char-width `operator[]` (mirrors `isCharVecIndexShape`): the
+    fused `stdVecIndexFunc` under the const name (the `s8`
+    pointee is the only difference from the int twin). -/
+def isCharVecIndexFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this, idx] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef && isStdVectorTypeAST this.ctype &&
+    isU64 idx.ctype && !isPtrType idx.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isS8AST inner | none => false) &&
+    f.countOp "cir.call" == 0 &&
+    !callsFuncAST f f.sig.name &&
+    f.countOp "cir.base_class_addr" == 2 &&
+    f.countOp "cir.get_member" == 2 &&
+    containsSubstr text "_M_impl" &&
+    containsSubstr text "_M_start" &&
+    f.countOp "cir.ptr_stride" == 1 &&
+    !f.allNames.contains "cir.const" &&
+    !f.allNames.contains "cir.cmp" &&
+    !f.allNames.contains "cir.cast" &&
+    !f.allNames.contains "cir.ptr_diff" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.do" &&
+    !f.allNames.contains "cir.unreachable" &&
+    !f.allNames.contains "cir.derived_class_addr"
+  | _ => false
+where text := renderNormFunc f
+
+/-- Char-width `_M_range_check` (mirrors
+    `isCharVecRangeCheckShape`): the fused `stdVecRangeCheckFunc`
+    under the const name. -/
+def isCharVecRangeCheckFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [s, n] =>
+    noBCSwitchAST f &&
+    isPtrType s.ctype && s.singleRef && isStdVectorTypeAST s.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    f.sig.ret == "" &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEE4sizeEv" &&
+    callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    f.countOp "cir.call" == 3 &&
+    containsSubstr text "cir.cmp ge" &&
+    !containsSubstr text "cir.cmp lt" &&
+    f.countOp "cir.if" == 1 &&
+    containsSubstr text "cir.get_global" &&
+    containsSubstr text "array_to_ptrdecay" &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIcSaIcEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIcSaIcEEixEm" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- Char-width guarded `at()` (mirrors `isCharVecAtShape`): the
+    fused `stdVecAtFunc` under the const name. -/
+def isCharVecAtFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [s, n] =>
+    noBCSwitchAST f &&
+    isPtrType s.ctype && s.singleRef && isStdVectorTypeAST s.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    isPtrType f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEE14_M_range_checkEm" &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEEixEm" &&
+    f.countOp "cir.call" == 2 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !f.allNames.contains "cir.cmp" &&
+    !f.allNames.contains "cir.if" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- Char-width guarded non-const `at()` (mirrors
+    `isCharVecAtMutShape`). -/
+def isCharVecAtMutFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [s, n] =>
+    noBCSwitchAST f &&
+    isPtrType s.ctype && s.singleRef && isStdVectorTypeAST s.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    isPtrType f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEE14_M_range_checkEm" &&
+    callsFuncAST f "_ZNSt6vectorIcSaIcEEixEm" &&
+    f.countOp "cir.call" == 2 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !f.allNames.contains "cir.cmp" &&
+    !f.allNames.contains "cir.if" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- Char-width visited-mark entry (mirrors `isCharMarkCountShape`):
+    the fused `vecMarkCountFunc` under the `mark_count_c` name —
+    the `s8` promotions pin the width. -/
+def isCharMarkCountFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [m, vis, u] =>
+    noBCSwitchAST f &&
+    isPtrType m.ctype && m.singleRef && isStdVectorTypeAST m.ctype &&
+    isPtrType vis.ctype && vis.singleRef && isStdVectorTypeAST vis.ctype &&
+    !isPtrType u.ctype && isU64 u.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEE2atEm" &&
+    callsFuncAST f "_ZNSt6vectorIcSaIcEE2atEm" &&
+    callsFuncAST f "_ZNKSt6vectorIcSaIcEE4sizeEv" &&
+    f.countOp "cir.call" == 4 &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.if" == 1 &&
+    f.countOp "cir.cmp" == 2 &&
+    containsSubstr text "cir.cmp lt" &&
+    containsSubstr text "cir.cmp ne" &&
+    (f.allOps.filter isNswAdd).length == 1 &&
+    f.countOp "cir.const" == 6 &&
+    f.countOp "cir.cast" == 2 &&
+    containsSubstr text "!s8i-> !s32i" &&
+    containsSubstr text "#cir.int<1>" &&
+    f.countOp "cir.alloca" == 6 &&
+    f.countOp "cir.load" == 14 &&
+    f.countOp "cir.store" == 9 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIcSaIcEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIcSaIcEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIcSaIcEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !containsSubstr text "cir.get_global" &&
+    !containsSubstr text "cir.mul" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- Index-linked in-place reversal (mirrors `isListRevShape`). -/
+def isListRevFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [data, nxt, head, n] =>
+    noBCSwitchAST f &&
+    isPtrType data.ctype && data.singleRef && isStdVectorTypeAST data.ctype &&
+    isPtrType nxt.ctype && nxt.singleRef && isStdVectorTypeAST nxt.ctype &&
+    !isPtrType head.ctype && isU64 head.ctype &&
+    !isPtrType n.ctype && isU64 n.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNSt6vectorIiSaIiEE2atEm" &&
+    f.countOp "cir.call" == 2 &&
+    f.countOp "cir.while" == 1 &&
+    f.countOp "cir.for" == 0 &&
+    f.countOp "cir.if" == 0 &&
+    f.countOp "cir.ternary" == 0 &&
+    f.countOp "cir.cmp" == 1 &&
+    countSubstrOcc text "cir.cmp ne" == 1 &&
+    f.countOp "cir.mul" == 0 &&
+    f.countOp "cir.add" == 0 &&
+    f.countOp "cir.sub" == 0 &&
+    !containsSubstr text "nsw" &&
+    f.countOp "cir.const" == 2 &&
+    f.countOp "cir.cast" == 2 &&
+    f.countOp "cir.alloca" == 9 &&
+    f.countOp "cir.load" == 14 &&
+    f.countOp "cir.store" == 12 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE2atEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNSt6vectorIiSaIiEEixEm" &&
+    !callsFuncAST f "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm" &&
+    !callsFuncAST f "_ZSt24__throw_out_of_range_fmtPKcz" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.unreachable"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `vec_alloc` (mirrors `isVecShape`). -/
+def isVecAllocEntryFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [n] =>
+    noBCSwitchAST f &&
+    isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    mallocCallCountAST f == 1 &&
+    !containsSubstr text "realloc" &&
+    !(1 < freeCallCountAST f) &&
+    containsSubstr text "cir.for" &&
+    containsSubstr text "cir.ptr_stride" &&
+    !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.switch"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `vec_copy_sum` (mirrors `isVec2Shape`). -/
+def isVecCopySumEntryFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [n] =>
+    noBCSwitchAST f &&
+    isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    mallocCallCountAST f == 2 &&
+    !(2 < freeCallCountAST f) &&
+    !containsSubstr text "realloc" &&
+    containsSubstr text "cir.for" &&
+    containsSubstr text "cir.ptr_stride" &&
+    !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.switch"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `vec_alloc_u64` (mirrors `isVec64Shape`). -/
+def isVecAllocU64EntryFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [n] =>
+    noBCSwitchAST f &&
+    isLengthType n.ctype && !isPtrType n.ctype &&
+    isU64 f.sig.ret &&
+    mallocCallCountAST f == 1 &&
+    !containsSubstr text "realloc" &&
+    !(1 < freeCallCountAST f) &&
+    containsSubstr text "cir.for" &&
+    containsSubstr text "cir.ptr_stride" &&
+    !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.switch"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `vec_realloc` (mirrors `isVecReallocShape`). -/
+def isVecReallocEntryFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [n] =>
+    noBCSwitchAST f &&
+    isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    mallocCallCountAST f == 1 &&
+    reallocCallCountAST f == 1 &&
+    !(1 < freeCallCountAST f) &&
+    containsSubstr text "cir.for" &&
+    containsSubstr text "cir.ptr_stride" &&
+    !hasNonHeapNonReallocCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.switch"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `use_add` (mirrors `isOverloadCallerShape` at `_Z3addii`). -/
+def isUseAddFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, y] =>
+    noBCSwitchAST f &&
+    isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
+    callsFuncAST f "_Z3addii" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `use_ns_add` (mirrors `isOverloadCallerShape` at
+    `_ZN2ns3addEii`). -/
+def isUseNsAddFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, y] =>
+    noBCSwitchAST f &&
+    isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
+    callsFuncAST f "_ZN2ns3addEii" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `use_tadd32` (mirrors `isOverloadCallerShape` at the 32-bit
+    `tadd` monomorph). -/
+def isUseTadd32Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, y] =>
+    noBCSwitchAST f &&
+    isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
+    callsFuncAST f "_Z4taddIiET_S0_S0_" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `use_tadd64` (mirrors `isOverloadCaller64Shape`). -/
+def isUseTadd64Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, y] =>
+    noBCSwitchAST f &&
+    isI64 x.ctype && isI64 y.ctype && isI64 f.sig.ret &&
+    callsFuncAST f "_Z4taddIlET_S0_S0_" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+where text := renderNormFunc f
 
 end Lower

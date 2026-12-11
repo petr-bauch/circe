@@ -942,6 +942,22 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isStdVecEraseFrag f then some (vecGrowEraseBody, .vecBlock) else none,
   fun f => if isVecEraseSumEntryFrag f then some (vecEraseSumEntryBody, .i 32) else none,
   fun f => if isDfsGrowFrag f then some (vecDfsGrowBody, .u 64) else none,
+  fun f => if isListAppendFrag f then some (listAppendEntryBody, nodeTy) else none,
+  fun f => if isListMergeFrag f then some (listMergeEntryBody, nodeTy) else none,
+  fun f => if isListRevFrag f then some (listRevEntryBody, .u 64) else none,
+  fun f => if isCharVecIndexFrag f then some (vecIndexEntryBody, .i 32) else none,
+  fun f => if isCharVecRangeCheckFrag f then some (vecRangeCheckEntryBody, .u 64) else none,
+  fun f => if isCharVecAtFrag f then some (vecAtEntryBody, .i 32) else none,
+  fun f => if isCharVecAtMutFrag f then some (vecAtEntryBody, .i 32) else none,
+  fun f => if isCharMarkCountFrag f then some (vecMarkCountEntryBody, .i 32) else none,
+  fun f => if isVecAllocEntryFrag f then some (vecAllocEntryBody, .u 32) else none,
+  fun f => if isVecCopySumEntryFrag f then some (vecCopySumEntryBody, .u 32) else none,
+  fun f => if isVecAllocU64EntryFrag f then some (vecAllocU64EntryBody, .u 64) else none,
+  fun f => if isVecReallocEntryFrag f then some (vecReallocEntryBody, .u 32) else none,
+  fun f => if isUseAddFrag f then some (useAddEntryBody, .i 32) else none,
+  fun f => if isUseNsAddFrag f then some (useNsAddEntryBody, .i 32) else none,
+  fun f => if isUseTadd32Frag f then some (useTadd32EntryBody, .i 32) else none,
+  fun f => if isUseTadd64Frag f then some (useTadd64EntryBody, .i 64) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

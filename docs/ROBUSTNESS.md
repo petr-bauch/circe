@@ -1271,3 +1271,52 @@ Notable findings:
 - Suite cost is dominated by the old gate's text scans
   (~14s per big-file case vs ~1.4s new); the plan's
   remaining steps should keep budgeting for it.
+
+
+## Step 2.38 — gap closure I (2026-12-10): done
+
+The corpus-wide gap probe (explicit-`unknown` + `noalias`
+facts over `tests/cir` + `tests/robust`, old vs new per
+function) found 40 gap pairs, zero surprises: 21 distinct
+functions in 6 families. Ported 19 — `list_append` /
+`list_merge` (noalias-only writer pairs, same split as
+`inorder`), the `list_rev` entry, the char-width vector
+family (`size` reuses the int frag; new frags for
+range-check/`at`/`at_mut`/`mark_count`, all sharing the int
+fused bodies), the overload/tadd caller entries, and the M1
+heap entries (`vec_alloc` (+leak spelling, same shape),
+`vec_copy_sum`, `vec_alloc_u64`, `vec_realloc`). Deferred:
+`ini_lookup_or` / `ini_get2`, which admit only via the
+phase-2 generic-caller fixpoint (the documented 2.25 gap —
+the new pipeline has no call-graph fixpoint yet). New frags
+in `Frag/List.lean` (append/merge) and `Frag/Vec.lean`
+(list_rev, char ×5, M1 ×4, callers ×4); new bodies in
+`Body/List.lean` (append/merge) and `Body/Vec.lean`
+(list_rev, M1 ×4, callers ×4); char leaves reuse the int
+bodies. Safety: the append/merge writer+reader exemption, a
+missing `@realloc` plumbing exemption in
+`hasNonHeapGlobalAST` (pre-existing bug, exposed by
+`vec_realloc`), and small-width / `get_global` exemptions for
+the char leaves. `LowerParity` dual-runs 38 new cases —
+`LOWERPARITY-OK checks=1476`, sweep 546 admits (529 + 17),
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- Char leaves need no new bodies: the old gate stamps the
+  int canonicals under the const-mangled names, so the new
+  frags map to the shared fused bodies and the dual-run
+  proves byte-identity. `size`/`operator[]` need no new
+  frag either — the int shapes already match char text
+  (verified by the mirror checker, not by assumption).
+- Two renderer facts worth recording: normalized casts
+  render as `!s8i-> !s32i` (space dropped before `->`),
+  and `countSubstrOcc` beats re-deriving per-variant AST
+  filters for `cir.cmp` kinds.
+- New-frag checklist (from the char-index escape-reject):
+  every frag needs allowlist + sig + names + fused-body
+  entries together — the suite catches a missing piece
+  loudly, but all four at once is cheaper.
+- Gap-probe regime matters: empty-fact modules hide
+  wiring-masked admits (2.36), single-fact modules show
+  phase-1 truth, and phase-2-only admits (`ini or/get2`)
+  need the caller fixpoint, not frags.

@@ -81,4 +81,193 @@ def vecAtSetEntryBody : CStmt :=
       (.return_ (.var "v")))
     .fail)
 
+/-- Fused `list_rev` seed (mirrors `revSeed`). -/
+def listRevSeedBody : CStmt :=
+  .seq (.let_ "prev" (.u 64) (.var "n"))
+  (.seq (.let_ "cur" (.u 64) (.var "head"))
+  (.let_ "nxt_cur" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0)))))
+
+/-- Fused `list_rev` iteration (mirrors `revBody`). -/
+def listRevIterBody : CStmt :=
+  .seq (.if_ (.ult (.var "cur") (.stdVecLen "nxt"))
+          (.assign "nxt_cur" (.u64ofI32 (.stdVecAt "nxt" (.var "cur"))))
+          .fail)
+  (.seq (.if_ (.ult (.var "cur") (.stdVecLen "nxt"))
+          (.vecSet "nxt" (.var "cur") (.i32ofU64 (.var "prev")))
+          .fail)
+  (.seq (.assign "prev" (.var "cur"))
+    (.assign "cur" (.var "nxt_cur"))))
+
+/-- Fused `list_rev` chase (mirrors `revOuter`). -/
+def listRevLoopBody : CStmt :=
+  .while_ (.une (.var "cur") (.var "n")) listRevIterBody
+
+/-- Fused `list_rev` body (mirrors `listRevFunc`). -/
+def listRevEntryBody : CStmt :=
+  (.seq listRevSeedBody (.seq listRevLoopBody (.return_ (.var "prev"))))
+
+/-- Fused `vec_alloc` fill (mirrors `vecFillBody`). -/
+def vecAllocFillBody : CStmt :=
+  .seq (.vset "v" (.var "i") (.var "i"))
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 1#32))))
+
+/-- Fused `vec_alloc` fill loop (mirrors `vecFillWhile`). -/
+def vecAllocFillLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) vecAllocFillBody
+
+/-- Fused `vec_alloc` sum (mirrors `vecSumBody`). -/
+def vecAllocSumBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "j"))))
+       (.assign "j" (.uadd (.var "j") (.lit (.u32 1#32))))
+
+/-- Fused `vec_alloc` sum loop (mirrors `vecSumWhile`). -/
+def vecAllocSumLoop : CStmt :=
+  .while_ (.ult (.var "j") (.var "n")) vecAllocSumBody
+
+/-- Fused `vec_alloc` body (mirrors `vecFunc`). -/
+def vecAllocEntryBody : CStmt :=
+  .seq (.let_ "v" .vecBlock (.vnew (.var "n")))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "s" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "j" (.u 32) (.lit (.u32 0)))
+  (.seq vecAllocFillLoop
+  (.seq vecAllocSumLoop
+  (.seq (.vfree "v")
+        (.return_ (.var "s"))))))))
+
+/-- Fused `vec_copy_sum` fill (mirrors `vec2FillBody`). -/
+def vecCopyFillBody : CStmt :=
+  .seq (.vset "a" (.var "i") (.var "i"))
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 1#32))))
+
+/-- Fused `vec_copy_sum` fill loop (mirrors `vec2FillWhile`). -/
+def vecCopyFillLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) vecCopyFillBody
+
+/-- Fused `vec_copy_sum` copy (mirrors `vec2CopyBody`). -/
+def vecCopyCopyBody : CStmt :=
+  .seq (.vset "b" (.var "j") (.vget "a" (.var "j")))
+       (.assign "j" (.uadd (.var "j") (.lit (.u32 1#32))))
+
+/-- Fused `vec_copy_sum` copy loop (mirrors `vec2CopyWhile`). -/
+def vecCopyCopyLoop : CStmt :=
+  .while_ (.ult (.var "j") (.var "n")) vecCopyCopyBody
+
+/-- Fused `vec_copy_sum` sum (mirrors `vec2SumBody`). -/
+def vecCopySumBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.vget "b" (.var "k"))))
+       (.assign "k" (.uadd (.var "k") (.lit (.u32 1#32))))
+
+/-- Fused `vec_copy_sum` sum loop (mirrors `vec2SumWhile`). -/
+def vecCopySumLoop : CStmt :=
+  .while_ (.ult (.var "k") (.var "n")) vecCopySumBody
+
+/-- Fused `vec_copy_sum` body (mirrors `vec2Func`). -/
+def vecCopySumEntryBody : CStmt :=
+  .seq (.let_ "a" .vecBlock (.vnew (.var "n")))
+  (.seq (.let_ "b" .vecBlock (.vnew (.var "n")))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "j" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "k" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "s" (.u 32) (.lit (.u32 0)))
+  (.seq vecCopyFillLoop
+  (.seq vecCopyCopyLoop
+  (.seq vecCopySumLoop
+  (.seq (.vfree "a")
+  (.seq (.vfree "b")
+        (.return_ (.var "s"))))))))))))
+
+/-- Fused `vec_alloc_u64` fill (mirrors `vec64FillBody`). -/
+def vecAllocU64FillBody : CStmt :=
+  .seq (.vset "v" (.var "i") (.var "i"))
+       (.assign "i" (.uadd (.var "i") (.lit (.u64 1#64))))
+
+/-- Fused `vec_alloc_u64` fill loop (mirrors `vec64FillWhile`). -/
+def vecAllocU64FillLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) vecAllocU64FillBody
+
+/-- Fused `vec_alloc_u64` sum (mirrors `vec64SumBody`). -/
+def vecAllocU64SumBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "j"))))
+       (.assign "j" (.uadd (.var "j") (.lit (.u64 1#64))))
+
+/-- Fused `vec_alloc_u64` sum loop (mirrors `vec64SumWhile`). -/
+def vecAllocU64SumLoop : CStmt :=
+  .while_ (.ult (.var "j") (.var "n")) vecAllocU64SumBody
+
+/-- Fused `vec_alloc_u64` body (mirrors `vec64Func`). -/
+def vecAllocU64EntryBody : CStmt :=
+  .seq (.let_ "v" .vecBlock (.vnew (.var "n")))
+  (.seq (.let_ "i" (.u 64) (.lit (.u64 0)))
+  (.seq (.let_ "s" (.u 64) (.lit (.u64 0)))
+  (.seq (.let_ "j" (.u 64) (.lit (.u64 0)))
+  (.seq vecAllocU64FillLoop
+  (.seq vecAllocU64SumLoop
+  (.seq (.vfree "v")
+        (.return_ (.var "s"))))))))
+
+/-- Fused `vec_realloc` fill (mirrors `vecReallocFillBody`). -/
+def vecReallocFillBody : CStmt :=
+  .seq (.vset "v" (.var "i") (.var "i"))
+       (.assign "i" (.uadd (.var "i") (.lit (.u32 1#32))))
+
+/-- Fused `vec_realloc` fill loop (mirrors `vecReallocFillWhile`). -/
+def vecReallocFillLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) vecReallocFillBody
+
+/-- Fused `vec_realloc` extension fill (mirrors
+    `vecReallocExtBody`). -/
+def vecReallocExtBody : CStmt :=
+  .seq (.vset "v" (.var "j") (.var "j"))
+       (.assign "j" (.uadd (.var "j") (.lit (.u32 1#32))))
+
+/-- Fused `vec_realloc` extension loop (mirrors
+    `vecReallocExtWhile`). -/
+def vecReallocExtLoop : CStmt :=
+  .while_ (.ult (.var "j") (.var "m")) vecReallocExtBody
+
+/-- Fused `vec_realloc` sum (mirrors `vecReallocSumBody`). -/
+def vecReallocSumBody : CStmt :=
+  .seq (.assign "s" (.uadd (.var "s") (.vget "v" (.var "k"))))
+       (.assign "k" (.uadd (.var "k") (.lit (.u32 1#32))))
+
+/-- Fused `vec_realloc` sum loop (mirrors `vecReallocSumWhile`). -/
+def vecReallocSumLoop : CStmt :=
+  .while_ (.ult (.var "k") (.var "m")) vecReallocSumBody
+
+/-- Fused `vec_realloc` body (mirrors `vecReallocFunc`). -/
+def vecReallocEntryBody : CStmt :=
+  .seq (.let_ "v" .vecBlock (.vnew (.var "n")))
+  (.seq (.let_ "i" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "m" (.u 32) (.uadd (.var "n") (.var "n")))
+  (.seq (.let_ "s" (.u 32) (.lit (.u32 0)))
+  (.seq (.let_ "j" (.u 32) (.var "n"))
+  (.seq (.let_ "k" (.u 32) (.lit (.u32 0)))
+  (.seq vecReallocFillLoop
+  (.seq (.vrealloc "v" (.var "m"))
+  (.seq vecReallocExtLoop
+  (.seq vecReallocSumLoop
+  (.seq (.vfree "v")
+        (.return_ (.var "s"))))))))))))
+
+/-- Fused `use_add` body (mirrors `useAddFunc`). -/
+def useAddEntryBody : CStmt :=
+  .seq (.callRet "s" "_Z3addii" ["x", "y"])
+       (.return_ (.var "s"))
+
+/-- Fused `use_ns_add` body (mirrors `useNsAddFunc`). -/
+def useNsAddEntryBody : CStmt :=
+  .seq (.callRet "s" "_ZN2ns3addEii" ["x", "y"])
+       (.return_ (.var "s"))
+
+/-- Fused `use_tadd32` body (mirrors `useTadd32Func`). -/
+def useTadd32EntryBody : CStmt :=
+  .seq (.callRet "s" "_Z4taddIiET_S0_S0_" ["x", "y"])
+       (.return_ (.var "s"))
+
+/-- Fused `use_tadd64` body (mirrors `useTadd64Func`). -/
+def useTadd64EntryBody : CStmt :=
+  .seq (.callRet "s" "_Z4taddIlET_S0_S0_" ["x", "y"])
+       (.return_ (.var "s"))
+
 end Lower

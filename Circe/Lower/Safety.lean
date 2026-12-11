@@ -18,9 +18,10 @@ Deferred with loud fallback (documented divergences, all caught by
 dual-run when the owning family migrates):
 - `isVecGrowShape` / `isXorNShape` / `isChacha20EncryptShape` /
   `isAliasCondShape` / `isListAppendShape` / `isListMergeShape`
-  writer+reader exemptions (crypto/list; `sum_two`
+  writer+reader exemptions (crypto; `sum_two`
   ports its exemption with 2.16; `bst_inorder` with 2.35; the 2.36
-  growth leaves with 2.36, the shifts with 2.37).
+  growth leaves with 2.36, the shifts with 2.37, `list_append` /
+  `list_merge` with 2.38).
 - `cir.cleanup` / `cir.trap` / `cir.switch` / non-plumbing
   `cir.get_global` / `cir.br` exemptions (`Acc`/move/scope_early/
   opt-value/range-check/view/at/abort/switch shapes):
@@ -69,13 +70,15 @@ def headAtToks : List HeadClause → List String
       | .at s => some s | _ => none) ++ headAtToks rest
 
 /-- `hasNonHeapGlobal`: a `cir.get_global` whose head names no
-    `malloc`/`free`/`new`/`delete` callee (the plumbing exemption, by
-    callee name rather than by line). -/
+    `malloc`/`free`/`realloc`/`new`/`delete` callee (the plumbing
+    exemption, by callee name rather than by line — mirrors
+    `lineHasNonHeapGlobal`, which also excludes `@realloc`). -/
 def hasNonHeapGlobalAST (f : CirFunc) : Bool :=
   f.allOps.any fun op =>
     op.name == "cir.get_global" &&
     !(headAtToks op.head).any fun c =>
-      c == "malloc" || c == "free" || c == "_Znwm" || c == "_ZdlPvm"
+      c == "malloc" || c == "free" || c == "realloc" || c == "_Znwm" ||
+      c == "_ZdlPvm"
 
 /-- `hasBareFuncPtr`: a `cir.func<` type ascription outside `malloc`
     plumbing (`get_global` ops excluded; signature ctypes included,
@@ -192,7 +195,8 @@ def forbiddenOpPreAST (f : CirFunc) (text : String) : Option String :=
   -- noreturn abort; the old gate's `isAbortExemptText` pin).
   else if hasNonHeapGlobalAST f && !isStdVecRangeCheckFrag f &&
       !isViewAtFrag f && !isIniLookupFrag f &&
-      !isStdVecReallocInsertFrag f && !isStdVecReserveFrag f then
+      !isStdVecReallocInsertFrag f && !isStdVecReserveFrag f &&
+      !isCharVecRangeCheckFrag f then
     some "global access (`cir.get_global`: only read-only `const` globals, and none yet in v0.1)"
   else if containsSubstr text "call_indirect" then
     some "function pointer (indirect call: no function pointers in v0.1)"
@@ -353,7 +357,11 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
           !isViewBeginFrag f && !isViewEndFrag f && !isViewAtFrag f &&
           !isViewSumFrag f && !isIniLookupFrag f &&
           !isStdVecCheckLenFrag f && !isStdVecReallocInsertFrag f &&
-          !isStdVecReserveFrag f then
+          !isStdVecReserveFrag f && !isStdVecSizeFrag f &&
+          !isStdVecIndexFrag f && !isCharVecIndexFrag f &&
+          !isCharVecRangeCheckFrag f &&
+          !isCharVecAtFrag f && !isCharVecAtMutFrag f &&
+          !isCharMarkCountFrag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg

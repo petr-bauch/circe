@@ -518,4 +518,68 @@ def bstInsertEntryBody : CStmt :=
 def bstInorderEntryBody : CStmt :=
    bstInorderBody
 
+/-- Fused `list_append` seed (mirrors `listAppendSeed`). -/
+def listAppendSeedBody : CStmt :=
+  .let_ "cur" nodeTy (.var "head")
+
+/-- Fused `list_append` chase (mirrors `listAppendOuter` /
+    `listAppendBody`). -/
+def listAppendLoopBody : CStmt :=
+  .assign "cur" (.pgetNext (.var "cur"))
+
+/-- Fused `list_append` body (mirrors `listAppendFunc`). -/
+def listAppendEntryBody : CStmt :=
+  (.seq (.psetNext (.var "nd") (.lit .nullptr))
+    (.seq (.if_ (.ueq (.var "head") (.lit .nullptr))
+              (.return_ (.var "nd"))
+              .skip)
+      (.seq listAppendSeedBody
+        (.seq (.while_ (.une (.pgetNext (.var "cur")) (.lit .nullptr)) listAppendLoopBody)
+          (.seq (.psetNext (.var "cur") (.var "nd"))
+            (.return_ (.var "head")))))))
+
+/-- Fused `list_merge` seed pick (mirrors `listMergeSeed`). -/
+def listMergeSeedBody : CStmt :=
+  (.if_ (.slt (.pgetVal (.var "b")) (.pgetVal (.var "a")))
+    (.seq (.assign "head" (.var "b"))
+      (.assign "b" (.pgetNext (.var "b"))))
+    (.seq (.assign "head" (.var "a"))
+      (.assign "a" (.pgetNext (.var "a")))))
+
+/-- Fused `list_merge` iteration (mirrors `listMergeIter`). -/
+def listMergeIterBody : CStmt :=
+  (.seq (.if_ (.slt (.pgetVal (.var "b")) (.pgetVal (.var "a")))
+           (.seq (.psetNext (.var "tail") (.var "b"))
+             (.assign "b" (.pgetNext (.var "b"))))
+           (.seq (.psetNext (.var "tail") (.var "a"))
+             (.assign "a" (.pgetNext (.var "a")))))
+    (.assign "tail" (.pgetNext (.var "tail"))))
+
+/-- Fused `list_merge` chase (mirrors `listMergeLoop`). -/
+def listMergeLoopBody : CStmt :=
+  (.while_ (.tif (.une (.var "a") (.lit .nullptr))
+              (.tif (.une (.var "b") (.lit .nullptr))
+                (.lit (.b true))
+                (.lit (.b false)))
+              (.lit (.b false)))
+    listMergeIterBody)
+
+/-- Fused `list_merge` body (mirrors `listMergeFunc`). -/
+def listMergeEntryBody : CStmt :=
+  (.seq (.if_ (.ueq (.var "a") (.lit .nullptr))
+            (.return_ (.var "b"))
+            .skip)
+    (.seq (.if_ (.ueq (.var "b") (.lit .nullptr))
+              (.return_ (.var "a"))
+              .skip)
+      (.seq (.let_ "head" nodeTy (.lit .nullptr))
+        (.seq (.let_ "tail" nodeTy (.lit .nullptr))
+          (.seq listMergeSeedBody
+            (.seq (.assign "tail" (.var "head"))
+              (.seq listMergeLoopBody
+                (.seq (.if_ (.une (.var "a") (.lit .nullptr))
+                        (.psetNext (.var "tail") (.var "a"))
+                        (.psetNext (.var "tail") (.var "b")))
+                  (.return_ (.var "head"))))))))))
+
 end Lower
