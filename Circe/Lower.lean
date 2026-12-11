@@ -125,6 +125,7 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isListAppendFrag, isListMergeFrag, isListRevFrag,
   isCharVecRangeCheckFrag, isCharVecAtFrag, isCharVecAtMutFrag,
   isCharMarkCountFrag, isCharVecIndexFrag,
+  isIniLookupOrFrag, isIniLookupGet2Frag,
   isVecAllocEntryFrag, isVecCopySumEntryFrag,
   isVecAllocU64EntryFrag, isVecReallocEntryFrag,
   isUseAddFrag, isUseNsAddFrag, isUseTadd32Frag, isUseTadd64Frag,
@@ -289,6 +290,8 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isCharVecAtFrag f then ["s", "n"]
     else if isCharVecAtMutFrag f then ["s", "n"]
     else if isCharMarkCountFrag f then ["m", "vis", "u"]
+    else if isIniLookupOrFrag f then ["text", "section", "k1", "k2", "dflt"]
+    else if isIniLookupGet2Frag f then ["text", "section", "k1", "k2", "dflt"]
     else if isVecAllocEntryFrag f then ["n"]
     else if isVecCopySumEntryFrag f then ["n"]
     else if isVecAllocU64EntryFrag f then ["n"]
@@ -483,6 +486,8 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isCharVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isCharVecAtMutFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isCharMarkCountFrag f then some ([vecObj, vecMut, u64len], some (.i 32)) else none,
+    fun f => if isIniLookupOrFrag f then some ([viewObj, viewObj, viewObj, viewObj, i32own], some (.i 32)) else none,
+    fun f => if isIniLookupGet2Frag f then some ([viewObj, viewObj, viewObj, viewObj, i32own], some (.i 32)) else none,
     fun f => if isVecAllocEntryFrag f then some ([len], some (.u 32)) else none,
     fun f => if isVecCopySumEntryFrag f then some ([len], some (.u 32)) else none,
     fun f => if isVecAllocU64EntryFrag f then some ([u64len], some (.u 64)) else none,
@@ -576,12 +581,75 @@ def rewriteUnknownCall (defined : List String) (f : CirFunc)
           { func := f.sig.name, code := .outOfSubset,
             message := s!"generic caller '{f.sig.name}' calls unknown function '{u}' (callee must be defined in the module)" }
 
+/-- Does `target` reach itself following `callTargets` edges among
+    defined functions (mirrors `reaches`). -/
+def reachesAST (funcs : List CirFunc) (target : String)
+    (front seen : List String) : Nat → Bool
+  | 0 => false
+  | n + 1 =>
+    match front with
+    | [] => false
+    | c :: cs =>
+      if c == target then true
+      else if c ∈ seen then reachesAST funcs target cs seen n
+      else match funcs.find? (fun r => r.sig.name == c) with
+        | none => reachesAST funcs target cs (c :: seen) n
+        | some raw =>
+          reachesAST funcs target (raw.callTargets ++ cs) (c :: seen) n
+
+/-- Settle phase-2 generic callers (mirrors `runGenericPhase` for
+    the `ini_lookup_or` / `ini_get2` wrappers; the general
+    straight-line interpreter stays 2.25). The fused frags admit
+    unconditionally in `lowerFunc`, so this pass demotes
+    unready wrappers back to the old finalize rejections
+    (self-call, unknown callee, cycle, unadmitted callee).
+    Convergence is by admitted-set growth (bounded by the
+    function count). -/
+def settleCallers (funcs : List CirFunc)
+    (res : List (String × Except Rejection Func)) : Nat →
+    List (String × Except Rejection Func)
+  | 0 => res
+  | n + 1 =>
+    let admitted := res.filterMap fun p => match p.2 with
+      | .ok f => some (p.1, f) | .error _ => none
+    let next := res.map fun p => match p.2 with
+      | .error _ => p
+      | .ok _ =>
+        match funcs.find? (fun r => r.sig.name == p.1) with
+        | none => p
+        | some raw =>
+          if !(isIniLookupOrFrag raw || isIniLookupGet2Frag raw) then p
+          else
+            let cs := raw.callTargets
+            match cs.find? (· == p.1) with
+            | some _ => (p.1, reject p.1 .outOfSubset
+              s!"generic caller '{p.1}' calls itself (recursion unsupported)")
+            | none =>
+              let defined := funcs.map (·.sig.name)
+              match cs.find? (fun c => !(defined.contains c)) with
+              | some u => (p.1, reject p.1 .outOfSubset
+                s!"generic caller '{p.1}' calls unknown function '{u}' (callee must be defined in the module)")
+              | none =>
+                if reachesAST funcs p.1 cs [] (funcs.length + 1) then
+                  (p.1, reject p.1 .outOfSubset
+                    s!"generic caller '{p.1}' sits in a call cycle (DAG required)")
+                else match cs.find? (fun c => !(admitted.any (fun q => q.1 == c))) with
+                  | some u => (p.1, reject p.1 .outOfSubset
+                    s!"generic caller '{p.1}' calls '{u}' which was not admitted (validate the callee first)")
+                  | none => p
+    let wasAdmitted := admitted.map (·.1)
+    let nowAdmitted := next.filterMap fun p => match p.2 with
+      | .ok _ => some p.1 | .error _ => none
+    if nowAdmitted.length == wasAdmitted.length then next
+    else settleCallers funcs next n
+
 /-- Lower every defined function in one `.cir` file text. Same wiring
     as `validateModule`: declarations skipped (the new parser keeps
     only defs), per-def oracle lookup, synthetic `unknown` for
     single-reference / single-pointer defs, wiring-error otherwise.
     Unknown-callee generic fallbacks are rewritten with the caller
-    message (see `rewriteUnknownCall`). No call-graph fixpoint yet. -/
+    message (see `rewriteUnknownCall`); the two `ini` wrappers
+    settle through the phase-2 lite pass (see `settleCallers`). -/
 def lowerModule (text : String) (facts : List OracleFact) :
     List (String × Except Rejection Func) :=
   match parseCirModule text with
@@ -590,7 +658,7 @@ def lowerModule (text : String) (facts : List OracleFact) :
     [("module", .error { func := "module", code := .outOfSubset, message })]
   | .ok m =>
     let defined := m.funcs.map (·.sig.name)
-    m.funcs.map fun f =>
+    let res := m.funcs.map fun f =>
       match lookupOracle facts f.sig.name with
       | none =>
         if f.sig.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
@@ -602,5 +670,6 @@ def lowerModule (text : String) (facts : List OracleFact) :
             s!"out-of-subset: function '{f.sig.name}' is defined but has no oracle fact (wiring error; refusing to translate)"
           (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message })
       | some fact => (f.sig.name, rewriteUnknownCall defined f (lowerFunc f fact))
+    settleCallers m.funcs res (m.funcs.length + 1)
 
 end Lower

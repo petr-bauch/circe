@@ -4,6 +4,7 @@ Circe.Lower.Frag.View — `std::string_view` leaf / entry admission predicates.
 Split out as its own family in 2.28 (view/ini leaves + entries).
 -/
 import Circe.Lower.Shape
+import Circe.Lower.Frag.Sum
 
 namespace Lower
 
@@ -279,6 +280,44 @@ def isIniLookupFrag (f : CirFunc) : Bool :=
     !containsSubstr (renderNormFunc f) "cir.sub" &&
     !containsSubstr (renderNormFunc f) "cir.derived_class_addr" &&
     !containsSubstr (renderNormFunc f) "cir.base_class_addr"
+  | _ => false
+
+/-- `ini_lookup_or` (phase-2 generic caller): generic shape over
+    four by-value views plus default, calling the `ini_lookup`
+    core exactly twice (sentinel probe, then the real default).
+    Mirrors the old fixpoint admission (shape + admitted
+    callees); the straight-line interpreter is not ported. -/
+def isIniLookupOrFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [text, sect, k1, k2, dflt] =>
+    isGenericCallerAST f &&
+    containsSubstr text.ctype "string_view" && !isPtrType text.ctype &&
+    containsSubstr sect.ctype "string_view" && !isPtrType sect.ctype &&
+    containsSubstr k1.ctype "string_view" && !isPtrType k1.ctype &&
+    containsSubstr k2.ctype "string_view" && !isPtrType k2.ctype &&
+    isI32 dflt.ctype && !isPtrType dflt.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i" &&
+    callCountTo f "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i" == 2 &&
+    !callsFuncAST f f.sig.name
+  | _ => false
+
+/-- `ini_get2` (phase-2 generic caller): generic shape calling the
+    admitted `or` wrapper exactly once. Mirrors the old fixpoint
+    admission (shape + admitted callees). -/
+def isIniLookupGet2Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [text, sect, k1, k2, dflt] =>
+    isGenericCallerAST f &&
+    containsSubstr text.ctype "string_view" && !isPtrType text.ctype &&
+    containsSubstr sect.ctype "string_view" && !isPtrType sect.ctype &&
+    containsSubstr k1.ctype "string_view" && !isPtrType k1.ctype &&
+    containsSubstr k2.ctype "string_view" && !isPtrType k2.ctype &&
+    isI32 dflt.ctype && !isPtrType dflt.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i" &&
+    callCountTo f "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i" == 1 &&
+    !callsFuncAST f f.sig.name
   | _ => false
 
 end Lower

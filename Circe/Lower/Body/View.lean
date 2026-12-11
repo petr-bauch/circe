@@ -201,4 +201,27 @@ def iniLookupEntryBody : CStmt :=
   (.seq (.let_ "ch" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
   iniLookupRest)))))))))))
 
+/-- Fused `ini_lookup_or` body (mirrors `orFunc`). -/
+def iniLookupOrEntryBody : CStmt :=
+  (.seq (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 (BitVec.ofNat 32 2147483648))))
+    (.callRet "call0" "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i" ["text", "section", "k1", "cl0"]))
+    (.if_ (.une (.var "call0") (.lit (.i32 (BitVec.ofNat 32 2147483648))))
+      (.return_ (.var "call0")) .skip))
+    (.callRet "call1" "_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i" ["text", "section", "k2", "dflt"]))
+    (.return_ (.var "call1")))
+
+/-- Fused `ini_get2` body: mirrors the validated builder output
+    (the single `or`-call form, exactly as `buildCallerFunc`
+    produces it — see `inlineOrCalls` for the shape), NOT the
+    inlined proof canonical. The builder form matches no emit
+    fragment, so admission emits empty bytes exactly as the old
+    gate does; `buildCaller_get2_bridge` proves it normalizes to
+    `get2Func`. -/
+def iniLookupGet2EntryBody : CStmt :=
+  (.seq (.seq (.seq (.let_ "cl0" (.i 32) (.lit (.i32 (BitVec.ofNat 32 2147483648))))
+    (.callRet "call0" "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i" ["text", "section", "k1", "k2", "cl0"]))
+    (.if_ (.ueq (.var "call0") (.lit (.i32 (BitVec.ofNat 32 2147483648))))
+      (.return_ (.var "dflt")) .skip))
+    (.return_ (.var "call0")))
+
 end Lower

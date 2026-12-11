@@ -65,6 +65,39 @@ def checkLower (file func : String) (fact : OracleFact) : IO Nat := do
   let text ← IO.FS.readFile file
   checkLowerCore file text func fact
 
+/-- Dual-run with an explicit fact list (for phase-2 callers, whose
+    admission needs admitted callees: facts for the whole cone). -/
+def checkLowerFacts (file func : String) (facts : List OracleFact) : IO Nat := do
+  let text ← IO.FS.readFile file
+  let oldM := validateModule text facts
+  let newM := Lower.lowerModule text facts
+  let oldR := oldM.find? (fun p => p.1 == func)
+  let newR := newM.find? (fun p => p.1 == func)
+  match oldR, newR with
+  | none, _ => throw (IO.userError s!"lower-parity: old gate missing {func} in {file}")
+  | _, none => throw (IO.userError s!"lower-parity: new gate missing {func} in {file}")
+  | some (_, .ok fo), some (_, .ok fn) =>
+    let to := emitFileText (emitFunc fo)
+    let tn := emitFileText (emitFunc fn)
+    unless to == tn do
+      throw (IO.userError s!"lower-parity: emit mismatch for {func} in {file}: old {to.length} bytes vs new {tn.length} bytes")
+    if to == "" then
+      IO.println s!"PASS lower {file} {func} [admit, empty-identical]"
+    else
+      IO.println s!"PASS lower {file} {func} [admit, identical]"
+    pure 2
+  | some (_, .error ro), some (_, .error rn) =>
+    unless ro.code == rn.code do
+      throw (IO.userError s!"lower-parity: reject-code mismatch for {func} in {file}: old {(repr ro.code).pretty} vs new {(repr rn.code).pretty}")
+    unless ro.message == rn.message do
+      throw (IO.userError s!"lower-parity: reject-message mismatch for {func} in {file}:\n--- old ---\n{ro.message}\n--- new ---\n{rn.message}")
+    IO.println s!"PASS lower {file} {func} [reject {(repr ro.code).pretty}]"
+    pure 2
+  | some (_, .ok _), some (_, .error rn) =>
+    throw (IO.userError s!"lower-parity: old admits but new rejects {func} in {file}: [{(repr rn.code).pretty}] {rn.message.take 200}")
+  | some (_, .error ro), some (_, .ok _) =>
+    throw (IO.userError s!"lower-parity: old rejects but new admits {func} in {file}: [{(repr ro.code).pretty}] {ro.message.take 200}")
+
 /-- One dual-run case over inline module text (crafted spellings that
     cannot live in `tests/cir`: the `cleanup`-bearing adversarials are
     rejected from the unpaired C corpus by the M2 setup gate). -/
@@ -364,6 +397,8 @@ def knownAdmits : List (String × String) :=
   , ("tests/cir/vec_partition_copy.cir", "_ZNSt6vectorIiSaIiEEixEm")
   , ("tests/cir/vec_push_sum.cir", "_ZNKSt6vectorIiSaIiEE4sizeEv")
   , ("tests/cir/vec_push_sum.cir", "_ZNSt6vectorIiSaIiEEixEm")
+  , ("tests/cir/ini_multi.cir", "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i")
+  , ("tests/cir/ini_multi.cir", "_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i")
   , ("tests/cir/list_rev.cir", "_Z8list_revRSt6vectorIiSaIiEES2_mm")
   , ("tests/cir/mark_count_c.cir", "_Z12mark_count_cRKSt6vectorIcSaIcEERS1_m")
   , ("tests/cir/mark_count_c.cir", "_ZNKSt6vectorIcSaIcEE14_M_range_checkEm")
@@ -1186,6 +1221,27 @@ def main : IO Unit := do
     ]
   for (file, func, fact) in cases do
     checks := checks + (← checkLower file func fact)
+  -- Phase-2 caller cones (2.40): the wrapper admits only with its
+  -- callee cone admitted, so each case carries the whole cone's
+  -- facts (or + core; get2 + or + core), under both verdicts.
+  let coneCases : List (String × String × List OracleFact) :=
+    [ ("tests/cir/ini_multi.cir", "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i",
+        [⟨"_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .unknown⟩,
+         ⟨"_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i", .unknown⟩])
+    , ("tests/cir/ini_multi.cir", "_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i",
+        [⟨"_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .noalias⟩,
+         ⟨"_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i", .noalias⟩])
+    , ("tests/cir/ini_multi.cir", "_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i",
+        [⟨"_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .unknown⟩,
+         ⟨"_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .unknown⟩,
+         ⟨"_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i", .unknown⟩])
+    , ("tests/cir/ini_multi.cir", "_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i",
+        [⟨"_Z8ini_get2St17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .noalias⟩,
+         ⟨"_Z13ini_lookup_orSt17basic_string_viewIcSt11char_traitsIcEES2_S2_S2_i", .noalias⟩,
+         ⟨"_Z10ini_lookupSt17basic_string_viewIcSt11char_traitsIcEES2_S2_i", .noalias⟩])
+    ]
+  for (file, func, facts) in coneCases do
+    checks := checks + (← checkLowerFacts file func facts)
   let textCases : List (String × String × String × OracleFact) :=
     [ ("inline:box-leak", boxLeakText, "_Z11box_throughi", ⟨"_Z11box_throughi", .unknown⟩)
     , ("inline:box-nnew", boxAdvNoNew, "nnew", ⟨"nnew", .unknown⟩)

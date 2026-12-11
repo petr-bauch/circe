@@ -1322,6 +1322,44 @@ Notable findings:
   need the caller fixpoint, not frags.
 
 
+## Step 2.40 — phase-2 caller fixpoint-lite (2026-12-11): done
+
+The only phase-2 admissions in the corpus — `ini_lookup_or`
+and `ini_get2` — now lower: dedicated caller frags
+(`isIniLookupOrFrag` / `isIniLookupGet2Frag`: generic shape
+plus exact callee pins), fused bodies, and `settleCallers`,
+a module post-pass mirroring `runGenericPhase` for exactly
+these two wrappers (ready when callees are admitted, else
+demoted to the old finalize rejections: self-call, unknown
+callee, cycle, unadmitted callee). The general
+straight-line interpreter stays 2.25. `or` emits the
+canonical body byte-identically; `get2` keeps the validated
+builder-output form (single `or` call), which matches no
+emit fragment — so admission emits empty bytes exactly as
+the old gate does (`buildCaller_get2_bridge` proves it
+normalizes to the inlined canonical). New `checkLowerFacts`
+cone helper carries whole-cone facts (or + core; get2 + or
++ core) under both verdicts. Parity probe is fully clean —
+zero divergences, every function, both verdicts.
+`LOWERPARITY-OK checks=1486`, sweep 548 admits (546 + 2),
+full gate `707 jobs, 707 ok`.
+
+Notable findings:
+- Mangled names must be verified byte-for-byte against the
+  corpus: the core takes 3 views (`...S2_S2_i`), not 4.
+  A wrong fact name silently wiring-rejects, and every
+  probe agreed with itself — only cross-checking two
+  regimes exposed it.
+- `settleCallers` demotes (never admits): the fused frags
+  admit unconditionally in `lowerFunc`, and the post-pass
+  enforces callee-readiness, so single-function lowering is
+  unchanged and the sweep stays exact.
+- The `get2` empty-emit is old behavior, not a gap: the
+  admitted builder form matches no fragment on either
+  side. Byte-parity (`""` == `""`) holds and is asserted
+  by the cone case as `empty-identical`.
+
+
 ## Step 2.39 — reject-message parity (2026-12-10): done
 
 The corpus-wide parity probe (every function under both

@@ -159,28 +159,6 @@ def arithLeafSkeletonAST (f : CirFunc) : Bool :=
   !containsSubstr text "_Znwm" &&
   !containsSubstr text "_ZdlPvm"
 
-/-- Generic caller shape (mirrors `isGenericCallerShape`): at least
-    one direct call, scalar-int or by-value-view params, scalar-int
-    return, no forbidden constructs. Only the unknown-callee
-    rejection half is ported (admission stays 2.25). -/
-def isGenericCallerAST (f : CirFunc) : Bool :=
-  let text := renderNormFunc f
-  !f.callTargets.isEmpty &&
-  f.sig.params.all (fun p =>
-    (p.ctype == "!s32i" || p.ctype == "!u32i" || p.ctype == "!u64i" || p.ctype == "!s64i") ||
-    (containsSubstr p.ctype "string_view" && !isPtrType p.ctype)) &&
-  (f.sig.ret == "!s32i" || f.sig.ret == "!u32i" || f.sig.ret == "!u64i" || f.sig.ret == "!s64i") &&
-  !["cir.for", "cir.while", "cir.cond_br", "cir.terminator",
-    "cir.malloc", "cir.free", "cir.new", "cir.delete",
-    "cir.get_member", "cir.get_element", "cir.ptr_stride",
-    "cir.cast", "cir.inttoptr", "cir.ptrtoint",
-    "cir.ternary", "cir.switch", "cir.break", "cir.continue",
-    "cir.goto", "cir.label", "cir.block",
-    "cir.try", "cir.catch", "cir.invoke", "cir.throw",
-    "cir.unreachable", "cir.yield",
-    "cir.call @abort(", "cir.call @_ZSt24__throw", "cir.call @llvm."].any
-    (containsSubstr text)
-
 /-- Unadmitted arithmetic leaf (mirrors `isUnadmittedArithLeaf`):
     leaf-shaped with arithmetic but not an admitted single-op
     leaf. Runs after every admission, so no exemptions. -/
