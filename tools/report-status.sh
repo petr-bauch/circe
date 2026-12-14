@@ -51,3 +51,9 @@ row() {
 } > "$OUT"
 
 echo "wrote $OUT (sha=$SHA, modules=$TOTAL)"
+
+# Aspect registry index (docs/report/aspects.tsv -> generated/aspects.tex).
+# Validates every row against the tree; fails the build loudly on drift.
+if [ -x "$ROOT/tools/report-aspects.sh" ]; then
+  "$ROOT/tools/report-aspects.sh"
+fi

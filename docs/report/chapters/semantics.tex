@@ -1,12 +1,178 @@
 \chapter{Interpretation and Semantics}
 \label{ch:semantics}
 
-This chapter follows one small program from C++ to Lean, and each
-section below re-examines it at a deeper level: first as text the gate
-must recognize, then as values the evaluator computes, then as memory
-the transfer theorem erases. The program is an accumulator exercised
-twice, chosen because it is the smallest C++ shape that uses
-construction, mutation, observation, and destruction together:
+This chapter describes the semantics of the admitted C++ fragment
+systematically. Each aspect of the language is captured in four layers,
+always in the same order, so a reader can follow one idea from source
+text to proof:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Layer & Question it answers & Home \\
+\midrule
+1. C++ code & What is the intent? & corpus source \\
+2. CIR & What shape must the gate recognize? & captured \texttt{.cir} \\
+3. Lean & What do the values mean? & \texttt{CoreIR}, \texttt{Eval}, emitter \\
+4. Proof & What is proved, and where? & \texttt{Emit}, \texttt{Transfer}, \texttt{Specs} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+No layer copies another. Layer~1 shows intent only. Layer~2 is elided
+to the markers the gate keys on; full captures stay in the test corpus.
+Layer~3 gives the \texttt{CoreIR} form, the evaluator meaning, and the
+emitted forward function. Layer~4 names the correctness theorem, the
+transfer statement where one applies, and one user spec or contract.
+The machine-checked index of all aspects, including those whose prose
+sections are still pending, is Chapter~\ref{ch:aspects}. The subset
+document (\texttt{docs/SUBSET.md}) and the Lean sources remain
+normative; this chapter explains them aspect by aspect.
+
+Three pilot aspects follow the template in full. They were chosen to
+cover the three proof styles of the project: a loop-free leaf proof
+(checked addition), a fuel induction (bounded accumulation), and a
+composition proof over an object lifecycle (the accumulator). Every
+later aspect fills the same four layers; none invents a new format.
+
+\section{Scope and staging}
+\label{sec:staging}
+
+Interpretation proceeds in stages, and the stage boundary is also the
+trust boundary. CIR text is parsed (trusted) into \texttt{RawIR}; oracle
+verdicts about aliasing are read in (trusted); the verified gate
+\texttt{validate} admits exactly the documented subset and lowers it to
+\texttt{CoreIR}; the emitter turns \texttt{CoreIR} into Lean
+definitions. Since the compositional-lowering cutover, the user-facing
+path is \texttt{Lower.lowerModule}, with the frozen \texttt{validate}
+gate kept as the dual-run test oracle; both feed the same emitter.
+Unverified text therefore never reaches the emitter without passing
+the gate. Pointers do not survive as values across this boundary:
+they become ownership roles (\texttt{owned}, \texttt{mutBorrow},
+\texttt{sharedBorrow}), and the admitted shapes are enumerated
+normatively in \texttt{docs/SUBSET.md}.
+
+The meaning of an admitted program is given by a loan-based,
+value-only evaluation: environments map variables to values with
+borrow bookkeeping, and there is no heap and no addresses. Failure
+inside the subset is explicit through a \texttt{Result} monad whose
+errors name the cause (overflow, division by zero, out-of-bounds
+access, failed assertion, uninitialized use). Loops are fuel-bounded,
+with fuel exhaustion reported as an assertion failure --- a deliberate
+incompleteness that can never become unsoundness, since the gate
+admits only loops paired with a length bound the fuel covers.
+
+\section{Checked signed addition}
+\label{asp:checked-add}
+
+\layerCpp
+The smallest leaf: two by-value integers and one signed addition
+(\texttt{tests/c/add.c}).
+
+\begin{verbatim}
+int32_t add(int32_t a, int32_t b) { return a + b; }
+\end{verbatim}
+
+\layerCir
+Eliding allocas, loads, stores, attributes, and location noise, the
+gate keys on one line: the \texttt{nsw} flag demands a checked
+operation, because signed overflow is undefined behaviour in C.
+
+\begin{verbatim}
+%5 = cir.add nsw %3, %4 : !s32i
+\end{verbatim}
+
+\layerLean
+Past the gate this is one canonical \texttt{CoreIR} function,
+\texttt{.return\_ (.add (.var "a") (.var "b"))}, evaluated by
+\texttt{Circe.Eval} over \texttt{Value.i32} words. The emitted forward
+function is the checked operation itself (\texttt{Circe.Base},
+golden-pinned in \texttt{tests/golden/Add.lean}):
+
+\begin{verbatim}
+def add_fwd (a b : BitVec 32) : Result (BitVec 32) :=
+  checkedAddI32 a b
+\end{verbatim}
+
+\layerProof
+Emitter correctness is \texttt{emit\_correct\_add} in
+\texttt{Circe/Emit/Add.lean}, with ok- and error-path corollaries
+stating that success delivers the wrapped sum exactly when
+\texttt{inInt32Range} certifies the mathematical sum, and that
+overflow is reported as \texttt{.error .Overflow}. The user-facing
+spec style is shown by \texttt{hello\_add\_small} in
+\texttt{examples/hello/}: small inputs add exactly, proved from the
+library lemmas in \texttt{Circe.Base}.
+
+\section{Bounded loop accumulation}
+\label{asp:bounded-sum}
+
+\layerCpp
+A length-paired read-only array and one bounded loop
+(\texttt{tests/c/sum\_array.c}). The \texttt{restrict} pointer and the
+exact length parameter are part of the discipline, not decoration.
+
+\begin{verbatim}
+uint32_t sum_array(const uint32_t *__restrict a, size_t n) {
+  uint32_t s = 0;
+  for (size_t i = 0; i < n; i++) { s += a[i]; }
+  return s;
+}
+\end{verbatim}
+
+\layerCir
+The gate keys on the \texttt{noalias} attribute triple, the
+length-paired index, and the \texttt{cir.for} loop whose step region
+increments the induction variable; the body is one
+\texttt{cir.ptr\_stride} plus load and one plain (wrapping)
+\texttt{cir.add} on \texttt{!u32i}:
+
+\begin{verbatim}
+cir.for : cond { ... i < n ... } body {
+  %13 = cir.ptr_stride %11, %12 : (!cir.ptr<!u32i>, !u64i) -> !cir.ptr<!u32i>
+  %14 = cir.load align(4) %13 : !cir.ptr<!u32i>, !u32i
+  %16 = cir.add %15, %14 : !u32i
+}
+\end{verbatim}
+
+\layerLean
+The array becomes a \texttt{BoundedList} --- a list whose length is
+the parameter by construction --- and the loop becomes a fuel-bounded
+\texttt{while\_} over that list (\texttt{Circe/Emit/Sum.lean}). The
+emitted forward is a total prefix sum that never fails, because
+unsigned addition wraps:
+
+\begin{verbatim}
+def sum_array_fwd {n : Nat} (a : BoundedList (BitVec 32) n) :
+    Result (BitVec 32) :=
+  .ok (prefixSumU32 a.val a.val.length)
+\end{verbatim}
+
+Fences that the value story needs, and that recur in later aspects,
+are all visible here: early \texttt{return} short-circuits the
+sequence, loop-scoped \texttt{break} and \texttt{continue} report
+escape loudly, and a sequential writer to one address is admitted by
+functionalization (value in, updated value out), so the common case
+needs no memory model at all.
+
+\layerProof
+Correctness is a fuel induction: \texttt{emit\_correct\_sum} in
+\texttt{Circe/Emit/Sum.lean} (with the \texttt{OOB} corollary for
+over-long lengths), bridged to mathematics by
+\texttt{prefixSumU32\_take\_sum}. The memory transfer
+\texttt{memTransfer\_sum} proves the addressful evaluation agrees, so
+the aliasing oracle is a checked cache rather than a trust root. At
+spec level, \texttt{sum\_correct} states the result as the sum of the
+taken prefix over the emitted body itself.
+
+\section{Object lifecycle: the accumulator}
+\label{asp:acc-two}
+
+\layerCpp
+The smallest C++ shape that uses construction, mutation, observation,
+and destruction together (\texttt{tests/cpp/acc\_two.cpp}). Nothing is
+heap-allocated, aliased, or clever, and that is the point: it sits
+squarely inside the admitted subset.
 
 \begin{verbatim}
 struct Acc {
@@ -17,76 +183,41 @@ struct Acc {
   int32_t get() const { return s; }
 };
 int32_t acc_two(int32_t a, int32_t b) {
-  Acc acc;
-  acc.add(a);
-  acc.add(b);
-  return acc.get();
+  Acc acc; acc.add(a); acc.add(b); return acc.get();
 }
 \end{verbatim}
 
-Nothing about this program is heap-allocated, aliased, or clever, and
-that is the point: it sits squarely inside the admitted subset, so
-every stage of the pipeline has something to say about it.
-
-\section{Scope and staging}
-
-Interpretation proceeds in stages, and the stage boundary is also the
-trust boundary. CIR text is parsed (trusted) into \texttt{RawIR}; oracle
-verdicts about aliasing are read in (trusted); the verified gate
-\texttt{validate} admits exactly the documented subset and lowers it to
-\texttt{CoreIR}; the verified emitter turns \texttt{CoreIR} into Lean
-definitions. Unverified text therefore never reaches the emitter without
-passing the gate. Pointers do not survive as values across this boundary:
-they become ownership roles (\texttt{owned}, \texttt{mutBorrow},
-\texttt{sharedBorrow}), and the admitted shapes are enumerated normatively
-in \texttt{docs/SUBSET.md}.
-
-For our example, the compiler produces five functions, and the gate
-reads them the way a bouncer reads IDs --- markers first, details
-second. Trap and cleanup regions are rejected outright everywhere else
-in the gate; this entry shape carries the explicit exemption, which is
-why the scope below survives into \texttt{CoreIR}. Eliding allocas,
-loads, stores, attributes, and location noise, the entry says:
+\layerCir
+The compiler produces five functions. The gate reads them markers
+first: constructor and destructor carry \texttt{cxx\_ctor} /
+\texttt{cxx\_dtor} markers, the \texttt{this} pointers carry the
+nonnull/dereferenceable/noundef attribute triple (never
+\texttt{restrict}, which \texttt{this} cannot carry), and the body is
+a cleanup scope sequencing exactly five call sites. Trap and cleanup
+regions are rejected everywhere else; this entry shape carries the
+explicit exemption (elided):
 
 \begin{verbatim}
 cir.func ... @_Z7acc_twoii(%arg0: !s32i, %arg1: !s32i) -> !s32i {
-  ...
-  cir.call @_ZN3AccC2Ev(%3) : (...) -> ()
   cir.cleanup.scope {
-    ...
-    cir.call @_ZN3Acc3addEi(%3, %4) : (...) -> ()   // acc.add(a)
-    ...
-    cir.call @_ZN3Acc3addEi(%3, %5) : (...) -> ()   // acc.add(b)
-    ...
+    cir.call @_ZN3AccC2Ev(%3) : (...) -> ()
+    cir.call @_ZN3Acc3addEi(%3, %4) : (...) -> ()
+    cir.call @_ZN3Acc3addEi(%3, %5) : (...) -> ()
     %6 = cir.call @_ZNK3Acc3getEv(%3) : (...) -> !s32i
-    ...
     cir.return %7 : !s32i
   } cleanup normal {
-    cir.call @_ZN3AccD2Ev(%3) : (...) -> ()         // ~Acc()
-    ...
+    cir.call @_ZN3AccD2Ev(%3) : (...) -> ()
   }
   cir.trap
 }
 \end{verbatim}
 
-What the gate keys on is not the arithmetic but the shape around it:
-the constructor and destructor carry \texttt{cxx\_ctor} /
-\texttt{cxx\_dtor} markers, the \texttt{this} pointers carry the
-nonnull/dereferenceable/noundef attribute triple (never
-\texttt{restrict}, which \texttt{this} cannot carry), the body is a
-cleanup scope sequencing exactly five call sites, and the arithmetic
-hides inside the callees. The single addition that matters textually is
-one line in the \texttt{add} leaf:
-
-\begin{verbatim}
-%6 = cir.add nsw %5, %3 : !s32i
-\end{verbatim}
-
-The \texttt{nsw} flag is the difference between a checked operation and
-a wrapping one, and the gate demands it for signed addition. Past the
-gate, all of this becomes one canonical \texttt{CoreIR} function whose
-body is a straight-line chain of calls, with the cleanup scope made
-explicit sequencing:
+\layerLean
+Past the gate, all of this becomes one canonical \texttt{CoreIR}
+function whose body is a straight-line chain of \texttt{callRet}
+steps over a DAG of call-free leaves, with the cleanup scope made
+explicit sequencing. Methods have become functions over an explicit
+state word; the object never appears.
 
 \begin{verbatim}
 .cleanup
@@ -98,52 +229,12 @@ explicit sequencing:
         (.return_ (.var "s3")))))))
 \end{verbatim}
 
-Methods have become functions over an explicit state word
-(\texttt{s0} through \texttt{s3}); the object never appears. That
-erasure, performed once per shape at admission time, is what makes the
-next section possible. Two smaller erasures of the same kind predate
-it and persist underneath: call composition is a program-level
-\texttt{callRet} step over a DAG of call-free leaves (callers
-evaluate by delegating to whole-function semantics, with errors
-propagating past every later call); growth routines compose a level
-higher, with composers calling proved composers through the depth-n
-program step over frozen leaves, never by inlining; recursion bottoms
-out in fuel too, with the single admitted recursive shape re-entering
-itself on strictly smaller ranges through the same step and exhaustion
-loud; and struct-by-value is a pair of
-pure expressions --- field projection fusing member access with its
-load, and point construction fusing field stores with the return ---
-so neither callers nor small structs need memory to be stated.
-
-\section{Value semantics}
-
-The meaning of an admitted program is given by a loan-based, value-only
-evaluation: environments map variables to values with borrow bookkeeping,
-and there is no heap and no addresses. Failure inside the subset is made
-explicit through a \texttt{Result} monad whose errors name the cause
-(overflow, division by zero, out-of-bounds access, failed assertion,
-uninitialized use). Loops are fuel-bounded, with fuel exhaustion reported
-as an assertion failure --- a deliberate incompleteness that can never
-become unsoundness, since the gate admits only loops paired with a length
-bound the fuel covers. Loop bodies may exit early --- loop-scoped
-\texttt{break} and \texttt{continue} with escape reported loudly,
-plus early \texttt{return} short-circuiting the sequence ---
-and switches arrive lowered to if-chains over exact constant pins.
-Arithmetic is width-polymorphic over 32- and 64-bit words, with mixed
-widths rejected loudly; sub-32-bit arithmetic is rejected too, because
-the frontend already promotes it through 32-bit casts, so there is no
-native small-width operation left to model. The value story has grown
-past readers: a sequential writer to one address is admitted by
-functionalization --- value in, updated value out --- and a disjoint
-writer pair returns both updated words as a single pair value, the
-writes commuting without sequencing. This evaluator is the
-specification against which every emitted definition is proved correct,
-one canonical function at a time.
-
-Our accumulator's meaning is a three-line definition: start from zero,
-thread two checked additions, read out the result. The constructor,
-getter, and destructor are identities at value level (field-init to
-zero, read-back, no-op), so only the additions can fail:
+The meaning is a three-line definition: start from zero, thread two
+checked additions, read out the result. The constructor, getter, and
+destructor are identities at value level, so only the additions can
+fail. Evaluating \texttt{accTwo 3 4} walks the chain in the open and
+answers \texttt{.ok 7}; an overflowing input takes the error path by
+construction, because errors propagate past every later call.
 
 \begin{verbatim}
 def accTwo (a b : BitVec 32) : Result (BitVec 32) :=
@@ -152,57 +243,46 @@ def accTwo (a b : BitVec 32) : Result (BitVec 32) :=
   | .ok s1 => checkedAddI32 s1 b
 \end{verbatim}
 
-Evaluating \texttt{accTwo 3 4} walks the chain in the open. The
-constructor yields \texttt{0}; the first call binds \texttt{s1} to the
-result of \texttt{checkedAddI32 0 3}, which is \texttt{.ok 3}; the
-second computes \texttt{checkedAddI32 3 4}, which is \texttt{.ok 7};
-the getter returns \texttt{7} and the destructor passes it through, so
-the whole program answers \texttt{.ok 7}. The \texttt{callRet} chain in
-the \texttt{CoreIR} body mirrors this exactly: each \texttt{s}-variable
-holds one intermediate word, and errors propagate past every later
-call by construction. An overflowing input takes the other path ---
-\texttt{checkedAddI32} reports \texttt{Overflow}, the match arm
-delivers \texttt{.error}, and the emitted program agrees, which is
-what the two error-path correctness lemmas pin down. Nothing was
-allocated, freed, or framed in this telling; there was nowhere for a
-memory to appear, because values were all the program ever touched.
+\layerProof
+Leaf correctness lives in \texttt{Circe/Emit/Acc.lean}; the entry
+composition is \texttt{evalProgFunc\_accTwo}, proved by the program
+step over frozen leaves, never by inlining. The memory-level twin is
+\texttt{memTransferProg\_accTwo} in \texttt{Circe/Transfer/Acc.lean}:
+memory evaluation of the entry agrees with \texttt{accTwo} on every
+input, ok and error paths alike. At spec level,
+\texttt{accTwo\_correct\_ok} and \texttt{accTwo\_correct\_err}
+(\texttt{Circe/Specs/Core.lean}) state success exactly when both adds
+succeed. Call composition of this kind --- callers delegating to
+whole-function semantics, growth composers calling proved composers
+through the depth-$n$ program step, recursion re-entering on strictly
+smaller ranges with exhaustion loud --- is the general pattern; the
+accumulator is its smallest instance.
 
-\section{Memory model and transfer}
+\section{Value semantics and memory transfer}
+\label{sec:value-memory}
 
-A second, addressful model exists for one purpose: to shrink trust in
-the aliasing oracle. The memory model is a flat block map with
-lightweight borrow tags, strong enough for exactly the project's
-uniqueness sources (\texttt{restrict}/\texttt{noalias} attributes,
-disjoint allocation results, length-paired access), and nothing more.
-Per-shape footprint proofs plus a transfer theorem --- memory evaluation
-coincides with value evaluation on admitted functions --- demote the
-oracle verdicts from a soundness argument to a checked cache: CI asserts
-agreement, but the proofs do not depend on belief. The recursive sort
-is the exception that proves the pattern: its whole-function value
-bridge closes the spec, so it ships no transfer file. The free
-discipline follows the same incompleteness-over-unsoundness rule: a missing free
-is tolerated as a leak, while a double free fails loudly through the
-affine token and the gate. Call composition has a memory twin as well:
-the program layer evaluates callers under the same fuel in both models,
-so the transfer covers entries, not just leaves. Shapes whose
-footprints depend on the caller (conditionally-live writers) were the
-known residue of the purely equational story, prototyped natively over
-the memory model; they are now admitted through an explicit framing
-contract --- scalar stores land on pinned cells under the open contract,
-and the transfer case-splits on the addresses.
+Two evaluators coexist by design. The value evaluator above is the
+specification against which every emitted definition is proved
+correct, one canonical function at a time. A second, addressful model
+--- a flat block map with lightweight borrow tags --- exists for one
+purpose: to shrink trust in the aliasing oracle. Per-shape footprint
+proofs plus the transfer theorem (memory evaluation coincides with
+value evaluation on admitted functions) demote oracle verdicts from a
+soundness argument to a checked cache: CI asserts agreement, but the
+proofs do not depend on belief. The free discipline follows the same
+incompleteness-over-unsoundness rule: a missing free is tolerated as a
+leak, while a double free fails loudly through the affine token and
+the gate. Shapes whose footprints depend on the caller were the known
+residue of the purely equational story; they are now admitted through
+an explicit framing contract, with the transfer case-splitting on the
+addresses. Chapter~\ref{ch:verification} develops what both models
+buy: emitter correctness, the validator disciplines, equational
+specs, and the Hoare-style layer over the memory evaluator.
 
 Run the accumulator a third time, now with addresses switched on, and
-watch nothing change. Each \texttt{this} pointer resolves through the
-layout to a live block whose tag matches the allocating epoch; the
-single-reference parameters bind plain values justified by the
-attribute triple; the stores and loads inside the leaves hit their
-cells and cross-check against the value-level reads. The transfer
-theorem for this shape states the outcome: memory evaluation of the
-entry agrees with \texttt{accTwo} on every input, ok and error paths
-alike. The oracle's verdict for these two integer parameters ---
-\texttt{unknown}, since integers never alias --- sits in the checked
-cache, consulted and irrelevant at once. That is the whole moral of
-the example, stated three ways across this chapter: the gate saw
-markers and calls, the evaluator saw threaded words, and memory saw
-tagged blocks, and all three told the same story about six lines of
-C++.
+watch nothing change: each \texttt{this} pointer resolves through the
+layout to a live block, the stores and loads inside the leaves hit
+their cells, and the transfer theorem states the outcome. The gate
+saw markers and calls, the evaluator saw threaded words, and memory
+saw tagged blocks --- all three told the same story about six lines
+of C++.

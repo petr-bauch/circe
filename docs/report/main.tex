@@ -20,6 +20,17 @@
 \providecommand{\circegitsha}{unknown}
 \providecommand{\circemodulecount}{unknown}
 \providecommand{\circeleancount}{unknown}
+\providecommand{\circeaspectcount}{unknown}
+\providecommand{\circepilotcount}{unknown}
+
+% Four-layer aspect template (Chapter 2). Every aspect section uses the
+% same stack so a reader always knows which question a block answers:
+% intent (C++), gate shape (CIR), value meaning (Lean), warrant (Proof).
+\newcommand{\layerhead}[1]{\par\smallskip\noindent\textbf{#1}\par\smallskip}
+\newcommand{\layerCpp}{\layerhead{Layer 1 --- C++ code.}}
+\newcommand{\layerCir}{\layerhead{Layer 2 --- CIR.}}
+\newcommand{\layerLean}{\layerhead{Layer 3 --- Lean.}}
+\newcommand{\layerProof}{\layerhead{Layer 4 --- Proof.}}
 
 \begin{document}
 \maketitle
@@ -27,6 +38,7 @@
 
 \input{chapters/intro}
 \input{chapters/semantics}
+\input{chapters/aspects}
 \input{chapters/verification}
 \input{chapters/technical}
 \input{chapters/related}

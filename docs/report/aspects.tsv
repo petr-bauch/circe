@@ -1,0 +1,25 @@
+# Circe report aspect registry — one row per language aspect.
+# Columns (tab-separated): id, family, title, status, cpp, cir, emit_home, proof, spec
+#   status: pilot   = full four-layer section in chapters/semantics.tex
+#           indexed = registry-complete; prose section pending (named gap)
+#   proof/spec: Lean theorem or def names, checked by tools/check-report-aspects.sh
+#   spec may be "-" when the aspect has no standalone user spec yet.
+checked-add	scalars	Checked signed addition	pilot	tests/c/add.c	tests/cir/add.cir	Circe/Emit/Add.lean	emit_correct_add	checkedAddI32_ok
+wrapping-add	scalars	Wrapping and 64-bit addition	indexed	tests/c/addu64.c	tests/cir/addu64.cir	Circe/Emit/Add.lean	emit_correct_addu64	-
+bounded-sum	control	Bounded loop accumulation	pilot	tests/c/sum_array.c	tests/cir/sum_array.cir	Circe/Emit/Sum.lean	emit_correct_sum	sum_correct
+early-return	control	Early return in a loop	indexed	tests/c/find_eq.c	tests/cir/find_eq.cir	Circe/Emit/Flow.lean	emit_correct_find	-
+switch-dispatch	control	Switch lowered to if-chains	indexed	tests/c/cls.c	tests/cir/cls.cir	Circe/Emit/Flow.lean	emit_correct_cls	-
+break-continue	control	Break and continue in a bounded loop	indexed	tests/c/skip_sum.c	tests/cir/skip_sum.cir	Circe/Emit/Flow.lean	emit_correct_skip	-
+mut-borrow	calls	Mutable borrow, functionalized	indexed	tests/c/incr_ptr.c	tests/cir/incr_ptr.cir	Circe/Emit/Add.lean	emit_correct_incr	incr_correct
+borrow-return	calls	Borrow return: forward and backward	indexed	tests/c/choose_ptr.c	tests/cir/choose_ptr.cir	Circe/Emit/Choose.lean	emit_correct_choose	choose_lens_laws
+dag-call	calls	DAG call composition	indexed	tests/c/add_caller.c	tests/cir/add_caller.cir	Circe/Emit/Calls.lean	evalProgFunc_addCaller	-
+acc-two	objects	Object lifecycle: ctor, mutation, dtor	pilot	tests/cpp/acc_two.cpp	tests/cir/acc_two.cir	Circe/Emit/Acc.lean	evalProgFunc_accTwo	accTwo_correct_ok
+struct-by-value	objects	Struct by value	indexed	tests/c/struct_by_value.c	tests/cir/struct_by_value.cir	Circe/Emit/Struct.lean	evalFuncFuel_translate	-
+const-method	objects	Const method on a POD reference	indexed	tests/cpp/point_sum_ref.cpp	tests/cir/point_sum_ref.cir	Circe/Emit/Method.lean	evalProgFunc_pointSumRef	-
+new-delete	objects	New and delete with an affine token	indexed	tests/cpp/box_through.cpp	tests/cir/box_through.cir	Circe/Emit/Box.lean	evalFuncFuel_boxThrough	-
+vec-alloc	heap	Uniquely-owned heap allocation	indexed	tests/c/vec_alloc.c	tests/cir/vec_alloc.cir	Circe/Emit/Vec.lean	emit_correct_vec	vec_correct
+vec-realloc	heap	Grown block via realloc	indexed	tests/c/vec_realloc.c	tests/cir/vec_realloc.cir	Circe/Emit/VecRealloc.lean	emit_correct_vecRealloc	vecRealloc_correct
+span-sum	library	Span and view reads	indexed	tests/cpp/span_sum.cpp	tests/cir/span_sum.cir	Circe/Emit/Span.lean	spanSumFwd_ok	spanSum_correct_nil
+optional	library	Optional engagement and payload	indexed	tests/cpp/opt_value.cpp	tests/cir/opt_value.cir	Circe/Emit/Optional.lean	optHasFwd	optHas_correct
+linked-list	structures	Linked-list chase in Mem	indexed	tests/cpp/list_rev.cpp	tests/cir/list_rev.cir	Circe/Emit/LinkedReverse.lean	linkRevFwd_correct	-
+sc-increment	concurrency	SC lock-bracketed increment	indexed	tests/c/conc_incr_guarded.c	tests/cir/conc_incr_guarded.cir	Circe/Validator/Conc.lean	validateConc	-
