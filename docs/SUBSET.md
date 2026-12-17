@@ -84,7 +84,11 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
    Single-region only; nested/multiple regions rejected.
 7. Loops must be length-paired (`sum_array` shape) and terminate within
    `EVAL_FUEL` (4096); exhaustion is `AssertFail` (incompleteness, never
-   unsoundness); over-long lengths are `OOB`.
+   unsoundness); over-long lengths are `OOB`. Phase 1 spelling
+   tolerance: the `sum_array` entry also admits the `cir.while`
+   loop-form spelling with identical `cond`/body/step regions
+   (`robust_sum_while`), emitting the same body as the `cir.for`
+   spelling.
 8. Heap (`vec_alloc` / `vec_copy_sum` / `vec_alloc_u64` / `vec_realloc`
     shapes):
    `malloc(n * sizeof(uint32_t))` / `malloc(n * sizeof(uint64_t))`,

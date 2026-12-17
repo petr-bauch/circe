@@ -6,7 +6,7 @@
 -- 1. Corpus pipeline: `tests/cir/wr_pair.cir` (real CIRGen output:
 --    two `__restrict__` params, two writer runs with the `1`/`2`
 --    consts feeding the in-order stores into the in-order param
---    cells) validates via `runPipeline` under the `noalias` verdict
+--    cells) validates via `runPipelineNew` under the `noalias` verdict
 --    and emits byte-identical text to `tests/golden/WrPair.lean`.
 -- 2. Rejection suite (adversaries by corpus transformation, so the
 --    skeleton stays real): inconclusive/`mayAlias` verdicts (attrs
@@ -25,7 +25,7 @@ def wrPairFact : OracleFact := ⟨"wr_pair", .noalias⟩
 def checkWrPairPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/wr_pair.cir"
   let want ← IO.FS.readFile "tests/golden/WrPair.lean"
-  match runPipeline text wrPairFact with
+  match runPipelineNew text wrPairFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected wr_pair: {msg}")
   | .ok got =>
@@ -40,7 +40,7 @@ def checkWrPairPipeline : IO Nat := do
 def checkRejectWrPair (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-wrpair: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -109,7 +109,7 @@ def main : IO Unit := do
   passed := passed + r2
   let v3 ← advWrappingAdds
   let r3 ← checkRejectWrPair "wr_pair" v3 .noalias
-    "out-of-subset" "wrapping arithmetic"
+    "outOfSubset" "wrapping arithmetic"
   passed := passed + r3
   let v4 ← advWrongConst
   let r4 ← checkRejectWrPair "wr_pair" v4 .noalias

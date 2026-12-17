@@ -7,7 +7,7 @@
 --    output: one single-reference root, three writer allocas, two
 --    `nsw` adds consuming the `1`/`2` consts in order, L2-disjoint
 --    ranges over one F0-resolved address) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes from
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes from
 --    the `nonnull + dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/Reborrow.lean`.
@@ -30,7 +30,7 @@ def reborrowTriple : String :=
 def checkReborrowPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/alias_reborrow.cir"
   let want ← IO.FS.readFile "tests/golden/Reborrow.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected reborrow: {msg}")
   | .ok [("_Z14alias_reborrowRi", got)] =>
@@ -46,7 +46,7 @@ def checkReborrowPipeline : IO Nat := do
 def checkRejectReborrow (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-reborrow: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -68,21 +68,21 @@ def main : IO Unit := do
   let r1 ← checkRejectReborrow "_Z14alias_reborrowRi"
     (corpus.replace "cir.const #cir.int<2> : !s32i"
       "cir.const #cir.int<3> : !s32i") .unknown
-    "out-of-subset" "sequential writers"
+    "outOfSubset" "sequential writers"
   passed := passed + r1
   -- Wrapping adds: the `nsw` pin is load-bearing (overflow must be
   -- loud) — caught earlier by the wrapping-arithmetic guard with its
   -- own actionable message (never reaches the writer branches).
   let r2 ← checkRejectReborrow "_Z14alias_reborrowRi"
     (corpus.replace "cir.add nsw" "cir.add") .unknown
-    "out-of-subset" "wrapping arithmetic"
+    "outOfSubset" "wrapping arithmetic"
   passed := passed + r2
   -- Overlapping writers: admitted since G3/S3 via the open contract,
   -- never the reborrow fusion — the emission carries the
   -- caller-supplied-`aliased` spec, which the reborrow fusion cannot
   -- produce (shape-exactness, routed-away form).
   let cond ← IO.FS.readFile "tests/cir/alias_cond.cir"
-  let r3 ← match runPipeline cond ⟨"_Z10alias_condRiS_b", .unknown⟩ with
+  let r3 ← match runPipelineNew cond ⟨"_Z10alias_condRiS_b", .unknown⟩ with
     | .error msg =>
       throw (IO.userError s!"reject-reborrow: alias_cond unexpectedly rejected: {msg}")
     | .ok got =>
@@ -95,7 +95,7 @@ def main : IO Unit := do
   -- exemption lifts alias discipline, so the shape/fragment gate rejects instead.
   let r4 ← checkRejectReborrow "_Z14alias_reborrowRi"
     (corpus.replace reborrowTriple "{llvm.noundef}") .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r4
   -- Shape-exactness the other way: the single-add `incr` leaf is not
   -- the two-add fusion.

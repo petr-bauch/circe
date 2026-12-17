@@ -29,7 +29,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkXorNPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/xor_n.cir"
   let want ← IO.FS.readFile "tests/golden/XorN.lean"
-  match runPipeline text ⟨"xor_n", .noalias⟩ with
+  match runPipelineNew text ⟨"xor_n", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"xor_n pipeline unexpectedly rejected: {msg}")
   | .ok got =>

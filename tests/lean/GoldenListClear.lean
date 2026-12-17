@@ -10,7 +10,7 @@
 --    7 loads, 5 stores, one `while`, no `cir.if`, 1 `cir.cmp`
 --    (guard `ne`), 1 `cir.get_member` (`[1]` link only), 2
 --    `cir.const`, 1 bitcast, 1 call (`@free`), no `@malloc`)
---    validates via `runModulePipeline` with an `unknown`
+--    validates via `runModulePipelineNew` with an `unknown`
 --    oracle fact and emits byte-identical text to
 --    `tests/golden/ListClear.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live
@@ -29,7 +29,7 @@ def clearFact : OracleFact := ⟨"_Z10list_clearP4Node", .unknown⟩
 def checkListClearPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_clear.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListClear.lean"
-  match runModulePipeline text [clearFact] with
+  match runModulePipelineNew text [clearFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_clear: {msg}")
   | .ok [("_Z10list_clearP4Node", gotEntry)] =>
@@ -45,7 +45,7 @@ def checkListClearPipeline : IO Nat := do
 def checkRejectListClear (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-clear: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -91,7 +91,7 @@ def advDoubleFree (text : String) : String :=
 def checkDoubleFreeRejects : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_clear.cir"
   checkRejectListClear "_Z10list_clearP4Node" (advDoubleFree text) .unknown
-    "out-of-subset" "calls `free` more times"
+    "escapeReject" "frees a heap block"
 
 /-- Sibling texts are not clear-shaped (no whole-chain `free`:
     read-only traversals, the allocating cons, the unlink +

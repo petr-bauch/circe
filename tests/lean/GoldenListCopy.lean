@@ -13,7 +13,7 @@
 --    6 `cir.const` (5 nulls + 16 size), 1 cast (bitcast),
 --    1 `cir.call @malloc`, 0 `cir.call @free`, 1 `get_global`
 --    (malloc decl), 1 `cir.return`, 1 `yield`)
---    validates via `runModulePipeline` with an `unknown`
+--    validates via `runModulePipelineNew` with an `unknown`
 --    oracle fact and emits byte-identical text to
 --    `tests/golden/ListCopy.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live
@@ -31,7 +31,7 @@ def copyFact : OracleFact := ⟨"_Z9list_copyP4Node", .unknown⟩
 def checkListCopyPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_copy.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListCopy.lean"
-  match runModulePipeline text [copyFact] with
+  match runModulePipelineNew text [copyFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_copy: {msg}")
   | .ok [("_Z9list_copyP4Node", gotEntry)] =>
@@ -47,7 +47,7 @@ def checkListCopyPipeline : IO Nat := do
 def checkRejectListCopy (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-copy: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

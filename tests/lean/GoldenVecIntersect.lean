@@ -11,7 +11,7 @@
 --    output: two `const vector&` in, one `vector&` out; the entry
 --    text carries 1 `cir.while`, 1 `cir.ternary`, 2 `cir.if`,
 --    4 `lt` compares, 5 plain `u64` adds, 8 `cir.call @`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecIntersect.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -31,7 +31,7 @@ def checkIntersectPipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_intersect: {msg}")
   | .ok [("_Z13vec_intersectRSt6vectorIiSaIiEES2_S2_", gotEntry),

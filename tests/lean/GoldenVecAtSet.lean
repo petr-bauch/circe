@@ -8,7 +8,7 @@
 --    non-const `at()` call and the store through its result; plus the
 --    non-const `at()` composer + the fused `_M_range_check` guard +
 --    the non-const `operator[]` leaf + the `size` leaf) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes from
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes from
 --    the `nonnull + dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/{VecAtSet,VecAtMut,VecIndexMut}.lean` (new: entry,
@@ -39,7 +39,7 @@ def checkVecAtSetPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_at_set: {msg}")
   | .ok [("_Z10vec_at_setRSt6vectorIiSaIiEEmi", gotEntry),
@@ -67,7 +67,7 @@ def checkVecAtSetPipeline : IO Nat := do
 def checkRejectVecAtSet (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecatset: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -144,17 +144,17 @@ def main : IO Unit := do
   let c0 ← checkVecAtSetPipeline
   passed := passed + c0
   let r1 ← checkRejectVecAtSet "vwsdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtOneNotAtSet
   passed := passed + r2
   let r3 ← checkBinSearchNotAtSet
   passed := passed + r3
   let r4 ← checkRejectVecAtSet "vwsrec" advRecursive .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecAtSet "vwsbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECATSET-OK passed={passed}"
 

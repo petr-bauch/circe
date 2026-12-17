@@ -32,7 +32,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkChachaPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha_block.cir"
   let want ← IO.FS.readFile "tests/golden/ChachaBlock.lean"
-  match runPipeline text ⟨"chacha20_block", .noalias⟩ with
+  match runPipelineNew text ⟨"chacha20_block", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"chacha pipeline unexpectedly rejected: {msg}")
   | .ok got =>

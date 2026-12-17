@@ -26,7 +26,7 @@ def boxEntryFact : OracleFact := ⟨"_Z11box_throughi", .unknown⟩
 def checkBoxPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/box_through.cir"
   let want ← IO.FS.readFile "tests/golden/BoxThrough.lean"
-  match runModulePipeline text [boxEntryFact] with
+  match runModulePipelineNew text [boxEntryFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected box_through: {msg}")
   | .ok [("_Z11box_throughi", got)] =>
@@ -42,7 +42,7 @@ def checkBoxPipeline : IO Nat := do
 def checkRejectBox (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-box: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -67,7 +67,7 @@ def checkLeakBox : IO Nat := do
     ++ "    cir.return %v : !s32i\n  }\n}"
     ++ "  cir.func private @_Znwm(!u64i) -> (!cir.ptr<!void>) attributes {allocsize = array<i32: 0>} loc(#loc)\n}"
   let want ← IO.FS.readFile "tests/golden/BoxThrough.lean"
-  match runPipeline leakText boxEntryFact with
+  match runPipelineNew leakText boxEntryFact with
   | .error msg =>
     throw (IO.userError s!"leak spelling unexpectedly rejected: {msg}")
   | .ok got =>
@@ -154,19 +154,19 @@ def main : IO Unit := do
   let c1 ← checkLeakBox
   passed := passed + c1
   let c2 ← checkRejectBox "nnew" advNoNew .unknown
-    "out-of-subset" "cir.cleanup"
+    "outOfSubset" "cir.cleanup"
   passed := passed + c2
   let c3 ← checkRejectBox "ngrd" advNoGuard .unknown
-    "out-of-subset" "cir.cleanup"
+    "outOfSubset" "cir.cleanup"
   passed := passed + c3
   let c4 ← checkRejectBox "ddel" advDoubleDelete .unknown
-    "out-of-subset" "double-`delete`"
+    "outOfSubset" "double-`delete`"
   passed := passed + c4
   let c5 ← checkRejectBox "wsz" advWrongSize .unknown
-    "out-of-subset" "box_through"
+    "outOfSubset" "box_through"
   passed := passed + c5
   let c6 ← checkRejectBox "tbox" advTryBox .unknown
-    "out-of-subset" "cir.try"
+    "outOfSubset" "cir.try"
   passed := passed + c6
   let c7 ← checkTokenBox "use-after-delete" (boxGet ⟨5, true⟩)
   passed := passed + c7

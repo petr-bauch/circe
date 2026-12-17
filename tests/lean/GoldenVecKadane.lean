@@ -7,7 +7,7 @@
 --    output: the `const&` `max_subarray` Kadane entry with the
 --    `at(0)` seed pair + the `size` leaf + the fused `at()`
 --    composer + the fused `_M_range_check` guard + the call-free
---    `operator[]` leaf) validates via `runModulePipeline` with NO
+--    `operator[]` leaf) validates via `runModulePipelineNew` with NO
 --    oracle facts (uniqueness comes from the `nonnull +
 --    dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
@@ -51,7 +51,7 @@ def checkVecKadanePipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected max_subarray: {msg}")
   | .ok [("_Z12max_subarrayRKSt6vectorIiSaIiEE", gotEntry),
@@ -79,7 +79,7 @@ def checkVecKadanePipeline : IO Nat := do
 def checkRejectVecKadane (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-veckadane: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -160,17 +160,17 @@ def main : IO Unit := do
   let c0 ← checkVecKadanePipeline
   passed := passed + c0
   let r1 ← checkRejectVecKadane "kentryunchecked" advEntryUnchecked .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkReadSumNotKadane
   passed := passed + r2
   let r3 ← checkKadaneNotAtSum
   passed := passed + r3
   let r4 ← checkRejectVecKadane "kdirectrange" advDirectRange .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecKadane "kbare" advBareVecPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   IO.println s!"GOLDENVECKADANE-OK passed={passed}"
 

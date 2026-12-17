@@ -13,7 +13,7 @@
 --    null-head early return (`cir.if`), and the single `cir.while`
 --    chasing `cur` while `cur->next != nullptr` (four `cir.get_member`
 --    `[1]` projections, no `[0]` — payloads ride along untouched))
---    validates via `runModulePipeline` with a `noalias` oracle fact
+--    validates via `runModulePipelineNew` with a `noalias` oracle fact
 --    and emits byte-identical text to `tests/golden/ListAppend.lean`.
 -- 2. Rejection suite: three-pointer `list_append` variant (one more
 --    live pointer — the blessed listing is exact: `alias-reject`);
@@ -30,7 +30,7 @@ def appendFact : OracleFact := ⟨"_Z11list_appendP4NodeS0_", .noalias⟩
 def checkListAppendPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_append.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListAppend.lean"
-  match runModulePipeline text [appendFact] with
+  match runModulePipelineNew text [appendFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_append: {msg}")
   | .ok [("_Z11list_appendP4NodeS0_", gotEntry)] =>
@@ -46,7 +46,7 @@ def checkListAppendPipeline : IO Nat := do
 def checkRejectListAppend (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-listapp: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -122,7 +122,7 @@ def main : IO Unit := do
   let r1 ← checkThreePtrRejects
   passed := passed + r1
   let r2 ← checkRejectListAppend "laone" advOnePtrVoid .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r2
   let r3 ← checkListRevNotListAppend
   passed := passed + r3

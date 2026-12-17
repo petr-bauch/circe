@@ -25,7 +25,7 @@ def encryptFact : OracleFact := ⟨"chacha20_encrypt", .noalias⟩
 def checkEncryptPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha20_encrypt.cir"
   let want ← IO.FS.readFile "tests/golden/Chacha20Encrypt.lean"
-  match runPipeline text encryptFact with
+  match runPipelineNew text encryptFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected chacha20_encrypt: {msg}")
   | .ok got =>
@@ -39,7 +39,7 @@ def checkEncryptPipeline : IO Nat := do
 def checkEncryptRename : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha20_encrypt.cir"
   let renamed := text.replace "@chacha20_encrypt(" "@chachaX("
-  match runPipeline renamed ⟨"chachaX", .noalias⟩ with
+  match runPipelineNew renamed ⟨"chachaX", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"renamed encrypt unexpectedly rejected: {msg}")
   | .ok got =>
@@ -54,7 +54,7 @@ def checkEncryptRename : IO Nat := do
 def checkRejectEncrypt (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-encrypt: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

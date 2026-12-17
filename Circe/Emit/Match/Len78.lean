@@ -6,6 +6,8 @@ Arms with 7-8 parameters (split from `matchFrag`, line budget;
 dispatched by `matchFrag` in `Circe.Emit.Match`).
 -/
 import Circe.Emit.Fragment
+import Circe.Emit.Match.Eq
+import Circe.Emit.VecDijkstra.Entry
 
 set_option maxHeartbeats 800000 in
 /-- `matchFrag` arms keyed by parameter-list length (7-8).
@@ -172,4 +174,17 @@ def matchFragLen78 : Func → Option FragKind
     l29 == BitVec.ofNat 32 1000000000
     then some .vecDijkstra
     else none
+    -- Step 1.7 generic twin (`dijkstraBodyGen` in
+    -- `Circe.Emit.VecDijkstra.Entry`).
+  | ⟨_, [{ name := "m", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .sharedBorrow },
+        { name := "dist", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .mutBorrow 0 },
+        { name := "prev", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .mutBorrow 0 },
+        { name := "done", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .mutBorrow 0 },
+        { name := "path", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .mutBorrow 0 },
+        { name := "n", ty := .u 64, role := .owned },
+        { name := "src", ty := .u 64, role := .owned },
+        { name := "dst", ty := .u 64, role := .owned }],
+      .u 64, body⟩ =>
+    if beqStmt body dijkstraBodyGen || beqStmt body dijkstraBodyGenM7
+    then some .vecDijkstra else none
   | _ => none

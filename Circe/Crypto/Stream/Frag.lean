@@ -109,6 +109,237 @@ def tailFrag : CStmt :=
   (.seq setupFrag
   (.seq blockCallFrag xorTailFrag))
 
+/-- Generic slot-machine spelling of the outer loop (Step 1.7
+twin reference): `u32` `off` widened at uses, `callProg` block
+threading reseating the `state` slot to the result var. -/
+def outerWhileGenFrag : CStmt :=
+  (CStmt.while_
+        (CExpr.tif
+          (CExpr.ult
+            (CExpr.var "nwords")
+            (CExpr.u64ofU32 (CExpr.uadd (CExpr.var "off") (CExpr.lit (CLit.u32 0x00000010#32)))))
+          (CExpr.lit (CLit.b false))
+          (CExpr.lit (CLit.b true)))
+        (CStmt.seq
+          (CStmt.let_ "i" (CType.u 32) (CExpr.lit (CLit.u32 0x00000000#32)))
+          (CStmt.seq
+            (CStmt.arrSet "state" (CExpr.lit (CLit.u64 0x0000000000000000#64)) (CExpr.lit (CLit.u32 0x61707865#32)))
+            (CStmt.seq
+              (CStmt.arrSet "state" (CExpr.lit (CLit.u64 0x0000000000000001#64)) (CExpr.lit (CLit.u32 0x3320646e#32)))
+              (CStmt.seq
+                (CStmt.arrSet
+                  "state"
+                  (CExpr.lit (CLit.u64 0x0000000000000002#64))
+                  (CExpr.lit (CLit.u32 0x79622d32#32)))
+                (CStmt.seq
+                  (CStmt.arrSet
+                    "state"
+                    (CExpr.lit (CLit.u64 0x0000000000000003#64))
+                    (CExpr.lit (CLit.u32 0x6b206574#32)))
+                  (CStmt.seq
+                    (CStmt.arrSet
+"state"
+(CExpr.lit (CLit.u64 0x0000000000000004#64))
+(CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000000#64))))
+                    (CStmt.seq
+(CStmt.arrSet
+  "state"
+  (CExpr.lit (CLit.u64 0x0000000000000005#64))
+  (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000001#64))))
+(CStmt.seq
+  (CStmt.arrSet
+    "state"
+    (CExpr.lit (CLit.u64 0x0000000000000006#64))
+    (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000002#64))))
+  (CStmt.seq
+    (CStmt.arrSet
+      "state"
+      (CExpr.lit (CLit.u64 0x0000000000000007#64))
+      (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000003#64))))
+    (CStmt.seq
+      (CStmt.arrSet
+        "state"
+        (CExpr.lit (CLit.u64 0x0000000000000008#64))
+        (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000004#64))))
+      (CStmt.seq
+        (CStmt.arrSet
+          "state"
+          (CExpr.lit (CLit.u64 0x0000000000000009#64))
+          (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000005#64))))
+        (CStmt.seq
+          (CStmt.arrSet
+            "state"
+            (CExpr.lit (CLit.u64 0x000000000000000a#64))
+            (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000006#64))))
+          (CStmt.seq
+            (CStmt.arrSet
+              "state"
+              (CExpr.lit (CLit.u64 0x000000000000000b#64))
+              (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000007#64))))
+            (CStmt.seq
+              (CStmt.arrSet
+                "state"
+                (CExpr.lit (CLit.u64 0x000000000000000c#64))
+                (CExpr.uadd (CExpr.var "counter") (CExpr.var "b")))
+              (CStmt.seq
+                (CStmt.arrSet
+                  "state"
+                  (CExpr.lit (CLit.u64 0x000000000000000d#64))
+                  (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000000#64))))
+                (CStmt.seq
+                  (CStmt.arrSet
+                    "state"
+                    (CExpr.lit (CLit.u64 0x000000000000000e#64))
+                    (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000001#64))))
+                  (CStmt.seq
+                    (CStmt.arrSet
+                      "state"
+                      (CExpr.lit (CLit.u64 0x000000000000000f#64))
+                      (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000002#64))))
+                    (CStmt.seq
+                      (CStmt.callProg "s" "chacha20_block" ["state"])
+                      (CStmt.seq
+                        (CStmt.let_ "i" (CType.u 32) (CExpr.var "i"))
+                        (CStmt.seq
+                          (CStmt.while_
+                            (CExpr.ult (CExpr.var "i") (CExpr.lit (CLit.u32 0x00000010#32)))
+                            (CStmt.seq
+                              (CStmt.arrSet
+                                "msg"
+                                (CExpr.u64ofU32 (CExpr.uadd (CExpr.var "off") (CExpr.var "i")))
+                                (CExpr.bxor
+                                  (CExpr.idxu
+                                    "msg"
+                                    (CExpr.u64ofU32
+                                      (CExpr.uadd (CExpr.var "off") (CExpr.var "i"))))
+                                  (CExpr.idxu "s" (CExpr.u64ofU32 (CExpr.var "i")))))
+                              (CStmt.assign
+                                "i"
+                                (CExpr.uadd
+                                  (CExpr.var "i")
+                                  (CExpr.lit (CLit.u32 0x00000001#32))))))
+                          (CStmt.seq
+                            (CStmt.assign "state" (CExpr.var "s"))
+                            (CStmt.seq
+                              (CStmt.assign "i" (CExpr.lit (CLit.u32 0x00000000#32)))
+                              (CStmt.seq
+                                (CStmt.assign
+                                  "b"
+                                  (CExpr.uadd
+                                    (CExpr.var "b")
+                                    (CExpr.lit (CLit.u32 0x00000001#32))))
+                                (CStmt.assign
+                                  "off"
+                                  (CExpr.uadd
+                                    (CExpr.var "off")
+                                    (CExpr.lit
+                                      (CLit.u32 0x00000010#32))))))))))))))))))))))))))))
+
+
+/-- Generic slot-machine spelling of the tail block (Step 1.7
+twin reference). -/
+def tailGenFrag : CStmt :=
+  (CStmt.seq
+            (CStmt.arrSet "state" (CExpr.lit (CLit.u64 0x0000000000000000#64)) (CExpr.lit (CLit.u32 0x61707865#32)))
+            (CStmt.seq
+              (CStmt.arrSet "state" (CExpr.lit (CLit.u64 0x0000000000000001#64)) (CExpr.lit (CLit.u32 0x3320646e#32)))
+              (CStmt.seq
+                (CStmt.arrSet
+                  "state"
+                  (CExpr.lit (CLit.u64 0x0000000000000002#64))
+                  (CExpr.lit (CLit.u32 0x79622d32#32)))
+                (CStmt.seq
+                  (CStmt.arrSet
+                    "state"
+                    (CExpr.lit (CLit.u64 0x0000000000000003#64))
+                    (CExpr.lit (CLit.u32 0x6b206574#32)))
+                  (CStmt.seq
+                    (CStmt.arrSet
+"state"
+(CExpr.lit (CLit.u64 0x0000000000000004#64))
+(CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000000#64))))
+                    (CStmt.seq
+(CStmt.arrSet
+  "state"
+  (CExpr.lit (CLit.u64 0x0000000000000005#64))
+  (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000001#64))))
+(CStmt.seq
+  (CStmt.arrSet
+    "state"
+    (CExpr.lit (CLit.u64 0x0000000000000006#64))
+    (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000002#64))))
+  (CStmt.seq
+    (CStmt.arrSet
+      "state"
+      (CExpr.lit (CLit.u64 0x0000000000000007#64))
+      (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000003#64))))
+    (CStmt.seq
+      (CStmt.arrSet
+        "state"
+        (CExpr.lit (CLit.u64 0x0000000000000008#64))
+        (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000004#64))))
+      (CStmt.seq
+        (CStmt.arrSet
+          "state"
+          (CExpr.lit (CLit.u64 0x0000000000000009#64))
+          (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000005#64))))
+        (CStmt.seq
+          (CStmt.arrSet
+            "state"
+            (CExpr.lit (CLit.u64 0x000000000000000a#64))
+            (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000006#64))))
+          (CStmt.seq
+            (CStmt.arrSet
+              "state"
+              (CExpr.lit (CLit.u64 0x000000000000000b#64))
+              (CExpr.idxu "key" (CExpr.lit (CLit.u64 0x0000000000000007#64))))
+            (CStmt.seq
+              (CStmt.arrSet
+                "state"
+                (CExpr.lit (CLit.u64 0x000000000000000c#64))
+                (CExpr.uadd (CExpr.var "counter") (CExpr.var "b")))
+              (CStmt.seq
+                (CStmt.arrSet
+                  "state"
+                  (CExpr.lit (CLit.u64 0x000000000000000d#64))
+                  (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000000#64))))
+                (CStmt.seq
+                  (CStmt.arrSet
+                    "state"
+                    (CExpr.lit (CLit.u64 0x000000000000000e#64))
+                    (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000001#64))))
+                  (CStmt.seq
+                    (CStmt.arrSet
+                      "state"
+                      (CExpr.lit (CLit.u64 0x000000000000000f#64))
+                      (CExpr.idxu "nonce" (CExpr.lit (CLit.u64 0x0000000000000002#64))))
+                    (CStmt.seq
+                      (CStmt.callProg "s" "chacha20_block" ["state"])
+                      (CStmt.seq
+                        (CStmt.let_
+                          "ntail"
+                          (CType.u 64)
+                          (CExpr.usub (CExpr.var "nwords") (CExpr.u64ofU32 (CExpr.var "off"))))
+                        (CStmt.seq
+                          (CStmt.let_ "i" (CType.u 32) (CExpr.lit (CLit.u32 0x00000000#32)))
+                          (CStmt.while_
+                            (CExpr.ult (CExpr.u64ofU32 (CExpr.var "i")) (CExpr.var "ntail"))
+                            (CStmt.seq
+                              (CStmt.arrSet
+                                "msg"
+                                (CExpr.u64ofU32 (CExpr.uadd (CExpr.var "off") (CExpr.var "i")))
+                                (CExpr.bxor
+                                  (CExpr.idxu
+                                    "msg"
+                                    (CExpr.u64ofU32
+                                      (CExpr.uadd (CExpr.var "off") (CExpr.var "i"))))
+                                  (CExpr.idxu "s" (CExpr.u64ofU32 (CExpr.var "i")))))
+                              (CStmt.assign
+                                "i"
+                                (CExpr.uadd
+                                  (CExpr.var "i")
+                                  (CExpr.lit (CLit.u32 0x00000001#32)))))))))))))))))))))))))
+
 /-- Canonical CoreIR for `tests/c/chacha20_encrypt.c`. -/
 def chacha20EncryptFunc : Func :=
   ⟨"chacha20_encrypt",

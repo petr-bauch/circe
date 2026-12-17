@@ -9,7 +9,7 @@
 --    mut `at()` + two self), one `cir.while`, three `cir.if`,
 --    three `cir.return`; plus the non-const `at()` composer + the
 --    fused `_M_range_check` guard + the non-const `operator[]`
---    leaf + the `size` leaf) validates via `runModulePipeline`
+--    leaf + the `size` leaf) validates via `runModulePipelineNew`
 --    with NO oracle facts (uniqueness comes from the `nonnull +
 --    dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
@@ -38,7 +38,7 @@ def checkQuicksortPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_quicksort: {msg}")
   | .ok [("_Z13vec_quicksortRSt6vectorIiSaIiEEmm", gotEntry),
@@ -82,7 +82,7 @@ def checkQsShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectQs (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecqs: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -141,10 +141,10 @@ def main : IO Unit := do
   let r5 ← checkQsShape qsCir qsName isVecMergeSortShape false "qs-not-sort-shaped"
   passed := passed + r5
   let r6 ← checkRejectQs "qsrec" advSelfWrongShape .noalias
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r6
   let r7 ← checkRejectQs "ma" advMutual .noalias
-    "out-of-subset" "admitted call shapes"
+    "outOfSubset" "admitted call shapes"
   passed := passed + r7
   IO.println s!"GOLDENVECQUICKSORT-OK passed={passed}"
 

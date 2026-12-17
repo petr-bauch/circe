@@ -58,6 +58,15 @@ def beqStmt : CStmt → CStmt → Bool
     a == a' && decide (i = i') && decide (v = v')
   | .vecSet s i v, .vecSet s' i' v' =>
     s == s' && decide (i = i') && decide (v = v')
+  | .mstore s i v, .mstore s' i' v' =>
+    s == s' && decide (i = i') && decide (v = v')
+  | .psetNext d l, .psetNext d' l' =>
+    decide (d = d') && decide (l = l')
+  | .psetRight d l, .psetRight d' l' =>
+    decide (d = d') && decide (l = l')
+  | .psetVal d e, .psetVal d' e' =>
+    decide (d = d') && decide (e = e')
+  | .nfree d, .nfree d' => decide (d = d')
   | .fail, .fail => true
   | .if_ c t e, .if_ c' t' e' =>
     decide (c = c') && beqStmt t t' && beqStmt e e'

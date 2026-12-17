@@ -10,7 +10,7 @@
 --    10 loads, 6 stores, one `while`, one `cir.if`, 2 `cir.cmp`
 --    (guard `ne` + payload `eq`), 2 `cir.get_member` (`[0]`
 --    payload, `[1]` link), 2 `cir.const`, no casts, no calls)
---    validates via `runModulePipeline` with an `unknown`
+--    validates via `runModulePipelineNew` with an `unknown`
 --    oracle fact and emits byte-identical text to
 --    `tests/golden/ListFind.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live
@@ -29,7 +29,7 @@ def findFact : OracleFact := ⟨"_Z9list_findP4Nodei", .unknown⟩
 def checkListFindPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_find.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListFind.lean"
-  match runModulePipeline text [findFact] with
+  match runModulePipelineNew text [findFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_find: {msg}")
   | .ok [("_Z9list_findP4Nodei", gotEntry)] =>
@@ -45,7 +45,7 @@ def checkListFindPipeline : IO Nat := do
 def checkRejectListFind (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-find: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

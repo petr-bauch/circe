@@ -28,7 +28,7 @@
 --    `[1]` left / `[2]` right, one `#cir.ptr<null>`, no
 --    `free`/`new`/`delete`/`sub`/`mul`/`ternary`/`nsw`/`for`/
 --    `switch`/`try`/`unreachable`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to
 --    `tests/golden/BstInsert.lean` (single-func module: the
 --    entry calls nothing, so there are no shared leaves).
@@ -45,7 +45,7 @@ namespace GoldenBstInsert
 def checkBstInsertPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/bst_insert.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/BstInsert.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected bst_insert: {msg}")
   | .ok [("bst_insert", gotEntry)] =>

@@ -139,6 +139,145 @@ def dfsGrowFunc : Func :=
    .u 64,
    (.seq dfsGrowSeed (.seq dfsGrowOuter (.return_ (.var "count"))))⟩
 
+/-- Step 1.7 generic-lowering twin body for `dfs_grow`: stdVec
+    spellings, snapshot temps in tail conditions, pre-loop pop
+    assign. Pinned by `beqStmt` in the emitter matcher twin. -/
+def dfsGrowBodyGen : CStmt :=
+  .seq
+  (.if_ (.ult (.var "src") (.stdVecLen "vis")) (.skip) (.fail))
+  (.seq
+    (.vecSet "vis" (.var "src") (.lit (.i32 (BitVec.ofNat 32 1))))
+    (.seq
+      (.let_ "t" (.i 32) (.i32ofU64 (.var "src")))
+      (.seq
+        (.callProg "st" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["st", "t"])
+        (.seq
+          (.let_ "ref.tmp0" (.i 32) (.i32ofU64 (.var "src")))
+          (.seq
+            (.let_ "top" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+            (.seq
+              (.let_ "count" (.u 64) (.lit (.u64 (BitVec.ofNat 64 1))))
+              (.seq
+                (.let_ "u" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+                (.seq
+                  (.while_
+                    (.une (.var "top") (.lit (.u64 (BitVec.ofNat 64 0))))
+                    (.if_
+                      (.ult
+                        (.usub (.var "top") (.lit (.u64 (BitVec.ofNat 64 1))))
+                        (.stdVecLen "st"))
+                      (.seq
+                        (.let_
+                          "v"
+                          (.u 64)
+                          (.u64ofI32
+                            (.stdVecAt
+                              "st"
+                              (.usub (.var "top") (.lit (.u64 (BitVec.ofNat 64 1)))))))
+                        (.seq
+                          (.assign
+                            "top"
+                            (.usub (.var "top") (.lit (.u64 (BitVec.ofNat 64 1)))))
+                          (.seq
+                            (.while_
+                              (.ult (.var "u") (.var "n"))
+                              (.if_
+                                (.ult
+                                  (.uadd (.umul (.var "v") (.var "n")) (.var "u"))
+                                  (.stdVecLen "m"))
+                                (.seq
+                                  (.if_
+                                    (.une
+                                      (.stdVecAt
+                                        "m"
+                                        (.uadd (.umul (.var "v") (.var "n")) (.var "u")))
+                                      (.lit (.i32 (BitVec.ofNat 32 0))))
+                                    (.if_
+                                      (.ult (.var "u") (.stdVecLen "vis"))
+                                      (.skip)
+                                      (.fail))
+                                    (.skip))
+                                  (.seq
+                                    (.let_ "t2" (.i 32) (.stdVecAt "vis" (.var "u")))
+                                    (.seq
+                                      (.if_
+                                        (.tif
+                                          (.une
+                                            (.stdVecAt
+                                              "m"
+                                              (.uadd (.umul (.var "v") (.var "n")) (.var "u")))
+                                            (.lit (.i32 (BitVec.ofNat 32 0))))
+                                          (.ueq (.var "t2") (.lit (.i32 (BitVec.ofNat 32 0))))
+                                          (.lit (.b false)))
+                                        (.seq
+                                          (.if_
+                                            (.ult (.var "u") (.stdVecLen "vis"))
+                                            (.skip)
+                                            (.fail))
+                                          (.seq
+                                            (.vecSet "vis" (.var "u") (.lit (.i32 (BitVec.ofNat 32 1))))
+                                            (.if_
+                                              (.ult (.var "top") (.stdVecLen "st"))
+                                              (.seq
+                                                (.if_
+                                                  (.ult (.var "top") (.stdVecLen "st"))
+                                                  (.skip)
+                                                  (.fail))
+                                                (.seq
+                                                  (.vecSet "st" (.var "top") (.i32ofU64 (.var "u")))
+                                                  (.skip)))
+                                              (.seq
+                                                (.let_ "t1" (.i 32) (.i32ofU64 (.var "u")))
+                                                (.seq
+                                                  (.callProg "st" "_ZNSt6vectorIiSaIiEE9push_backEOi" ["st", "t1"])
+                                                  (.skip))))))
+                                        (.skip))
+                                      (.seq
+                                        (.assign
+                                          "count"
+                                          (.tif
+                                            (.tif
+                                              (.une
+                                                (.stdVecAt
+                                                  "m"
+                                                  (.uadd
+                                                    (.umul (.var "v") (.var "n"))
+                                                    (.var "u")))
+                                                (.lit (.i32 (BitVec.ofNat 32 0))))
+                                              (.ueq (.var "t2") (.lit (.i32 (BitVec.ofNat 32 0))))
+                                              (.lit (.b false)))
+                                            (.uadd
+                                              (.var "count")
+                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                            (.var "count")))
+                                        (.seq
+                                          (.assign
+                                            "top"
+                                            (.tif
+                                              (.tif
+                                                (.une
+                                                  (.stdVecAt
+                                                    "m"
+                                                    (.uadd
+                                                      (.umul (.var "v") (.var "n"))
+                                                      (.var "u")))
+                                                  (.lit (.i32 (BitVec.ofNat 32 0))))
+                                                (.ueq (.var "t2") (.lit (.i32 (BitVec.ofNat 32 0))))
+                                                (.lit (.b false)))
+                                              (.uadd
+                                                (.var "top")
+                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                              (.var "top")))
+                                          (.assign
+                                            "u"
+                                            (.uadd
+                                              (.var "u")
+                                              (.lit (.u64 (BitVec.ofNat 64 1))))))))))
+                                (.fail)))
+                            (.assign "u" (.lit (.u64 (BitVec.ofNat 64 0)))))))
+                      (.fail)))
+                  (.return_ (.var "count"))))))))))
+
 /-! ## Composer characterization (the G4 proof work) -/
 
 /-- `max_size` round-trips (`2^61 - 1 < 2^64`). -/

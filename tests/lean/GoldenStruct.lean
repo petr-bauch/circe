@@ -21,7 +21,7 @@ def checkStructPipeline (verdicts : List OracleFact) : IO Nat := do
   let oracle ← match lookupOracle verdicts "translate" with
     | none => throw (IO.userError "no oracle fact for translate")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError "golden mismatch for translate")
@@ -35,7 +35,7 @@ def checkStructPipeline (verdicts : List OracleFact) : IO Nat := do
 def checkRejectStruct (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-struct: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -73,16 +73,16 @@ def main : IO Unit := do
   let c1 ← checkStructPipeline verdicts
   passed := passed + c1
   let c2 ← checkRejectStruct "tr2" advStructArity .unknown
-    "out-of-subset" "outside the admitted `translate` shape"
+    "outOfSubset" "outside the admitted `translate` shape"
   passed := passed + c2
   let c3 ← checkRejectStruct "trs" advStructCall .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + c3
   let c4 ← checkRejectStruct "tp" advStructPassthrough .unknown
-    "out-of-subset" "admitted"
+    "outOfSubset" "admitted"
   passed := passed + c4
   let c5 ← checkRejectStruct "gm" advGetMemberNonStruct .unknown
-    "out-of-subset" "outside the admitted `translate` shape"
+    "outOfSubset" "outside the admitted `translate` shape"
   passed := passed + c5
   IO.println s!"GOLDENSTRUCT-OK passed={passed}"
 

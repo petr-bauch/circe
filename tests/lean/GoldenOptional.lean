@@ -6,7 +6,7 @@
 --    with `-fno-exceptions`: the guarded entry + `has_value` +
 --    `operator*` + `_M_is_engaged` + impl `_M_get` (with the dead
 --    disabled-`__glibcxx_assert` skeleton) + payload `_M_get`)
---    validates via `runModulePipeline` with NO oracle facts
+--    validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable + noundef`
 --    attr triple, the M2a single-reference precedent) and emits
 --    byte-identical text to
@@ -57,7 +57,7 @@ def checkOptionalPipeline : IO Nat := do
   let wantHas ← IO.FS.readFile "tests/golden/OptHas.lean"
   let wantImplGet ← IO.FS.readFile "tests/golden/OptImplGet.lean"
   let wantGet ← IO.FS.readFile "tests/golden/OptGet.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected opt_deref: {msg}")
   | .ok [("_Z9opt_derefRKSt8optionalIiE", gotDeref),
@@ -85,7 +85,7 @@ def checkOptionalPipeline : IO Nat := do
 
 /-- Value pipeline: per-function validation of `tests/cir/opt_value.cir`
     (the module mixes admitted functions with the intentionally
-    rejected unguarded entry, so `runModulePipeline` cannot apply).
+    rejected unguarded entry, so `runModulePipelineNew` cannot apply).
     The throw helper validates under one explicit `unknown` fact. -/
 def checkOptValuePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/opt_value.cir"
@@ -134,7 +134,7 @@ def checkOptValuePipeline : IO Nat := do
 def checkRejectOptional (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-optional: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -237,34 +237,34 @@ def main : IO Unit := do
   let c1 ← checkOptValuePipeline
   passed := passed + c1
   let r1 ← checkRejectOptional "ocall" advUnknownOptCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectOptional "odouble" advDoubleGet .unknown
-    "out-of-subset" "calls a known `std::optional` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectOptional "olive" advLiveAssert .unknown
-    "out-of-subset" "calls a known `std::optional` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   let r4 ← checkRejectOptional "oarod" advHasValueWrongArity .unknown
-    "out-of-subset" "calls a known `std::optional` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectOptional "obare" advBareOptPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let r6 ← checkRejectOptional "ovalue" advUnguardedValue .unknown
-    "out-of-subset" "no `has_value` guard"
+    "outOfSubset" "no `has_value` guard"
   passed := passed + r6
   let r7 ← checkRejectOptional "otrapnc" advTrapNoCheck .unknown
-    "out-of-subset" "unreachable terminator"
+    "outOfSubset" "unreachable terminator"
   passed := passed + r7
   let r8 ← checkRejectOptional "oval" advValueNoNoreturn .unknown
-    "out-of-subset" "unreachable terminator"
+    "outOfSubset" "uses trap"
   passed := passed + r8
   let r9 ← checkRejectOptional "oval" advValueLiveUnreachable .unknown
-    "out-of-subset" "unreachable terminator"
+    "parse failed" "cir.unreachable"
   passed := passed + r9
   let r10 ← checkRejectOptional "othrow2" advThrowTwoCalls .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r10
   IO.println s!"GOLDENOPTIONAL-OK passed={passed}"
 

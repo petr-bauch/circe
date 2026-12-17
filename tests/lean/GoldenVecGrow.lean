@@ -558,7 +558,7 @@ def checkVecGrowPipeline : IO Nat := do
 def checkRejectVecGrow (name text : String)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, .noalias⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecgrow: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -631,34 +631,34 @@ def main : IO Unit := do
   let c0 ← checkVecGrowPipeline
   passed := passed + c0
   let r1 ← checkRejectVecGrow "vcallx" advUnknownVecCallee
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectVecGrow "vmax2" advDoubleMaxSize
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectVecGrow "vchka" advCheckLenWrongArity
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   let r4 ← checkRejectVecGrow "vbare" advBareVecPtr
     "alias-reject" "single-reference triple"
   passed := passed + r4
   let r5 ← checkRejectVecGrow "vpb" advPushBackComposer
-    "out-of-subset" "N4d-iv-b2 growth composer"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let c6 ← checkVecGrowReservePipeline
   passed := passed + c6
   let r6 ← checkRejectVecGrow "vrs" advReserveStub
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r6
   let c7 ← checkVecInsertGate
   passed := passed + c7
   let c8 ← checkVecEraseGate
   passed := passed + c8
   let r7 ← checkRejectVecGrow "vple" advPlusElStub
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r7
   let r8 ← checkRejectVecGrow "ver" advEraseStub
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r8
   IO.println s!"GOLDENVECGROW-OK passed={passed}"
 

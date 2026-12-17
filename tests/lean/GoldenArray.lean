@@ -4,7 +4,7 @@
 -- Run from the repo root: `lake env lean --run tests/lean/GoldenArray.lean`
 -- 1. Corpus pipeline: `tests/cir/array_sum.cir` (real CIRGen output
 --    with `-fno-exceptions`: the 4-call entry + `operator[]` +
---    `_S_ref`) validates via `runModulePipeline` with NO oracle facts
+--    `_S_ref`) validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable + noundef`
 --    attr triple, the M2a single-reference precedent) and emits
 --    byte-identical text to
@@ -35,7 +35,7 @@ def checkArrayPipeline : IO Nat := do
   let wantSum ← IO.FS.readFile "tests/golden/ArraySum.lean"
   let wantAt ← IO.FS.readFile "tests/golden/ArrayAt.lean"
   let wantRef ← IO.FS.readFile "tests/golden/ArrayRef.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected array_sum: {msg}")
   | .ok [("_Z9array_sumRKSt5arrayIiLm4EE", gotSum),
@@ -57,7 +57,7 @@ def checkArrayPipeline : IO Nat := do
 def checkRejectArray (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-array: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -135,31 +135,31 @@ def main : IO Unit := do
   let c0 ← checkArrayPipeline
   passed := passed + c0
   let r1 ← checkRejectArray "acall" advUnknownArrayCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectArray "adouble" advDoubleRef .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectArray "aarith" advRefLocalArith .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   let r4 ← checkRejectArray "aarod" advAtWrongArity .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   let r5 ← checkRejectArray "asites" advThreeSites .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let r6 ← checkRejectArray "abare" advBareArrayPtr .unknown
     "escape-reject" "outside the borrow-return"
   passed := passed + r6
   let d1 ← checkRejectArray "otrap" advOptTrap .unknown
-    "out-of-subset" "trap (`cir.trap`"
+    "outOfSubset" "trap (`cir.trap`"
   passed := passed + d1
   let d2 ← checkRejectArray "vptrret" advViewPtrRet .unknown
     "escape-reject" "with no pointer inputs"
   passed := passed + d2
   let d3 ← checkRejectArray "vnew" advVecNew .unknown
-    "out-of-subset" "outside the admitted `box_through` shape"
+    "outOfSubset" "outside the admitted `box_through` shape"
   passed := passed + d3
   IO.println s!"GOLDENARRAY-OK passed={passed}"
 

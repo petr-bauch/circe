@@ -152,7 +152,8 @@ set_option maxRecDepth 8192 in
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
 def lowerBodyNames (f : CirFunc) (params : List Param)
-    (ret : Option CType) : Option (List String × CStmt × CType) :=
+    (ret : Option CType) (inlineBodies : List (String × Func) := []) :
+    Option (List String × CStmt × CType) :=
   let argSlots := collectArgSlots f
   -- Fused `box_through` keeps the canonical param name (`x`): the
   -- leak spelling has no allocas, so no slot would supply it.
@@ -310,7 +311,15 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     | none => match f.sig.params.drop i with
       | p :: _ => p.name
       | [] => s!"arg{i}"
-  match lowerBody f (params.map fun p => (p.ty, p.role)) ret with
+  -- Step 1.7 renames: slot var → canonical param name when the
+  -- frag name list differs from the (stripped) slot name.
+  let renames := (List.range f.sig.params.length).filterMap fun i =>
+    match argSlots.find? (fun q => q.2 == i), names[i]? with
+    | some (slot, _), some target =>
+      let stripped := stripDunder slot
+      if stripped == target then none else some (stripped, target)
+    | _, _ => none
+  match lowerBody f (params.map fun p => (p.ty, p.role)) ret renames inlineBodies with
   | none => none
   | some (body, ty) => some (names, body, ty)
 
@@ -528,7 +537,8 @@ def lowerSigSum (f : CirFunc) :
     the generic fallback. Acc-shaped inputs that fail fused emission
     fall back loudly (never threaded: the machine cannot express
     field-erasing signatures). -/
-def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
+def lowerFunc (f : CirFunc) (o : OracleFact)
+    (inlineBodies : List (String × Func) := []) : Except Rejection Func :=
   match lowerSafety f o with
   | .error e => .error e
   | .ok _ =>
@@ -544,7 +554,7 @@ def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
       | none => .error (genericFallback f.sig.name)
       | some (tys, ret) =>
         let params := tys.map fun (ty, r) => ({ name := "", ty := ty, role := r } : Param)
-        match lowerBodyNames f params ret with
+        match lowerBodyNames f params ret inlineBodies with
         | none => .error (genericFallback f.sig.name)
         | some (names, body, retTy) =>
           let params' := (params.zip names).map fun (p, n) => ({ p with name := n } : Param)
@@ -553,7 +563,7 @@ def lowerFunc (f : CirFunc) (o : OracleFact) : Except Rejection Func :=
 /-- Known runtime callees (never "unknown"): the heap allocator
     family the admission allowlist already treats as heap. -/
 def knownRuntimeCallees : List String :=
-  ["malloc", "free", "_Znwm", "_ZdlPvm"]
+  ["malloc", "free", "realloc", "_Znwm", "_ZdlPvm"]
 
 /-- Rewrite a generic-fallback rejection when the function calls an
     undefined, non-runtime callee (mirror of the old finalize step's
@@ -597,12 +607,17 @@ def reachesAST (funcs : List CirFunc) (target : String)
         | some raw =>
           reachesAST funcs target (raw.callTargets ++ cs) (c :: seen) n
 
-/-- Settle phase-2 generic callers (mirrors `runGenericPhase` for
-    the `ini_lookup_or` / `ini_get2` wrappers; the general
-    straight-line interpreter stays 2.25). The fused frags admit
-    unconditionally in `lowerFunc`, so this pass demotes
-    unready wrappers back to the old finalize rejections
-    (self-call, unknown callee, cycle, unadmitted callee).
+/-- Settle phase-2 generic callers (mirrors `runGenericPhase`).
+    Step 1.6 generalized the predicate from the two INI wrappers
+    (`ini_lookup_or` / `ini_get2`, both of whose frags include
+    `isGenericCallerAST`) to generic-caller-shaped functions
+    generally, so the INI wrappers are instances, not special
+    cases. The fused frags admit unconditionally in `lowerFunc`,
+    so this pass demotes unready generic-shaped wrappers back to
+    the old finalize rejections (self-call, unknown callee,
+    cycle, unadmitted callee). Families whose canonical bodies
+    self-call (`vec_quicksort`) are not generic-shaped
+    (loops/casts), so the fixpoint never touches them.
     Convergence is by admitted-set growth (bounded by the
     function count). -/
 def settleCallers (funcs : List CirFunc)
@@ -618,7 +633,7 @@ def settleCallers (funcs : List CirFunc)
         match funcs.find? (fun r => r.sig.name == p.1) with
         | none => p
         | some raw =>
-          if !(isIniLookupOrFrag raw || isIniLookupGet2Frag raw) then p
+          if !isGenericCallerAST raw then p
           else
             let cs := raw.callTargets
             match cs.find? (· == p.1) with
@@ -626,14 +641,43 @@ def settleCallers (funcs : List CirFunc)
               s!"generic caller '{p.1}' calls itself (recursion unsupported)")
             | none =>
               let defined := funcs.map (·.sig.name)
+              -- Unknown-callee demotion stays INI-only (Step 1.6):
+              -- scalar caller slices (`add_caller.cir`) carry the
+              -- callee as a declaration only, which the old gate
+              -- admitted; undefined callees are ready for them.
+              -- Defined-but-unadmitted demotes for every
+              -- generic-shaped caller (the caller's forward would
+              -- otherwise call a callee with no admitted forward),
+              -- except wiring-error callees (no oracle fact in
+              -- this run): corpus slices like `ns_add.cir` carry
+              -- the callee's def with fact supplied only for the
+              -- caller, and the old gate admits the caller there.
+              let ready : String → Bool := fun c =>
+                (admitted.any (fun q => q.1 == c)) ||
+                match res.find? (fun p => p.1 == c) with
+                | some (_, .error r) =>
+                  containsSubstr r.message "(wiring error"
+                | _ => false
+              let unknownBad :=
+                (isIniLookupOrFrag raw || isIniLookupGet2Frag raw) &&
+                cs.any (fun c => !(defined.contains c))
               match cs.find? (fun c => !(defined.contains c)) with
-              | some u => (p.1, reject p.1 .outOfSubset
-                s!"generic caller '{p.1}' calls unknown function '{u}' (callee must be defined in the module)")
+              | some u =>
+                if unknownBad then (p.1, reject p.1 .outOfSubset
+                  s!"generic caller '{p.1}' calls unknown function '{u}' (callee must be defined in the module)")
+                else if reachesAST funcs p.1 cs [] (funcs.length + 1) then
+                  (p.1, reject p.1 .outOfSubset
+                    s!"generic caller '{p.1}' sits in a call cycle (DAG required)")
+                else match cs.find? (fun c => defined.contains c &&
+                    !(ready c)) with
+                  | some u => (p.1, reject p.1 .outOfSubset
+                    s!"generic caller '{p.1}' calls '{u}' which was not admitted (validate the callee first)")
+                  | none => p
               | none =>
                 if reachesAST funcs p.1 cs [] (funcs.length + 1) then
                   (p.1, reject p.1 .outOfSubset
                     s!"generic caller '{p.1}' sits in a call cycle (DAG required)")
-                else match cs.find? (fun c => !(admitted.any (fun q => q.1 == c))) with
+                else match cs.find? (fun c => !(ready c)) with
                   | some u => (p.1, reject p.1 .outOfSubset
                     s!"generic caller '{p.1}' calls '{u}' which was not admitted (validate the callee first)")
                   | none => p
@@ -642,6 +686,105 @@ def settleCallers (funcs : List CirFunc)
       | .ok _ => some p.1 | .error _ => none
     if nowAdmitted.length == wasAdmitted.length then next
     else settleCallers funcs next n
+
+/-- Single indexed-return body (inlineable callee, Step 1.7). -/
+def isInlineableBody (fn : Func) : Bool :=
+  match fn.body with
+  | .return_ (.idx _ _) => true
+  | .return_ (.idxu _ _) => true
+  | .return_ (.idxi _ _) => true
+  | _ => false
+
+/-- Any threaded call (`callRet`/`callProg`) in a statement tree:
+    such bodies re-lower once callees are known (destination
+    threading consults callee roles). -/
+def containsCallRet : CStmt → Bool
+  | .callRet _ _ _ => true
+  | .callProg _ _ _ => true
+  | .seq a b => containsCallRet a || containsCallRet b
+  | .if_ _ a b => containsCallRet a || containsCallRet b
+  | .while_ _ b => containsCallRet b
+  | .cleanup b => containsCallRet b
+  | _ => false
+
+-- Step 1.7 pass-2 fixpoint: re-lower callers of inlineable
+-- callees with the inline table, rebuilding the table until it
+-- stops growing (an inlineable callee may itself need inlining,
+-- e.g. `array_at` over `_S_ref`). Falls back to the previous
+-- entry when a re-lowering rejects an admitted result.
+/-- Declaration-only callee bodies seeded into the caller inline
+    table (Step 1.7): `chacha20_encrypt`'s corpus declares
+    `chacha20_block` without a body; the canonical block Func
+    (mirrored entry body) threads its calls. Module-defined
+    bodies override seeds in the dedup fold. -/
+def declOnlyCalleeBodies : List (String × Func) :=
+  [("chacha20_block",
+    ⟨"chacha20_block",
+     [{ name := "state", ty := .array (.u 32) 16, role := .mutBorrow 0 }],
+     .array (.u 32) 16,
+     chachaBlockEntryBody⟩)]
+
+def inlineFixpoint (funcs : List CirFunc) (defined : List String)
+    (facts : List OracleFact) :
+    List (String × Except Rejection Func) → Nat →
+    List (String × Except Rejection Func)
+  | res, 0 => res
+  | res, n + 1 =>
+    -- All admitted callees (not only inlineable ones): the call
+    -- arm also consults callee return types for `callProg`
+    -- threading of void mutBorrow calls.
+    let inlineTable := res.filterMap fun p => match p.2 with
+      | .ok fn => some (p.1, fn)
+      | .error _ => none
+    -- Step 1.7: table-only lazy retry: a lowerable callee whose
+    -- pass-1 entry rejected under the synthetic `unknown`
+    -- verdict (alias safety) still joins the inline table under
+    -- a `noalias` verdict, without changing its own entry.
+    let lazyTable : List (String × Func) → List (String × Func) :=
+      fun tbl => (funcs.zip res).filterMap fun (f, entry) =>
+        match entry.2 with
+        | .error _ =>
+          if isLowerableLeaf f then
+            match lowerFunc f ⟨f.sig.name, .noalias⟩ tbl with
+            | .ok fn => some (f.sig.name, fn)
+            | .error _ => none
+          else none
+        | .ok _ => none
+    -- Two rounds: delegation chains (traits -> new_allocator)
+    -- resolve only once the inner callee joins the table.
+    let inlineTable := inlineTable ++ lazyTable inlineTable
+    let inlineTable := inlineTable ++ lazyTable inlineTable
+    let inlineTable := (declOnlyCalleeBodies ++ inlineTable).foldl
+      (fun acc p => (acc.filter (fun q => q.1 != p.1)) ++ [p]) []
+    if inlineTable.isEmpty then res
+    else
+      let res' := (funcs.zip res).map fun (f, entry) =>
+        let redo : Bool :=
+          inlineTable.any (fun q => f.callTargets.contains q.1) &&
+          match entry.2 with
+          | .ok fn => containsCallRet fn.body
+          | .error r => !containsSubstr r.message "(wiring error"
+        if redo then
+          let fact := (lookupOracle facts f.sig.name).getD
+            ⟨f.sig.name, .unknown⟩
+          match rewriteUnknownCall defined f
+              (lowerFunc f fact inlineTable) with
+          | .ok fn2 => (f.sig.name, .ok fn2)
+          | .error e2 =>
+            (f.sig.name, match entry.2 with
+              | .ok _ => entry.2
+              | .error _ => .error e2)
+        else entry
+      -- Stop when a full pass changes nothing (admitted count and
+      -- callRet-bearing count both stable): a callee body can
+      -- change shape (guard splice) without the table growing.
+      let sig : List (String × Except Rejection Func) → Nat × Nat :=
+        fun rs => (rs.countP (fun p => p.2.isOk),
+          rs.countP (fun p => match p.2 with
+            | .ok fn => containsCallRet fn.body
+            | .error _ => false))
+      if sig res' == sig res then res'
+      else inlineFixpoint funcs defined facts res' n
 
 /-- Lower every defined function in one `.cir` file text. Same wiring
     as `validateModule`: declarations skipped (the new parser keeps
@@ -662,7 +805,8 @@ def lowerModule (text : String) (facts : List OracleFact) :
       match lookupOracle facts f.sig.name with
       | none =>
         if f.sig.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
-            (oracleParams f.sig).length == 1 then
+            (oracleParams f.sig).length == 1 ||
+            f.sig.params.isEmpty then
           (f.sig.name, rewriteUnknownCall defined f
             (lowerFunc f ⟨f.sig.name, .unknown⟩))
         else
@@ -670,6 +814,10 @@ def lowerModule (text : String) (facts : List OracleFact) :
             s!"out-of-subset: function '{f.sig.name}' is defined but has no oracle fact (wiring error; refusing to translate)"
           (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message })
       | some fact => (f.sig.name, rewriteUnknownCall defined f (lowerFunc f fact))
+    -- Step 1.7 pass 2 (fixpoint): re-lower callers of inlineable
+    -- callees with the inline table until it stops growing.
+    let res := inlineFixpoint m.funcs defined facts res
+      (m.funcs.length + 1)
     settleCallers m.funcs res (m.funcs.length + 1)
 
 end Lower

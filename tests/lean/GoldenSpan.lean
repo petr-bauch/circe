@@ -6,7 +6,7 @@
 --    with `-std=c++20`: the by-value-span `span_sum` index-loop entry
 --    + the single-delegation `size` + the fused `operator[]` with the
 --    dead disabled-assert skeleton + the `_M_extent` extent leaf)
---    validates via `runModulePipeline` with ONE oracle fact for the
+--    validates via `runModulePipelineNew` with ONE oracle fact for the
 --    by-value entry (no pointer param, so no synthetic-fact triple —
 --    the M2b int-only-entry precedent) and emits byte-identical text
 --    to `tests/golden/{SpanSum,SpanSize,SpanIndex,SpanExtent}.lean`
@@ -51,7 +51,7 @@ def checkSpanPipeline : IO Nat := do
   let wantSize ← IO.FS.readFile "tests/golden/SpanSize.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/SpanIndex.lean"
   let wantExtent ← IO.FS.readFile "tests/golden/SpanExtent.lean"
-  match runModulePipeline text [⟨spanEntryName, .unknown⟩] with
+  match runModulePipelineNew text [⟨spanEntryName, .unknown⟩] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected span_sum: {msg}")
   | .ok [( "_Z8span_sumSt4spanIKiLm18446744073709551615EE", gotSum),
@@ -76,7 +76,7 @@ def checkSpanPipeline : IO Nat := do
 def checkRejectSpan (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-span: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -161,22 +161,22 @@ def main : IO Unit := do
   let c0 ← checkSpanPipeline
   passed := passed + c0
   let r1 ← checkRejectSpan "scall" advUnknownSpanCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectSpan "ssize2" advDoubleSize .unknown
-    "out-of-subset" "calls a known `std::span` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectSpan "slive" advLiveAssertSpan .unknown
-    "out-of-subset" "calls a known `std::span` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   let r4 ← checkRejectSpan "sarod" advSizeWrongArity .unknown
-    "out-of-subset" "calls a known `std::span` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   let r5 ← checkRejectSpan "sbare" advBareSpanPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let d1 ← checkRejectSpan "srange" advRangeFor .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + d1
   IO.println s!"GOLDENSPAN-OK passed={passed}"
 

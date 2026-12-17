@@ -13,7 +13,7 @@
 --    5 `lt` compares, 21 `cir.const`, 1 `cir.return`, 7
 --    `cir.alloca`, 37 `cir.load`, 16 `cir.store`, 7 plain `u64`
 --    adds, 11 `cir.call @`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecDifference.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -34,7 +34,7 @@ def checkDifferencePipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_difference: {msg}")
   | .ok [("_Z14vec_differenceRSt6vectorIiSaIiEES2_S2_", gotEntry),

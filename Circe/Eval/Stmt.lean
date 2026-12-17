@@ -216,6 +216,13 @@ def evalStmtWith (wh : CExpr → CStmt → Env → Result (Env × Outcome)) :
           match envUpdate ρ x (.stdVecVal (l.set i.toNat xv)) with
           | none => .error .Uninit
           | some ρ' => .ok (ρ', .fellThrough)
+      | some (.stdVecOwned b len cap) =>
+        match vecSet b i.toNat xv with
+        | .error e => .error e
+        | .ok b' =>
+          match envUpdate ρ x (.stdVecOwned b' len cap) with
+          | none => .error .Uninit
+          | some ρ' => .ok (ρ', .fellThrough)
       | some _ => .error .AssertFail
     | .ok _, .ok _ => .error .AssertFail
     | .error e, _ => .error e

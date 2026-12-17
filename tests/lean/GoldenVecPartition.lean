@@ -17,7 +17,7 @@ def checkPartitionPipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_partition: {msg}")
   | .ok [("_Z13vec_partitionRSt6vectorIiSaIiEEi", gotEntry),

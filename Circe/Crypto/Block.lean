@@ -89,6 +89,31 @@ def addBody : CStmt :=
 def addWhile : CStmt :=
   .while_ (.ult (.var "i") (.lit (.u64 (BitVec.ofNat 64 16)))) addBody
 
+/-- Flatten nested `seq` into its statement list. -/
+def flattenStmtsOf : CStmt → List CStmt
+  | .seq a b => flattenStmtsOf a ++ flattenStmtsOf b
+  | s => [s]
+
+/-- Right-nested `seq` chain over a statement list. -/
+def chainStmtsOf : List CStmt → CStmt
+  | [] => .skip
+  | [s] => s
+  | s :: ss => .seq s (chainStmtsOf ss)
+
+/-- Generic copy loop (`x[i] = state[i]`; Step 1.7 twin
+reference for the slot-machine spelling of `chacha20_block`). -/
+def copyWhileGen : CStmt :=
+  .while_ (.ult (.var "i") (.lit (.u64 (BitVec.ofNat 64 16))))
+    (.seq (.arrSet "x" (.var "i") (.idxu "state" (.var "i")))
+      (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1))))))
+
+/-- Flat right-nested spelling of `roundWhile` (Step 1.7 twin
+reference; statement-for-statement equal to `roundBody`). -/
+def roundWhileGen : CStmt :=
+  match roundWhile with
+  | .while_ c _ => .while_ c (chainStmtsOf (flattenStmtsOf roundBody))
+  | s => s
+
 /-- Canonical CoreIR for `tests/c/chacha_block.c`: whole-list copy of
     the 16-word state, ten double-rounds over the copy, add-back over
     `state`, returning the state buffer. -/

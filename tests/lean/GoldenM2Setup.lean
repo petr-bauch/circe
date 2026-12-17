@@ -20,7 +20,7 @@ namespace GoldenM2Setup
 def checkRejectSetup (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite-setup: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -73,9 +73,9 @@ def main : IO Unit := do
   let verdictText ← IO.FS.readFile "tests/oracle/verdicts.txt"
   let verdicts := parseOracleFacts verdictText
   let mut passed := 0
-  let c1 ← checkRejectSetup "cl" advCleanup .unknown "out-of-subset" "cir.cleanup"
+  let c1 ← checkRejectSetup "cl" advCleanup .unknown "outOfSubset" "cir.cleanup"
   passed := passed + c1
-  let c2 ← checkRejectSetup "tr" advTrap .unknown "out-of-subset" "cir.trap"
+  let c2 ← checkRejectSetup "tr" advTrap .unknown "outOfSubset" "cir.trap"
   passed := passed + c2
   let c3 ← checkModuleDefs "tests/cir/add_caller.cir" verdicts ["add_caller"]
   passed := passed + c3

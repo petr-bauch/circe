@@ -21,7 +21,7 @@
 --    `cir.const`, 2 `cir.return`, 1 `cir.sub` (the `--j`
 --    countdown), 1 plain `u64` add (the `w + 1` advance),
 --    4 calls (two `size` + const `at()` + non-const `at()`))
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to
 --    `tests/golden/VecReverseCopy.lean` (shared leaves —
 --    `size`, const/non-const `at()`, `_M_range_check`,
@@ -48,7 +48,7 @@ def checkReverseCopyPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_reverse_copy: {msg}")
   | .ok [("_Z16vec_reverse_copyRKSt6vectorIiSaIiEERS1_", gotEntry),

@@ -11,7 +11,7 @@
 --    by design — no `__restrict__`/triple), `Node*` out; the single
 --    `while (cur != nullptr)` chase reading `cur->next` (two
 --    `cir.get_member` `[1]` projections), swinging each link to its
---    predecessor) validates via `runModulePipeline` with NO oracle
+--    predecessor) validates via `runModulePipelineNew` with NO oracle
 --    facts (single-pointer exemption: synthetic `unknown` verdict)
 --    and emits byte-identical text to
 --    `tests/golden/LinkedReverse.lean`.
@@ -29,7 +29,7 @@ namespace GoldenLinkedReverse
 def checkLinkedReversePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/linked_reverse.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/LinkedReverse.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected linked_reverse: {msg}")
   | .ok [("_Z12list_reverseP4Node", gotEntry)] =>
@@ -45,7 +45,7 @@ def checkLinkedReversePipeline : IO Nat := do
 def checkRejectLinkedReverse (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-linkedrev: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -113,7 +113,7 @@ def main : IO Unit := do
   let r1 ← checkTwoPtrRejects
   passed := passed + r1
   let r2 ← checkRejectLinkedReverse "lrvoid" advOnePtrVoid .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r2
   let r3 ← checkListRevNotLinkedRev
   passed := passed + r3

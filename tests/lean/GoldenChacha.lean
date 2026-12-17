@@ -23,7 +23,7 @@ def chachaFact : OracleFact := ⟨"chacha20_block", .noalias⟩
 def checkChachaPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha_block.cir"
   let want ← IO.FS.readFile "tests/golden/ChachaBlock.lean"
-  match runPipeline text chachaFact with
+  match runPipelineNew text chachaFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected chacha20_block: {msg}")
   | .ok got =>
@@ -37,7 +37,7 @@ def checkChachaPipeline : IO Nat := do
 def checkChachaRename : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha_block.cir"
   let renamed := text.replace "@chacha20_block(" "@chachaX("
-  match runPipeline renamed ⟨"chachaX", .noalias⟩ with
+  match runPipelineNew renamed ⟨"chachaX", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"renamed chacha unexpectedly rejected: {msg}")
   | .ok got =>
@@ -52,7 +52,7 @@ def checkChachaRename : IO Nat := do
 def checkRejectChacha (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-chacha: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

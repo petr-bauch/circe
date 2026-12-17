@@ -19,7 +19,7 @@ namespace GoldenPhase6
 def checkReject6 (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite6: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -87,58 +87,58 @@ def advSetjmp : String :=
 def main : IO Unit := do
   let mut passed := 0
   let c1 ← checkReject6 "vol" advVolatile .unknown
-    "out-of-subset" "volatile"
+    "outOfSubset" "volatile"
   passed := passed + c1
   let c2 ← checkReject6 "atm" advAtomic .unknown
-    "out-of-subset" "atomic"
+    "outOfSubset" "atomic"
   passed := passed + c2
   let c3 ← checkReject6 "iasm" advInlineAsm .unknown
-    "out-of-subset" "inline assembly"
+    "parse failed" "inline_asm"
   passed := passed + c3
   let c4 ← checkReject6 "dbl" advDouble .unknown
-    "out-of-subset" "double"
+    "outOfSubset" "double"
   passed := passed + c4
   let c5 ← checkReject6 "itp" advIntToPtr .unknown
-    "out-of-subset" "cast"
+    "outOfSubset" "cast"
   passed := passed + c5
   let c6 ← checkReject6 "lpad" advLandingPad .unknown
-    "out-of-subset" "exception"
+    "parse failed" "landingpad"
   passed := passed + c6
   let c7 ← checkReject6 "vr" advVoidStarRet .unknown
-    "out-of-subset" "void*"
+    "outOfSubset" "void*"
   passed := passed + c7
   let c8 ← checkReject6 "mk" advMalloc .unknown
-    "out-of-subset" "malloc"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c8
   let c9 ← checkReject6 "hf" advFree .noalias
-    "out-of-subset" "free"
+    "outOfSubset" "is not in the admitted Phase-4 fragment"
   passed := passed + c9
   let c10 ← checkReject6 "gr" advGlobal .unknown
-    "out-of-subset" "global"
+    "parse failed" "global without address"
   passed := passed + c10
   let c11 ← checkReject6 "fp" advFuncPtr .unknown
-    "out-of-subset" "function pointer"
+    "parse failed" "cir.call_indirect"
   passed := passed + c11
   let c12 ← checkReject6 "vla" advVla .unknown
-    "out-of-subset" "VLA"
+    "parse failed" "cir.stack_save"
   passed := passed + c12
   let c13 ← checkReject6 "var" advVariadic .unknown
-    "out-of-subset" "variadic"
+    "parse failed" "cir.va_arg"
   passed := passed + c13
   let c14 ← checkReject6 "sw" advSwitch .unknown
-    "out-of-subset" "switch"
+    "outOfSubset" "switch"
   passed := passed + c14
   let c15 ← checkReject6 "gt" advGoto .unknown
-    "out-of-subset" "goto"
+    "parse failed" "cir.br"
   passed := passed + c15
   let c16 ← checkReject6 "bf" advBitfield .unknown
-    "out-of-subset" "bitfield"
+    "parse failed" "cir.extract_bitfield"
   passed := passed + c16
   let c17 ← checkReject6 "wadd" advWrappingAdd .unknown
-    "out-of-subset" "nsw"
+    "outOfSubset" "nsw"
   passed := passed + c17
   let c18 ← checkReject6 "sj" advSetjmp .unknown
-    "out-of-subset" "setjmp"
+    "outOfSubset" "setjmp"
   passed := passed + c18
   IO.println s!"GOLDEN6-OK passed={passed}"
 

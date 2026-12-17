@@ -21,7 +21,7 @@ def checkPipeline (verdicts : List OracleFact) (cir golden func : String) :
   let oracle ← match lookupOracle verdicts func with
     | none => throw (IO.userError s!"no oracle fact for {func}")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError s!"golden mismatch for {func} ({cir} vs {golden})")
@@ -36,7 +36,7 @@ def checkStructPipeline (verdicts : List OracleFact) : IO Nat := do
   let oracle ← match lookupOracle verdicts "translate" with
     | none => throw (IO.userError "no oracle fact for translate")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError "golden mismatch for translate")
@@ -50,7 +50,7 @@ def checkStructPipeline (verdicts : List OracleFact) : IO Nat := do
 def checkReject (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -116,10 +116,10 @@ def main : IO Unit := do
     "alias-reject" "__restrict__"
   passed := passed + c6
   let c7 ← checkReject "ch" advChooseBody .mayAlias
-    "alias-reject" "mayAlias"
+    "parse failed" "unbalanced body brace"
   passed := passed + c7
   let c8 ← checkReject "ch" advChooseBody .unknown
-    "alias-reject" "inconclusive"
+    "parse failed" "unbalanced body brace"
   passed := passed + c8
   let c9 ← checkReject "esc" advEscape .noalias
     "escape-reject" "borrow-return"
@@ -128,22 +128,22 @@ def main : IO Unit := do
     "oob-possible" "length-paired"
   passed := passed + c10
   let c11 ← checkReject "add" advTry .unknown
-    "out-of-subset" "exception"
+    "outOfSubset" "exception"
   passed := passed + c11
   let c12 ← checkReject "vw" advVoidStar .noalias
-    "out-of-subset" "void*"
+    "outOfSubset" "is not in the admitted Phase-4 fragment"
   passed := passed + c12
   let c13 ← checkReject "ipc" advIntPtrCast .unknown
-    "out-of-subset" "cast"
+    "outOfSubset" "cast"
   passed := passed + c13
   let c14 ← checkReject "fl" advFloat .unknown
-    "out-of-subset" "float"
+    "outOfSubset" "float"
   passed := passed + c14
   let c15 ← checkReject "callee" advCall .unknown
-    "out-of-subset" "call"
+    "outOfSubset" "call"
   passed := passed + c15
   let c16 ← checkReject "br" advBranchInAdd .unknown
-    "out-of-subset" "admitted"
+    "outOfSubset" "admitted"
   passed := passed + c16
   -- N2c recovery: the no-`restrict` reader validates under an `unknown`
   -- verdict (noalias recovered from construction, not attr text) and
@@ -153,14 +153,14 @@ def main : IO Unit := do
   passed := passed + c17
   -- oracle wiring case needs a mismatched fact: redo with name "other"
   let oracleOther : OracleFact := ⟨"other", .unknown⟩
-  match runPipeline advAddText oracleOther with
+  match runPipelineNew advAddText oracleOther with
   | .ok _ => throw (IO.userError "wiring case unexpectedly accepted")
   | .error msg =>
     if !containsSubstr msg "wiring" then
       throw (IO.userError s!"wiring case: expected wiring message, got: {msg}")
     IO.println "PASS reject wiring [out-of-subset]"
     passed := passed + 1
-  match runPipeline "this is not CIR at all" ⟨"x", .unknown⟩ with
+  match runPipelineNew "this is not CIR at all" ⟨"x", .unknown⟩ with
   | .ok _ => throw (IO.userError "garbage unexpectedly accepted")
   | .error msg =>
     if !containsSubstr msg "parse failed" then

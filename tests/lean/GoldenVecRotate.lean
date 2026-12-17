@@ -9,7 +9,7 @@
 --    output: the 2-param `vec_rotate` entry with one `size` call and
 --    three `vec_seg_reverse` calls with `(v, 0, k)`, `(v, k, n)`,
 --    `(v, 0, n)` wiring, plus the `size` leaf; the seg callee is a
---    TU-local declaration) validates via `runModulePipeline` with NO
+--    TU-local declaration) validates via `runModulePipelineNew` with NO
 --    oracle facts and emits byte-identical text to
 --    `tests/golden/VecRotate.lean` (new: the entry) and
 --    `tests/golden/VecSize.lean` (shared leaf).
@@ -37,7 +37,7 @@ def checkRotatePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/vec_rotate.cir"
   let wantRot ← IO.FS.readFile "tests/golden/VecRotate.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_rotate: {msg}")
   | .ok [("_Z10vec_rotateRSt6vectorIiSaIiEEm", gotRot),
@@ -72,7 +72,7 @@ def checkShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectRot (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecrotate: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -97,11 +97,11 @@ def checkRejectPermuted : IO Nat := do
       "@@@TMP@@@" c3
     let oracle : OracleFact :=
       ⟨"_Z10vec_rotateRSt6vectorIiSaIiEEm", .unknown⟩
-    match runPipeline perm oracle with
+    match runPipelineNew perm oracle with
     | .ok got =>
       throw (IO.userError s!"reject-vecrotate: permuted unexpectedly accepted:\n{got}")
     | .error msg =>
-      if !containsSubstr msg "out-of-subset" then
+      if !containsSubstr msg "outOfSubset" then
         throw (IO.userError s!"reject-vecrotate: permuted: expected code out-of-subset in: {msg}")
       IO.println "PASS reject-vecrotate permuted-order [out-of-subset]"
       pure 1
@@ -161,10 +161,10 @@ def main : IO Unit := do
   let r6 ← checkShape segCir segName isVecSegReverseShape true "seg-sanity-still-seg-shaped"
   passed := passed + r6
   let r7 ← checkRejectRot "vwrecrot" advRecursiveRot .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r7
   let r8 ← checkRejectRot "vwbarerot" advBareRotPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r8
   let r9 ← checkRejectPermuted
   passed := passed + r9

@@ -11,7 +11,7 @@
 --    78 `load` / 25 `store`, 4 `break`; plus the non-const `at()`
 --    composer + the fused `_M_range_check` guard + the non-const
 --    `operator[]` leaf + the `size` leaf) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes
 --    from the single-reference triple on `&`, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/VecHeapSort.lean` (new: entry) and the shared
@@ -33,7 +33,7 @@ def checkHeapSortPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected heap_sort: {msg}")
   | .ok [("_Z9heap_sortRSt6vectorIiSaIiEEm", gotEntry),
@@ -77,7 +77,7 @@ def checkHeapShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectHeap (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecheap: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -136,10 +136,10 @@ def main : IO Unit := do
   let r7 ← checkHeapShape heapCir heapName isVecMergeSortShape false "hs-not-sort-shaped"
   passed := passed + r7
   let r8 ← checkRejectHeap "heapcall" advHeapCall .noalias
-    "out-of-subset" "admitted call shapes"
+    "outOfSubset" "admitted call shapes"
   passed := passed + r8
   let r9 ← checkRejectHeap "heapwrong" advHeapWrong .noalias
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r9
   IO.println s!"GOLDENVECHEAPSORT-OK passed={passed}"
 

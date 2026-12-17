@@ -5,7 +5,7 @@
 -- `GoldenAliasBoth.main`).
 -- 1. Corpus pipeline: `tests/cir/alias_both.cir` (real CIRGen output:
 --    two single-reference-triple params, no branches/scopes, two
---    in-order writer runs, 4 loads) validates via `runPipeline`
+--    in-order writer runs, 4 loads) validates via `runPipelineNew`
 --    under the `unknown` verdict and emits byte-identical text to
 --    `tests/golden/AliasBoth.lean` (and the spec twin).
 -- 2. Rejection suite (adversaries by corpus transformation, so the
@@ -24,7 +24,7 @@ def aliasBothMayAlias : OracleFact := ⟨"_Z10alias_bothRiS_", .mayAlias⟩
 def checkAliasBothPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/alias_both.cir"
   let want ← IO.FS.readFile "tests/golden/AliasBoth.lean"
-  match runPipeline text aliasBothUnknown with
+  match runPipelineNew text aliasBothUnknown with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected alias_both: {msg}")
   | .ok got =>
@@ -50,7 +50,7 @@ def checkAliasBothSpecPipeline : IO Nat := do
 def checkRejectAliasBoth (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-aliasboth: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -139,7 +139,7 @@ def main : IO Unit := do
   -- Verdict-independence: `mayAlias` emits the identical open contract.
   let text ← IO.FS.readFile "tests/cir/alias_both.cir"
   let want ← IO.FS.readFile "tests/golden/AliasBoth.lean"
-  match runPipeline text aliasBothMayAlias with
+  match runPipelineNew text aliasBothMayAlias with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected alias_both under mayAlias: {msg}")
   | .ok got =>
@@ -149,19 +149,19 @@ def main : IO Unit := do
     passed := passed + 1
   let v1 ← advWrongConst
   let r1 ← checkRejectAliasBoth "_Z10alias_bothRiS_" v1 .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r1
   let v2 ← advWrappingAdds
   let r2 ← checkRejectAliasBoth "_Z10alias_bothRiS_" v2 .unknown
-    "out-of-subset" "wrapping arithmetic"
+    "outOfSubset" "wrapping arithmetic"
   passed := passed + r2
   let v3 ← advSameCell
   let r3 ← checkRejectAliasBoth "_Z10alias_bothRiS_" v3 .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r3
   let v4 ← advCrossRead
   let r4 ← checkRejectAliasBoth "_Z10alias_bothRiS_" v4 .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r4
   let c5 ← checkSiblingNotAliasBoth
   passed := passed + c5

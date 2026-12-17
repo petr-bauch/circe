@@ -41,7 +41,7 @@ def checkOverloadPipeline : IO Nat := do
   let want3 ← IO.FS.readFile "tests/golden/Add3.lean"
   let wantU ← IO.FS.readFile "tests/golden/UseAdd.lean"
   let facts ← lookupFacts ["_Z3addii", "_Z3addiii", "_Z7use_addii"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected overload_add: {msg}")
   | .ok [("_Z3addii", got2), ("_Z3addiii", got3), ("_Z7use_addii", gotU)] =>
@@ -61,7 +61,7 @@ def checkNsPipeline : IO Nat := do
   let wantLeaf ← IO.FS.readFile "tests/golden/NsAdd.lean"
   let wantEntry ← IO.FS.readFile "tests/golden/UseNsAdd.lean"
   let facts ← lookupFacts ["_ZN2ns3addEii", "_Z10use_ns_addii"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected ns_add: {msg}")
   | .ok [("_ZN2ns3addEii", gotLeaf), ("_Z10use_ns_addii", gotEntry)] =>
@@ -79,7 +79,7 @@ def checkNsPipeline : IO Nat := do
 def checkRejectOverload (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-overload: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -131,16 +131,16 @@ def main : IO Unit := do
   let c1 ← checkNsPipeline
   passed := passed + c1
   let r1 ← checkRejectOverload "wcall" advUnknownCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "calls unknown function"
   passed := passed + r1
   let r2 ← checkRejectOverload "wbad" advWrongArity .unknown
-    "out-of-subset" "calls a known overload leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r2
   let r3 ← checkRejectOverload "wdouble" advDoubleCall .unknown
-    "out-of-subset" "calls a known overload leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r3
   let r4 ← checkRejectOverload "warith" advLocalArith .unknown
-    "out-of-subset" "calls a known overload leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   IO.println s!"GOLDENOVERLOAD-OK passed={passed}"
 

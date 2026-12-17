@@ -83,6 +83,7 @@ import Circe.Validator.GrowLeaves
 import Circe.Validator.Gate.Leaves
 import Circe.Validator.Gate.Shapes
 import Circe.Validator.Caller
+import Circe.Lower
 
 /-! ## M3b: derived noalias (C only, text-derived, no oracle) -/
 
@@ -1378,145 +1379,191 @@ def runPipeline (text : String) (oracle : OracleFact) : Except String String :=
 def runPipelineOpt (text : String) (oracle : OracleFact) : Option String :=
   (runPipeline text oracle).toOption
 
+/-- Step 1.8: new-pipeline (`Circe.Lower`) counterparts of the
+    pipeline helpers above, with identical signatures and error
+    string format. The golden/diff suites pin emitted text through
+    these since the dual-run oracle retired; the old helpers stay
+    for the report-only robust baseline and parser parity. -/
+def runPipelineNew (text : String) (oracle : OracleFact) :
+    Except String String :=
+  match CirParse.parseCirModule text with
+  | .error e => .error s!"parse failed: {e}"
+  | .ok m =>
+    match m.funcs.head? with
+    | none => .error "parse failed: no `cir.func` signature found"
+    | some f0 =>
+      if oracle.funcName != f0.sig.name then
+        -- Old `validate` wiring check (Gate: oracle fact for another
+        -- function refuses to translate), verbatim message.
+        .error s!"{f0.sig.name}: [RejectCode.outOfSubset] out-of-subset: oracle fact is for '{oracle.funcName}', not '{f0.sig.name}' (wiring error; refusing to translate)"
+      else
+        -- First defined function through the full module lowering
+        -- (callee threading), as `validateModule` did.
+        match (Lower.lowerModule text [oracle]).find?
+            (fun p => p.1 == f0.sig.name) with
+        | none => .error "parse failed: no `cir.func` signature found"
+        | some (_, .error rej) =>
+            .error s!"{rej.func}: [{(repr rej.code).pretty}] {rej.message}"
+        | some (_, .ok fn) => .ok (emitFileText (emitFunc fn))
+
+/-- `Option` projection of `runPipelineNew`. -/
+def runPipelineOptNew (text : String) (oracle : OracleFact) : Option String :=
+  (runPipelineNew text oracle).toOption
+
+/-- Module pipeline over the new lowering (Step 1.8): every defined
+    function in order, errors formatted like `runModulePipeline`. -/
+def runModulePipelineNew (text : String) (facts : List OracleFact) :
+    Except String (List (String × String)) :=
+  (Lower.lowerModule text facts).mapM (fun (name, res) =>
+    match res with
+    | .error rej =>
+        throw (s!"{name}: [{(repr rej.code).pretty}] {rej.message}")
+    | .ok f => pure (name, emitFileText (emitFunc f)))
+
+/-- `Option` projection of `runModulePipelineNew`. -/
+def runModulePipelineOptNew (text : String) (facts : List OracleFact) :
+    Option (List (String × String)) :=
+  (runModulePipelineNew text facts).toOption
+
 /-- The checked-in `add` CIR validates (pure: oracle `unknown` suffices)
     and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/add.cir") ⟨"add", .unknown⟩
+example : runPipelineOptNew (include_str "../../../tests/cir/add.cir") ⟨"add", .unknown⟩
     = some (include_str "../../../tests/golden/Add.lean") := by native_decide
 
 /-- The checked-in `incr` CIR validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/incr_ptr.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/incr_ptr.cir")
     ⟨"incr", .noalias⟩
     = some (include_str "../../../tests/golden/Incr.lean") := by native_decide
 
 /-- The checked-in `choose` CIR validates and emits exactly the golden
     (forward + backward). -/
-example : runPipelineOpt (include_str "../../../tests/cir/choose_ptr.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/choose_ptr.cir")
     ⟨"choose", .noalias⟩
     = some (include_str "../../../tests/golden/Choose.lean") := by native_decide
 
 /-- The checked-in `sum_array` CIR validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/sum_array.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/sum_array.cir")
     ⟨"sum_array", .noalias⟩
     = some (include_str "../../../tests/golden/SumArray.lean") := by native_decide
 
 /-- The checked-in `vec_alloc` CIR (real CIRGen output with `malloc`/`free`
     plumbing) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/vec_alloc.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/vec_alloc.cir")
     ⟨"vec_alloc", .unknown⟩
     = some (include_str "../../../tests/golden/VecAlloc.lean") := by native_decide
 
 /-- The checked-in `vec_copy_sum` CIR (M1a: real CIRGen output, two
     `malloc`s + two `free`s) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/vec_copy_sum.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/vec_copy_sum.cir")
     ⟨"vec_copy_sum", .unknown⟩
     = some (include_str "../../../tests/golden/VecCopySum.lean") := by native_decide
 
 /-- The checked-in `vec_alloc_u64` CIR (M1b: real CIRGen output, `u64`
     elements) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/vec_alloc_u64.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/vec_alloc_u64.cir")
     ⟨"vec_alloc_u64", .unknown⟩
     = some (include_str "../../../tests/golden/VecAllocU64.lean") := by native_decide
 
 /-- The checked-in `vec_realloc` CIR (M1c: real CIRGen output, `malloc` +
     `realloc` + `free`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/vec_realloc.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/vec_realloc.cir")
     ⟨"vec_realloc", .unknown⟩
     = some (include_str "../../../tests/golden/VecRealloc.lean") := by native_decide
 
 /-- The checked-in `add_caller` CIR (two DAG calls into `add`) validates
     and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/add_caller.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/add_caller.cir")
     ⟨"add_caller", .unknown⟩
     = some (include_str "../../../tests/golden/AddCaller.lean") := by native_decide
 
 /-- The checked-in `sum_caller` CIR (single DAG call into `sum_array`)
     validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/sum_caller.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/sum_caller.cir")
     ⟨"sum_caller", .noalias⟩
     = some (include_str "../../../tests/golden/SumCaller.lean") := by native_decide
 
 /-- The checked-in `translate` CIR (real CIRGen output with
     `cir.get_member` field reads) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/struct_by_value.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/struct_by_value.cir")
     ⟨"translate", .unknown⟩
     = some (include_str "../../../tests/golden/StructByValue.lean") := by native_decide
 
 /-- The checked-in `nested_sum` CIR (real CIRGen output, nested
     `cir.for`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/nested_sum.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/nested_sum.cir")
     ⟨"nested_sum", .unknown⟩
     = some (include_str "../../../tests/golden/NestedSum.lean") := by native_decide
 
 /-- The checked-in `skip_sum` CIR (real CIRGen output with
     `cir.break`/`cir.continue`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/skip_sum.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/skip_sum.cir")
     ⟨"skip_sum", .unknown⟩
     = some (include_str "../../../tests/golden/SkipSum.lean") := by native_decide
 
 /-- The checked-in `find_eq` CIR (real CIRGen output, early return in a
     bounded loop) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/find_eq.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/find_eq.cir")
     ⟨"find_eq", .noalias⟩
     = some (include_str "../../../tests/golden/FindEq.lean") := by native_decide
 
 /-- The checked-in `cls` CIR (real CIRGen output, `cir.switch` lowered
     to an if-chain) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/cls.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/cls.cir")
     ⟨"cls", .unknown⟩
     = some (include_str "../../../tests/golden/Cls.lean") := by native_decide
 
 /-- The checked-in `cls_fall` CIR (real CIRGen output, empty `case 0`
     falling through to `case 1`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/cls_fall.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/cls_fall.cir")
     ⟨"cls_fall", .unknown⟩
     = some (include_str "../../../tests/golden/ClsFall.lean") := by native_decide
 
 /-- The checked-in `cls_dense` CIR (real CIRGen output, eight equality
     cases + `default`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/cls_dense.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/cls_dense.cir")
     ⟨"cls_dense", .unknown⟩
     = some (include_str "../../../tests/golden/ClsDense.lean") := by native_decide
 
 /-- The checked-in `cls_break` CIR (real CIRGen output, `break` cases
     with no `default`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/cls_break.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/cls_break.cir")
     ⟨"cls_break", .unknown⟩
     = some (include_str "../../../tests/golden/ClsBreak.lean") := by native_decide
 
 /-- The checked-in `cls_add` CIR (real CIRGen output, wrapping adds in
     the `0`/`1` cases) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/cls_add.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/cls_add.cir")
     ⟨"cls_add", .unknown⟩
     = some (include_str "../../../tests/golden/ClsAdd.lean") := by native_decide
 
 /-- The checked-in `add64` CIR (real CIRGen output, `nsw` add on
     `!s64i`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/add64.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/add64.cir")
     ⟨"add64", .unknown⟩
     = some (include_str "../../../tests/golden/Add64.lean") := by native_decide
 
 /-- The checked-in `addu64` CIR (real CIRGen output, wrapping add on
     `!u64i`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/addu64.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/addu64.cir")
     ⟨"addu64", .unknown⟩
     = some (include_str "../../../tests/golden/Addu64.lean") := by native_decide
 
 /-- The checked-in `neg` CIR (real CIRGen output, `cir.minus nsw` on
     `!s32i`) validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/neg.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/neg.cir")
     ⟨"neg", .unknown⟩
     = some (include_str "../../../tests/golden/Neg.lean") := by native_decide
 
 /-- The checked-in `sdiv` CIR (real CIRGen output, `cir.div` on `!s32i`)
     validates and emits exactly the golden. -/
-example : runPipelineOpt (include_str "../../../tests/cir/sdiv.cir")
+example : runPipelineOptNew (include_str "../../../tests/cir/sdiv.cir")
     ⟨"sdiv", .unknown⟩
     = some (include_str "../../../tests/golden/Sdiv.lean") := by native_decide
 
 /-- The checked-in `point_sum_ref` C++ module (real CIRGen output with
     `-fno-exceptions`: entry + method leaf, no oracle facts) validates
     and emits exactly the goldens, in file order. -/
-example : runModulePipelineOpt (include_str "../../../tests/cir/point_sum_ref.cir") [] =
+example : runModulePipelineOptNew (include_str "../../../tests/cir/point_sum_ref.cir") [] =
     some [("_Z13point_sum_refRK5Point",
       include_str "../../../tests/golden/PointSumRef.lean"),
       ("_ZNK5Point3sumEv",
@@ -1528,7 +1575,7 @@ example : runModulePipelineOpt (include_str "../../../tests/cir/point_sum_ref.ci
     `-fno-exceptions`: int-only entry + ctor/add/get/dtor leaves, one
     oracle fact for the entry) validates and emits exactly the goldens,
     in file order. -/
-example : runModulePipelineOpt (include_str "../../../tests/cir/acc_two.cir")
+example : runModulePipelineOptNew (include_str "../../../tests/cir/acc_two.cir")
     [⟨"_Z7acc_twoii", .unknown⟩] =
     some [("_Z7acc_twoii",
       include_str "../../../tests/golden/AccTwo.lean"),

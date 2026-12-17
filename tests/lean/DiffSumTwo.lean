@@ -34,7 +34,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkSumTwoPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/sum_two.cir"
   let want ← IO.FS.readFile "tests/golden/SumTwo.lean"
-  match runPipeline text ⟨"sum_two", .noalias⟩ with
+  match runPipelineNew text ⟨"sum_two", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"sum_two pipeline unexpectedly rejected: {msg}")
   | .ok got =>

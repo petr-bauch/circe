@@ -92,6 +92,148 @@ def bstInorderFunc : Func :=
    (.i 32),
    bstInorderBody⟩
 
+/-- Step 1.7 generic-lowering twins for `bst_inorder`: the generic
+    machine spells the counters `i32` (source widths), the stack
+    `arrNew` word array, bail guards as `tif` negations, `top--` as
+    `add`/`neg`, and materializes the pop `ptrOf` as a mid-body
+    `assign`. Pinned by `beqStmt` in the emitter matcher twin. -/
+def bstInorderSpineLoopGen : CStmt :=
+  .while_
+  (.une (.var "cur") (.lit (.nullptr)))
+  (.seq
+    (.if_
+      (.tif
+        (.slt (.var "top") (.lit (.i32 (BitVec.ofNat 32 64))))
+        (.lit (.b false))
+        (.lit (.b true)))
+      (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+      (.skip))
+    (.seq
+      (.arrSet "st" (.u64ofI32 (.var "top")) (.linkOf (.var "cur")))
+      (.seq
+        (.assign "top" (.add (.var "top") (.lit (.i32 (BitVec.ofNat 32 1)))))
+        (.assign "cur" (.pgetNext (.var "cur"))))))
+
+def bstInorderStepBodyGen : CStmt :=
+  .seq
+  (.assign
+    "cur"
+    (.ptrOf
+      (.idxu
+        "st"
+        (.u64ofI32 (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1)))))))))
+  (.seq
+    (.if_
+      (.tif (.slt (.var "n") (.var "cap")) (.lit (.b false)) (.lit (.b true)))
+      (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+      (.skip))
+    (.seq
+      (.mstore "out" (.u64ofI32 (.var "n")) (.pgetVal (.var "cur")))
+      (.seq
+        (.assign "top" (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1))))))
+        (.seq
+          (.assign "cur" (.pgetRight (.var "cur")))
+          (.assign "n" (.add (.var "n") (.lit (.i32 (BitVec.ofNat 32 1)))))))))
+
+def bstInorderOuterLoopGen : CStmt :=
+  .while_
+  (.tif
+    (.une (.var "cur") (.lit (.nullptr)))
+    (.lit (.b true))
+    (.slt (.lit (.i32 (BitVec.ofNat 32 0))) (.var "top")))
+  (.seq
+    (.while_
+      (.une (.var "cur") (.lit (.nullptr)))
+      (.seq
+        (.if_
+          (.tif
+            (.slt (.var "top") (.lit (.i32 (BitVec.ofNat 32 64))))
+            (.lit (.b false))
+            (.lit (.b true)))
+          (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+          (.skip))
+        (.seq
+          (.arrSet "st" (.u64ofI32 (.var "top")) (.linkOf (.var "cur")))
+          (.seq
+            (.assign "top" (.add (.var "top") (.lit (.i32 (BitVec.ofNat 32 1)))))
+            (.assign "cur" (.pgetNext (.var "cur")))))))
+    (.seq
+      (.assign
+        "cur"
+        (.ptrOf
+          (.idxu
+            "st"
+            (.u64ofI32 (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1)))))))))
+      (.seq
+        (.if_
+          (.tif (.slt (.var "n") (.var "cap")) (.lit (.b false)) (.lit (.b true)))
+          (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+          (.skip))
+        (.seq
+          (.mstore "out" (.u64ofI32 (.var "n")) (.pgetVal (.var "cur")))
+          (.seq
+            (.assign "top" (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1))))))
+            (.seq
+              (.assign "cur" (.pgetRight (.var "cur")))
+              (.assign "n" (.add (.var "n") (.lit (.i32 (BitVec.ofNat 32 1)))))))))))
+
+def bstInorderBodyGen : CStmt :=
+  .seq
+  (.let_ "st" (.array (.u 32) 64) (.arrNew (.lit (.u64 (BitVec.ofNat 64 64)))))
+  (.seq
+    (.let_ "top" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+    (.seq
+      (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "root"))
+      (.seq
+        (.let_ "n" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+        (.seq
+          (.while_
+            (.tif
+              (.une (.var "cur") (.lit (.nullptr)))
+              (.lit (.b true))
+              (.slt (.lit (.i32 (BitVec.ofNat 32 0))) (.var "top")))
+            (.seq
+              (.while_
+                (.une (.var "cur") (.lit (.nullptr)))
+                (.seq
+                  (.if_
+                    (.tif
+                      (.slt (.var "top") (.lit (.i32 (BitVec.ofNat 32 64))))
+                      (.lit (.b false))
+                      (.lit (.b true)))
+                    (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+                    (.skip))
+                  (.seq
+                    (.arrSet "st" (.u64ofI32 (.var "top")) (.linkOf (.var "cur")))
+                    (.seq
+                      (.assign "top" (.add (.var "top") (.lit (.i32 (BitVec.ofNat 32 1)))))
+                      (.assign "cur" (.pgetNext (.var "cur")))))))
+              (.seq
+                (.assign
+                  "cur"
+                  (.ptrOf
+                    (.idxu
+                      "st"
+                      (.u64ofI32 (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1)))))))))
+                (.seq
+                  (.if_
+                    (.tif
+                      (.slt (.var "n") (.var "cap"))
+                      (.lit (.b false))
+                      (.lit (.b true)))
+                    (.return_ (.lit (.i32 (BitVec.ofNat 32 4294967295))))
+                    (.skip))
+                  (.seq
+                    (.mstore "out" (.u64ofI32 (.var "n")) (.pgetVal (.var "cur")))
+                    (.seq
+                      (.assign
+                        "top"
+                        (.add (.var "top") (.neg (.lit (.i32 (BitVec.ofNat 32 1))))))
+                      (.seq
+                        (.assign "cur" (.pgetRight (.var "cur")))
+                        (.assign "n" (.add (.var "n") (.lit (.i32 (BitVec.ofNat 32 1))))))))))))
+          (.return_ (.var "n"))))))
+
 /-- Inorder environment: root/out/cap slots, then the stack,
     counters, cursor, and capacity-word slots. -/
 def mkBstInorderEnv (root out : Option Addr) (cap : BitVec 32)

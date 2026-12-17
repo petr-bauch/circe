@@ -11,7 +11,7 @@
 --    by design — no `__restrict__`/triple), `u64` count out; the
 --    single `while (cur != nullptr)` chase reading `cur->next`
 --    (one `cir.get_member` `[1]` projection) while a `u64`
---    counter accumulates) validates via `runModulePipeline` with
+--    counter accumulates) validates via `runModulePipelineNew` with
 --    NO oracle facts (single-pointer exemption: synthetic
 --    `unknown` verdict) and emits byte-identical text to
 --    `tests/golden/ListLength.lean`.
@@ -29,7 +29,7 @@ namespace GoldenListLength
 def checkListLengthPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_length.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListLength.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_length: {msg}")
   | .ok [("_Z11list_lengthP4Node", gotEntry)] =>
@@ -45,7 +45,7 @@ def checkListLengthPipeline : IO Nat := do
 def checkRejectListLength (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-listlen: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -116,7 +116,7 @@ def main : IO Unit := do
   let r1 ← checkTwoPtrRejects
   passed := passed + r1
   let r2 ← checkRejectListLength "llvoid" advOnePtrVoid .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r2
   let r3 ← checkListRevNotListLength
   passed := passed + r3

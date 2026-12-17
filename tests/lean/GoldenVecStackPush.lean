@@ -8,7 +8,7 @@
 --    value entry with the single mut-`at()` guarded store plus one
 --    wrapping `u64` cursor add + the mut-`at()` composer + the fused
 --    `_M_range_check` guard + the non-const `operator[]` leaf + the
---    `size` leaf) validates via `runModulePipeline` with NO oracle
+--    `size` leaf) validates via `runModulePipelineNew` with NO oracle
 --    facts (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent)
 --    and emits byte-identical text to
@@ -43,7 +43,7 @@ def checkVecStackPushPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected stack_push: {msg}")
   | .ok [("_Z10stack_pushRSt6vectorIiSaIiEEmi", gotEntry),
@@ -71,7 +71,7 @@ def checkVecStackPushPipeline : IO Nat := do
 def checkRejectVecStackPush (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecstackpush: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -135,14 +135,14 @@ def main : IO Unit := do
   let c0 ← checkVecStackPushPipeline
   passed := passed + c0
   let r1 ← checkRejectVecStackPush "vwdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtSetNotPush
   passed := passed + r2
   let r3 ← checkPushNotAtSet
   passed := passed + r3
   let r4 ← checkRejectVecStackPush "vwbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r4
   IO.println s!"GOLDENVECSTACKPUSH-OK passed={passed}"
 

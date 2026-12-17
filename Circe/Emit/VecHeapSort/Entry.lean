@@ -1109,3 +1109,946 @@ theorem siftSwap_swap_alias (F : Nat) (vL : List (BitVec 32))
           (evalStmtFuel_seq_fallthrough_trans F _ _ _ _ _ hsetC
             hassignRt))))))
 
+
+/-- Step 1.7 generic-lowering twin body for `heap_sort`:
+    guard-spliced sifts, hazard-hoisted swap temps, frozen
+    sift-child `tif` conditions. Pinned by `beqStmt` in the
+    emitter matcher twin. -/
+def heapSortBodyGen : CStmt :=
+  .seq
+            (.let_ "i" (.u 64) (.var "n"))
+            (.seq
+              (.while_
+                (.une (.var "i") (.lit (.u64 (BitVec.ofNat 64 0))))
+                (.seq
+                  (.let_
+                    "root"
+                    (.u 64)
+                    (.usub (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))
+                  (.seq
+                    (.while_
+                      (.lit (.b true))
+                      (.seq
+                        (.let_
+                          "t1"
+                          (.bool)
+                          (.tif
+                            (.ult
+                              (.uadd
+                                (.uadd
+                                  (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                  (.lit (.u64 (BitVec.ofNat 64 1))))
+                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                              (.var "n"))
+                            (.slt
+                              (.stdVecAt
+                                "v"
+                                (.uadd
+                                  (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                  (.lit (.u64 (BitVec.ofNat 64 1)))))
+                              (.stdVecAt
+                                "v"
+                                (.uadd
+                                  (.uadd
+                                    (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                  (.lit (.u64 (BitVec.ofNat 64 1))))))
+                            (.lit (.b false))))
+                        (.seq
+                          (.let_ "t" (.i 32) (.stdVecAt "v" (.var "root")))
+                          (.seq
+                            (.if_
+                              (.tif
+                                (.ult
+                                  (.uadd
+                                    (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                  (.var "n"))
+                                (.lit (.b false))
+                                (.lit (.b true)))
+                              (.break_)
+                              (.skip))
+                            (.seq
+                              (.if_
+                                (.ult
+                                  (.uadd
+                                    (.uadd
+                                      (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                  (.var "n"))
+                                (.seq
+                                  (.if_
+                                    (.ult
+                                      (.uadd
+                                        (.uadd
+                                          (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                      (.stdVecLen "v"))
+                                    (.skip)
+                                    (.fail))
+                                  (.if_
+                                    (.ult
+                                      (.uadd
+                                        (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                      (.stdVecLen "v"))
+                                    (.skip)
+                                    (.fail)))
+                                (.skip))
+                              (.seq
+                                (.if_
+                                  (.ult (.var "root") (.stdVecLen "v"))
+                                  (.skip)
+                                  (.fail))
+                                (.seq
+                                  (.if_
+                                    (.ult
+                                      (.tif
+                                        (.tif
+                                          (.ult
+                                            (.uadd
+                                              (.uadd
+                                                (.umul
+                                                  (.var "root")
+                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                            (.var "n"))
+                                          (.slt
+                                            (.stdVecAt
+                                              "v"
+                                              (.uadd
+                                                (.umul
+                                                  (.var "root")
+                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                            (.stdVecAt
+                                              "v"
+                                              (.uadd
+                                                (.uadd
+                                                  (.umul
+                                                    (.var "root")
+                                                    (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                  (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                          (.lit (.b false)))
+                                        (.uadd
+                                          (.uadd
+                                            (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                            (.lit (.u64 (BitVec.ofNat 64 1))))
+                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                        (.uadd
+                                          (.umul (.var "root") (.lit (.u64 (BitVec.ofNat 64 2))))
+                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                      (.stdVecLen "v"))
+                                    (.skip)
+                                    (.fail))
+                                  (.seq
+                                    (.if_
+                                      (.tif
+                                        (.slt
+                                          (.stdVecAt "v" (.var "root"))
+                                          (.stdVecAt
+                                            "v"
+                                            (.tif
+                                              (.tif
+                                                (.ult
+                                                  (.uadd
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                  (.var "n"))
+                                                (.slt
+                                                  (.stdVecAt
+                                                    "v"
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                  (.stdVecAt
+                                                    "v"
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                (.lit (.b false)))
+                                              (.uadd
+                                                (.uadd
+                                                  (.umul
+                                                    (.var "root")
+                                                    (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                  (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                              (.uadd
+                                                (.umul
+                                                  (.var "root")
+                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1)))))))
+                                        (.lit (.b false))
+                                        (.lit (.b true)))
+                                      (.break_)
+                                      (.skip))
+                                    (.seq
+                                      (.if_
+                                        (.ult (.var "root") (.stdVecLen "v"))
+                                        (.skip)
+                                        (.fail))
+                                      (.seq
+                                        (.if_
+                                          (.ult
+                                            (.tif
+                                              (.tif
+                                                (.ult
+                                                  (.uadd
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                  (.var "n"))
+                                                (.slt
+                                                  (.stdVecAt
+                                                    "v"
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                  (.stdVecAt
+                                                    "v"
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                (.lit (.b false)))
+                                              (.uadd
+                                                (.uadd
+                                                  (.umul
+                                                    (.var "root")
+                                                    (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                  (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                              (.uadd
+                                                (.umul
+                                                  (.var "root")
+                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                            (.stdVecLen "v"))
+                                          (.skip)
+                                          (.fail))
+                                        (.seq
+                                          (.if_
+                                            (.ult (.var "root") (.stdVecLen "v"))
+                                            (.skip)
+                                            (.fail))
+                                          (.seq
+                                            (.vecSet
+                                              "v"
+                                              (.var "root")
+                                              (.stdVecAt
+                                                "v"
+                                                (.tif
+                                                  (.tif
+                                                    (.ult
+                                                      (.uadd
+                                                        (.uadd
+                                                          (.umul
+                                                            (.var "root")
+                                                            (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.var "n"))
+                                                    (.slt
+                                                      (.stdVecAt
+                                                        "v"
+                                                        (.uadd
+                                                          (.umul
+                                                            (.var "root")
+                                                            (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                      (.stdVecAt
+                                                        "v"
+                                                        (.uadd
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                    (.lit (.b false)))
+                                                  (.uadd
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                  (.uadd
+                                                    (.umul
+                                                      (.var "root")
+                                                      (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                    (.lit (.u64 (BitVec.ofNat 64 1)))))))
+                                            (.seq
+                                              (.if_
+                                                (.ult
+                                                  (.tif
+                                                    (.tif
+                                                      (.ult
+                                                        (.uadd
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.var "n"))
+                                                      (.slt
+                                                        (.stdVecAt
+                                                          "v"
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                        (.stdVecAt
+                                                          "v"
+                                                          (.uadd
+                                                            (.uadd
+                                                              (.umul
+                                                                (.var "root")
+                                                                (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                      (.lit (.b false)))
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                  (.stdVecLen "v"))
+                                                (.skip)
+                                                (.fail))
+                                              (.seq
+                                                (.vecSet
+                                                  "v"
+                                                  (.tif
+                                                    (.tif
+                                                      (.ult
+                                                        (.uadd
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.var "n"))
+                                                      (.slt
+                                                        (.stdVecAt
+                                                          "v"
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                        (.stdVecAt
+                                                          "v"
+                                                          (.uadd
+                                                            (.uadd
+                                                              (.umul
+                                                                (.var "root")
+                                                                (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                      (.lit (.b false)))
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                  (.var "t"))
+                                                (.assign
+                                                  "root"
+                                                  (.tif
+                                                    (.var "t1")
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.uadd
+                                                      (.umul
+                                                        (.var "root")
+                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))))))))))))))))))
+                    (.assign "i" (.usub (.var "i") (.lit (.u64 (BitVec.ofNat 64 1))))))))
+              (.seq
+                (.let_ "last" (.u 64) (.var "n"))
+                (.seq
+                  (.let_ "root" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+                  (.seq
+                    (.while_
+                      (.une (.var "last") (.lit (.u64 (BitVec.ofNat 64 0))))
+                      (.seq
+                        (.let_ "t" (.i 32) (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 0)))))
+                        (.seq
+                          (.if_
+                            (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "v"))
+                            (.skip)
+                            (.fail))
+                          (.seq
+                            (.if_
+                              (.ult
+                                (.usub (.var "last") (.lit (.u64 (BitVec.ofNat 64 1))))
+                                (.stdVecLen "v"))
+                              (.skip)
+                              (.fail))
+                            (.seq
+                              (.if_
+                                (.ult (.lit (.u64 (BitVec.ofNat 64 0))) (.stdVecLen "v"))
+                                (.skip)
+                                (.fail))
+                              (.seq
+                                (.vecSet
+                                  "v"
+                                  (.lit (.u64 (BitVec.ofNat 64 0)))
+                                  (.stdVecAt
+                                    "v"
+                                    (.usub (.var "last") (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                (.seq
+                                  (.if_
+                                    (.ult
+                                      (.usub (.var "last") (.lit (.u64 (BitVec.ofNat 64 1))))
+                                      (.stdVecLen "v"))
+                                    (.skip)
+                                    (.fail))
+                                  (.seq
+                                    (.vecSet
+                                      "v"
+                                      (.usub (.var "last") (.lit (.u64 (BitVec.ofNat 64 1))))
+                                      (.var "t"))
+                                    (.seq
+                                      (.let_ "t" (.i 32) (.var "t"))
+                                      (.seq
+                                        (.assign "root" (.lit (.u64 (BitVec.ofNat 64 0))))
+                                        (.seq
+                                          (.while_
+                                            (.lit (.b true))
+                                            (.seq
+                                              (.let_
+                                                "t1"
+                                                (.bool)
+                                                (.tif
+                                                  (.ult
+                                                    (.uadd
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                    (.usub
+                                                      (.var "last")
+                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                  (.slt
+                                                    (.stdVecAt
+                                                      "v"
+                                                      (.uadd
+                                                        (.umul
+                                                          (.var "root")
+                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                    (.stdVecAt
+                                                      "v"
+                                                      (.uadd
+                                                        (.uadd
+                                                          (.umul
+                                                            (.var "root")
+                                                            (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                  (.lit (.b false))))
+                                              (.seq
+                                                (.let_ "t2" (.i 32) (.stdVecAt "v" (.var "root")))
+                                                (.seq
+                                                  (.if_
+                                                    (.tif
+                                                      (.ult
+                                                        (.uadd
+                                                          (.umul
+                                                            (.var "root")
+                                                            (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.usub
+                                                          (.var "last")
+                                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                      (.lit (.b false))
+                                                      (.lit (.b true)))
+                                                    (.break_)
+                                                    (.skip))
+                                                  (.seq
+                                                    (.if_
+                                                      (.ult
+                                                        (.uadd
+                                                          (.uadd
+                                                            (.umul
+                                                              (.var "root")
+                                                              (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                            (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                        (.usub
+                                                          (.var "last")
+                                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                      (.seq
+                                                        (.if_
+                                                          (.ult
+                                                            (.uadd
+                                                              (.uadd
+                                                                (.umul
+                                                                  (.var "root")
+                                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                            (.stdVecLen "v"))
+                                                          (.skip)
+                                                          (.fail))
+                                                        (.if_
+                                                          (.ult
+                                                            (.uadd
+                                                              (.umul
+                                                                (.var "root")
+                                                                (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                              (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                            (.stdVecLen "v"))
+                                                          (.skip)
+                                                          (.fail)))
+                                                      (.skip))
+                                                    (.seq
+                                                      (.if_
+                                                        (.ult (.var "root") (.stdVecLen "v"))
+                                                        (.skip)
+                                                        (.fail))
+                                                      (.seq
+                                                        (.if_
+                                                          (.ult
+                                                            (.tif
+                                                              (.tif
+                                                                (.ult
+                                                                  (.uadd
+                                                                    (.uadd
+                                                                      (.umul
+                                                                        (.var "root")
+                                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                    (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                  (.usub
+                                                                    (.var "last")
+                                                                    (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                                (.slt
+                                                                  (.stdVecAt
+                                                                    "v"
+                                                                    (.uadd
+                                                                      (.umul
+                                                                        (.var "root")
+                                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                                  (.stdVecAt
+                                                                    "v"
+                                                                    (.uadd
+                                                                      (.uadd
+                                                                        (.umul
+                                                                          (.var "root")
+                                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1))))))
+                                                                (.lit (.b false)))
+                                                              (.uadd
+                                                                (.uadd
+                                                                  (.umul
+                                                                    (.var "root")
+                                                                    (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                  (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                              (.uadd
+                                                                (.umul
+                                                                  (.var "root")
+                                                                  (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                            (.stdVecLen "v"))
+                                                          (.skip)
+                                                          (.fail))
+                                                        (.seq
+                                                          (.if_
+                                                            (.tif
+                                                              (.slt
+                                                                (.stdVecAt "v" (.var "root"))
+                                                                (.stdVecAt
+                                                                  "v"
+                                                                  (.tif
+                                                                    (.tif
+                                                                      (.ult
+                                                                        (.uadd
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                        (.usub
+                                                                          (.var "last")
+                                                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                                      (.slt
+                                                                        (.stdVecAt
+                                                                          "v"
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1)))))
+                                                                        (.stdVecAt
+                                                                          "v"
+                                                                          (.uadd
+                                                                            (.uadd
+                                                                              (.umul
+                                                                                (.var "root")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 2))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))))
+                                                                      (.lit (.b false)))
+                                                                    (.uadd
+                                                                      (.uadd
+                                                                        (.umul
+                                                                          (.var "root")
+                                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                    (.uadd
+                                                                      (.umul
+                                                                        (.var "root")
+                                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))))
+                                                              (.lit (.b false))
+                                                              (.lit (.b true)))
+                                                            (.break_)
+                                                            (.skip))
+                                                          (.seq
+                                                            (.if_
+                                                              (.ult (.var "root") (.stdVecLen "v"))
+                                                              (.skip)
+                                                              (.fail))
+                                                            (.seq
+                                                              (.if_
+                                                                (.ult
+                                                                  (.tif
+                                                                    (.tif
+                                                                      (.ult
+                                                                        (.uadd
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                        (.usub
+                                                                          (.var "last")
+                                                                          (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                                      (.slt
+                                                                        (.stdVecAt
+                                                                          "v"
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1)))))
+                                                                        (.stdVecAt
+                                                                          "v"
+                                                                          (.uadd
+                                                                            (.uadd
+                                                                              (.umul
+                                                                                (.var "root")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 2))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))))
+                                                                      (.lit (.b false)))
+                                                                    (.uadd
+                                                                      (.uadd
+                                                                        (.umul
+                                                                          (.var "root")
+                                                                          (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                        (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                    (.uadd
+                                                                      (.umul
+                                                                        (.var "root")
+                                                                        (.lit (.u64 (BitVec.ofNat 64 2))))
+                                                                      (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                                                  (.stdVecLen "v"))
+                                                                (.skip)
+                                                                (.fail))
+                                                              (.seq
+                                                                (.if_
+                                                                  (.ult (.var "root") (.stdVecLen "v"))
+                                                                  (.skip)
+                                                                  (.fail))
+                                                                (.seq
+                                                                  (.vecSet
+                                                                    "v"
+                                                                    (.var "root")
+                                                                    (.stdVecAt
+                                                                      "v"
+                                                                      (.tif
+                                                                        (.tif
+                                                                          (.ult
+                                                                            (.uadd
+                                                                              (.uadd
+                                                                                (.umul
+                                                                                  (.var "root")
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 2))))
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.usub
+                                                                              (.var "last")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1)))))
+                                                                          (.slt
+                                                                            (.stdVecAt
+                                                                              "v"
+                                                                              (.uadd
+                                                                                (.umul
+                                                                                  (.var "root")
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 2))))
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1)))))
+                                                                            (.stdVecAt
+                                                                              "v"
+                                                                              (.uadd
+                                                                                (.uadd
+                                                                                  (.umul
+                                                                                    (.var "root")
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 2))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1))))
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1))))))
+                                                                          (.lit (.b false)))
+                                                                        (.uadd
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.lit (.u64 (BitVec.ofNat 64 1))))
+                                                                        (.uadd
+                                                                          (.umul
+                                                                            (.var "root")
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 2))))
+                                                                          (.lit
+                                                                            (.u64 (BitVec.ofNat 64 1)))))))
+                                                                  (.seq
+                                                                    (.if_
+                                                                      (.ult
+                                                                        (.tif
+                                                                          (.tif
+                                                                            (.ult
+                                                                              (.uadd
+                                                                                (.uadd
+                                                                                  (.umul
+                                                                                    (.var "root")
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 2))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1))))
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1))))
+                                                                              (.usub
+                                                                                (.var "last")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1)))))
+                                                                            (.slt
+                                                                              (.stdVecAt
+                                                                                "v"
+                                                                                (.uadd
+                                                                                  (.umul
+                                                                                    (.var "root")
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 2))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1)))))
+                                                                              (.stdVecAt
+                                                                                "v"
+                                                                                (.uadd
+                                                                                  (.uadd
+                                                                                    (.umul
+                                                                                      (.var "root")
+                                                                                      (.lit
+                                                                                        (.u64
+                                                                                          (BitVec.ofNat 64 2))))
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 1))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1))))))
+                                                                            (.lit (.b false)))
+                                                                          (.uadd
+                                                                            (.uadd
+                                                                              (.umul
+                                                                                (.var "root")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 2))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1)))))
+                                                                        (.stdVecLen "v"))
+                                                                      (.skip)
+                                                                      (.fail))
+                                                                    (.seq
+                                                                      (.vecSet
+                                                                        "v"
+                                                                        (.tif
+                                                                          (.tif
+                                                                            (.ult
+                                                                              (.uadd
+                                                                                (.uadd
+                                                                                  (.umul
+                                                                                    (.var "root")
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 2))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1))))
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1))))
+                                                                              (.usub
+                                                                                (.var "last")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 1)))))
+                                                                            (.slt
+                                                                              (.stdVecAt
+                                                                                "v"
+                                                                                (.uadd
+                                                                                  (.umul
+                                                                                    (.var "root")
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 2))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1)))))
+                                                                              (.stdVecAt
+                                                                                "v"
+                                                                                (.uadd
+                                                                                  (.uadd
+                                                                                    (.umul
+                                                                                      (.var "root")
+                                                                                      (.lit
+                                                                                        (.u64
+                                                                                          (BitVec.ofNat 64 2))))
+                                                                                    (.lit
+                                                                                      (.u64 (BitVec.ofNat 64 1))))
+                                                                                  (.lit
+                                                                                    (.u64 (BitVec.ofNat 64 1))))))
+                                                                            (.lit (.b false)))
+                                                                          (.uadd
+                                                                            (.uadd
+                                                                              (.umul
+                                                                                (.var "root")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 2))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1)))))
+                                                                        (.var "t2"))
+                                                                      (.assign
+                                                                        "root"
+                                                                        (.tif
+                                                                          (.var "t1")
+                                                                          (.uadd
+                                                                            (.uadd
+                                                                              (.umul
+                                                                                (.var "root")
+                                                                                (.lit
+                                                                                  (.u64 (BitVec.ofNat 64 2))))
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 1))))
+                                                                            (.lit
+                                                                              (.u64 (BitVec.ofNat 64 1))))
+                                                                          (.uadd
+                                                                            (.umul
+                                                                              (.var "root")
+                                                                              (.lit
+                                                                                (.u64 (BitVec.ofNat 64 2))))
+                                                                            (.lit
+                                                                              (.u64
+                                                                                (BitVec.ofNat 64 1))))))))))))))))))))
+                                          (.seq
+                                            (.assign
+                                              "last"
+                                              (.usub
+                                                (.var "last")
+                                                (.lit (.u64 (BitVec.ofNat 64 1)))))
+                                            (.assign
+                                              "root"
+                                              (.lit (.u64 (BitVec.ofNat 64 0))))))))))))))))
+                    (.return_ (.var "v"))))))

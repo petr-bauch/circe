@@ -14,7 +14,7 @@
 --    counting; plus the mutable `at()` composer + the const `at()`
 --    composer + the fused `_M_range_check` guard + both
 --    `operator[]` leaves + the `size` leaf) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes from
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes from
 --    the `nonnull + dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/VecBfs.lean` (entry) and the shared
@@ -54,7 +54,7 @@ def checkVecBfsPipeline : IO Nat := do
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected bfs_order: {msg}")
   | .ok [("_Z9bfs_orderRKSt6vectorIiSaIiEERS1_S4_S4_mm", gotEntry),
@@ -88,7 +88,7 @@ def checkVecBfsPipeline : IO Nat := do
 def checkRejectVecBfs (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecbfs: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -163,17 +163,17 @@ def main : IO Unit := do
   let c0 ← checkVecBfsPipeline
   passed := passed + c0
   let r1 ← checkRejectVecBfs "vbdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkMarkCountNotBfs
   passed := passed + r2
   let r3 ← checkBfsNotMarkCount
   passed := passed + r3
   let r4 ← checkRejectVecBfs "vbrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecBfs "vbbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECBFS-OK passed={passed}"
 

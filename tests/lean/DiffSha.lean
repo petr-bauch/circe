@@ -33,7 +33,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkShaPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/sha256_compress.cir"
   let want ← IO.FS.readFile "tests/golden/Sha256Compress.lean"
-  match runPipeline text ⟨"sha256_compress", .noalias⟩ with
+  match runPipelineNew text ⟨"sha256_compress", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"sha pipeline unexpectedly rejected: {msg}")
   | .ok got =>

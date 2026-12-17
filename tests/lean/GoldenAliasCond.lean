@@ -6,7 +6,7 @@
 -- 1. Corpus pipeline: `tests/cir/alias_cond.cir` (real CIRGen output:
 --    two single-reference-triple params plus `bool`, one
 --    scope-wrapped `cir.if` firing the first writer run, the second
---    run at top level, five loads) validates via `runPipeline` under
+--    run at top level, five loads) validates via `runPipelineNew` under
 --    the `unknown` verdict and emits byte-identical text to
 --    `tests/golden/AliasCond.lean` (and the spec twin).
 -- 2. Rejection suite (adversaries by corpus transformation, so the
@@ -27,7 +27,7 @@ def aliasCondMayAlias : OracleFact := ⟨"_Z10alias_condRiS_b", .mayAlias⟩
 def checkAliasCondPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/alias_cond.cir"
   let want ← IO.FS.readFile "tests/golden/AliasCond.lean"
-  match runPipeline text aliasCondUnknown with
+  match runPipelineNew text aliasCondUnknown with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected alias_cond: {msg}")
   | .ok got =>
@@ -53,7 +53,7 @@ def checkAliasCondSpecPipeline : IO Nat := do
 def checkRejectAliasCond (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-aliascond: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -122,7 +122,7 @@ def main : IO Unit := do
   -- Verdict-independence: `mayAlias` emits the identical open contract.
   let text ← IO.FS.readFile "tests/cir/alias_cond.cir"
   let want ← IO.FS.readFile "tests/golden/AliasCond.lean"
-  match runPipeline text aliasCondMayAlias with
+  match runPipelineNew text aliasCondMayAlias with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected alias_cond under mayAlias: {msg}")
   | .ok got =>
@@ -132,15 +132,15 @@ def main : IO Unit := do
     passed := passed + 1
   let v1 ← advNoTripleP
   let r1 ← checkRejectAliasCond "_Z10alias_condRiS_b" v1 .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r1
   let v2 ← advWrappingAdds
   let r2 ← checkRejectAliasCond "_Z10alias_condRiS_b" v2 .unknown
-    "out-of-subset" "wrapping arithmetic"
+    "outOfSubset" "wrapping arithmetic"
   passed := passed + r2
   let v3 ← advWrongConst
   let r3 ← checkRejectAliasCond "_Z10alias_condRiS_b" v3 .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r3
   let c5 ← checkCondPairNotAliasCond
   passed := passed + c5

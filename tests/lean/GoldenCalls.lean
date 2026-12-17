@@ -24,7 +24,7 @@ def checkCallPipeline (name cir golden : String) (verdict : Verdict) : IO Nat :=
     | some o => pure o
   if !decide (oracle.verdict = verdict) then
     throw (IO.userError s!"unexpected verdict for {name}")
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError s!"golden mismatch for {name}")
@@ -38,7 +38,7 @@ def checkCallPipeline (name cir golden : String) (verdict : Verdict) : IO Nat :=
 def checkRejectCall (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-calls: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -80,19 +80,19 @@ def main : IO Unit := do
     "tests/golden/SumCaller.lean" .noalias
   passed := passed + c2
   let c3 ← checkRejectCall "rec" advRecursion .unknown
-    "out-of-subset" "recursive"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + c3
   let c4 ← checkRejectCall "uc" advUnknownCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "calls unknown function"
   passed := passed + c4
   let c5 ← checkRejectCall "mc" advMisshapenCaller .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "calls unknown function"
   passed := passed + c5
   let c6 ← checkRejectCall "add" advCallInLeaf .unknown
-    "out-of-subset" "recursive"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + c6
   let c7 ← checkRejectCall "ce" advCallEscape .noalias
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + c7
   IO.println s!"GOLDENCALLS-OK passed={passed}"
 

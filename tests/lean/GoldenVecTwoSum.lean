@@ -8,7 +8,7 @@
 --    loops, two `at()` reads, the checked `nsw` add, `IPair` hit/miss
 --    returns; plus the `size` leaf + the fused `at()` composer + the
 --    fused `_M_range_check` guard + the call-free `operator[]` leaf)
---    validates via `runModulePipeline` with NO oracle facts
+--    validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable + noundef`
 --    attr triple, the M2a single-reference precedent) and emits
 --    byte-identical text to `tests/golden/VecTwoSum.lean` (entry) and
@@ -43,7 +43,7 @@ def checkVecTwoSumPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_two_sum: {msg}")
   | .ok [("_Z11vec_two_sumRKSt6vectorIiSaIiEEi", gotEntry),
@@ -71,7 +71,7 @@ def checkVecTwoSumPipeline : IO Nat := do
 def checkRejectVecTwoSum (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vectwosum: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -165,17 +165,17 @@ def main : IO Unit := do
   let c0 ← checkVecTwoSumPipeline
   passed := passed + c0
   let r1 ← checkRejectVecTwoSum "v2direct" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtSumNotTwoSum
   passed := passed + r2
   let r3 ← checkBinSearchNotTwoSum
   passed := passed + r3
   let r4 ← checkRejectVecTwoSum "v2rec" advRecursive .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecTwoSum "v2bare" advBareVecPtr .unknown
-    "out-of-subset" "outside the admitted"
+    "outOfSubset" "outside the admitted"
   passed := passed + r5
   IO.println s!"GOLDENVECTWOSUM-OK passed={passed}"
 

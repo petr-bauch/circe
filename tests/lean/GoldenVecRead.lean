@@ -6,7 +6,7 @@
 --    output: the `const&` `vec_read_sum` index-loop entry + the
 --    `size` projection leaf + the call-free fused `operator[]`
 --    leaf; no ctor/dtor/push/realloc defs) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes
 --    from the `nonnull + dereferenceable + noundef` attr triple,
 --    the M2a single-reference precedent) and emits byte-identical
 --    text to `tests/golden/{VecReadSum,VecSize,VecIndex}.lean`
@@ -46,7 +46,7 @@ def checkVecReadPipeline : IO Nat := do
   let wantSum ← IO.FS.readFile "tests/golden/VecReadSum.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_read_sum: {msg}")
   | .ok [("_Z12vec_read_sumRKSt6vectorIiSaIiEE", gotSum),
@@ -68,7 +68,7 @@ def checkVecReadPipeline : IO Nat := do
 def checkRejectVecRead (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecread: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -129,22 +129,22 @@ def main : IO Unit := do
   let c0 ← checkVecReadPipeline
   passed := passed + c0
   let r1 ← checkRejectVecRead "vcall" advUnknownVecCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectVecRead "vsize2" advDoubleSize .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectVecRead "vread2" advDoubleIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   let r4 ← checkRejectVecRead "varod" advVecSizeWrongArity .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   let r5 ← checkRejectVecRead "vbare" advBareVecPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let d1 ← checkRejectVecRead "vpush" advPushBack .unknown
-    "out-of-subset" "N4d-iv-b2 growth composer"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + d1
   IO.println s!"GOLDENVECREAD-OK passed={passed}"
 

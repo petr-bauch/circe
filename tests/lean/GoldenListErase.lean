@@ -11,7 +11,7 @@
 --    10 stores, one `while`, two `cir.if`, 5 `get_member`, one
 --    `cir.call @free` + `get_global`, 3 `cir.const` (loop/unlink
 --    guards), 3 `cir.cmp`, one `cast`, no `cir.return` in the miss
---    arm beyond the shared tail) validates via `runModulePipeline`
+--    arm beyond the shared tail) validates via `runModulePipelineNew`
 --    with an `unknown` oracle fact and emits byte-identical text to
 --    `tests/golden/ListErase.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live pointer
@@ -29,7 +29,7 @@ def eraseFact : OracleFact := ⟨"_Z10list_eraseP4Nodei", .unknown⟩
 def checkListErasePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_erase.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListErase.lean"
-  match runModulePipeline text [eraseFact] with
+  match runModulePipelineNew text [eraseFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_erase: {msg}")
   | .ok [("_Z10list_eraseP4Nodei", gotEntry)] =>
@@ -45,7 +45,7 @@ def checkListErasePipeline : IO Nat := do
 def checkRejectListErase (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-erase: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -80,7 +80,7 @@ def advDoubleFree (text : String) : String :=
 def checkDoubleFreeRejects : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_erase.cir"
   checkRejectListErase "_Z10list_eraseP4Nodei" (advDoubleFree text) .unknown
-    "out-of-subset" "more times than"
+    "escapeReject" "frees a heap block"
 
 /-- Sibling texts are not erase-shaped (writer legs with
     caller-provided nodes / read-only chases / the allocating cons,

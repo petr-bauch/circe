@@ -35,7 +35,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkEncryptPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/chacha20_encrypt.cir"
   let want ← IO.FS.readFile "tests/golden/Chacha20Encrypt.lean"
-  match runPipeline text ⟨"chacha20_encrypt", .noalias⟩ with
+  match runPipelineNew text ⟨"chacha20_encrypt", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"encrypt pipeline unexpectedly rejected: {msg}")
   | .ok got =>

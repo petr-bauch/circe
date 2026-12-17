@@ -151,6 +151,802 @@ def iniLookupRest : CStmt :=
   (.seq iniEpilogue
         (.return_ (.var "dflt")))
 
+/-- Generic slot-machine spelling of the scan tail (Step 1.7
+retirement of `ini_lookup`): the `beqStmt` reference for the
+matcher twin in `Circe.Emit.Match.Len34`. Eval-equal to
+`iniLookupRest` on the argument env (probed); pinned by the
+twin so emission stays byte-identical. -/
+def iniLookupGenRest : CStmt :=
+  (CStmt.seq
+  (CStmt.while_
+    (CExpr.ult (CExpr.var "i") (CExpr.var "n"))
+    (CStmt.seq
+      (CStmt.let_ "ch" (CType.i 32) (CExpr.viewAt "text" (CExpr.var "i")))
+      (CStmt.seq
+        (CStmt.if_
+          (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+          (CStmt.skip)
+          (CStmt.seq
+            (CStmt.if_
+              (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000001#32)))
+              (CStmt.skip)
+              (CStmt.seq
+                (CStmt.if_
+                  (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+                  (CStmt.seq
+                    (CStmt.if_
+                      (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                      (CStmt.fail)
+                      (CStmt.skip))
+                    (CStmt.skip))
+                  (CStmt.seq
+                    (CStmt.if_
+                      (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000003#32)))
+                      (CStmt.skip)
+                      (CStmt.seq
+                        (CStmt.if_
+                          (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000006#32)))
+                          (CStmt.skip)
+                          (CStmt.seq
+                            (CStmt.if_
+                              (CExpr.ueq
+                                (CExpr.var "state")
+                                (CExpr.lit (CLit.i32 0x00000007#32)))
+                              (CStmt.seq
+                                (CStmt.if_
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x00000020#32)))
+                                  (CStmt.skip)
+                                  (CStmt.seq
+                                    (CStmt.if_
+                                      (CExpr.ueq
+                                        (CExpr.var "ch")
+                                        (CExpr.lit (CLit.i32 0x00000009#32)))
+                                      (CStmt.skip)
+                                      (CStmt.seq
+                                        (CStmt.if_
+                                          (CExpr.ueq
+                                            (CExpr.var "ch")
+                                            (CExpr.lit (CLit.i32 0x0000000d#32)))
+                                          (CStmt.skip)
+                                          (CStmt.seq
+                                            (CStmt.if_
+                                              (CExpr.ueq
+                                                (CExpr.var "ch")
+                                                (CExpr.lit (CLit.i32 0x00000030#32)))
+                                              (CStmt.seq
+                                                (CStmt.if_
+                                                  (CExpr.ueq
+                                                    (CExpr.var "have")
+                                                    (CExpr.lit (CLit.i32 0x00000001#32)))
+                                                  (CStmt.if_
+                                                    (CExpr.ueq
+                                                      (CExpr.var "cur")
+                                                      (CExpr.var "sec"))
+                                                    (CStmt.if_
+                                                      (CExpr.ueq
+                                                        (CExpr.var "kch")
+                                                        (CExpr.var "want"))
+                                                      (CStmt.return_
+                                                        (CExpr.lit (CLit.i32 0x00000000#32)))
+                                                      (CStmt.skip))
+                                                    (CStmt.skip))
+                                                  (CStmt.skip))
+                                                (CStmt.skip))
+                                              (CStmt.seq
+                                                (CStmt.if_
+                                                  (CExpr.ueq
+                                                    (CExpr.var "ch")
+                                                    (CExpr.lit (CLit.i32 0x00000031#32)))
+                                                  (CStmt.seq
+                                                    (CStmt.if_
+                                                      (CExpr.ueq
+                                                        (CExpr.var "have")
+                                                        (CExpr.lit (CLit.i32 0x00000001#32)))
+                                                      (CStmt.if_
+                                                        (CExpr.ueq
+                                                          (CExpr.var "cur")
+                                                          (CExpr.var "sec"))
+                                                        (CStmt.if_
+                                                          (CExpr.ueq
+                                                            (CExpr.var "kch")
+                                                            (CExpr.var "want"))
+                                                          (CStmt.return_
+                                                            (CExpr.lit
+                                                              (CLit.i32 0x00000001#32)))
+                                                          (CStmt.skip))
+                                                        (CStmt.skip))
+                                                      (CStmt.skip))
+                                                    (CStmt.skip))
+                                                  (CStmt.seq
+                                                    (CStmt.if_
+                                                      (CExpr.ueq
+                                                        (CExpr.var "ch")
+                                                        (CExpr.lit (CLit.i32 0x00000032#32)))
+                                                      (CStmt.seq
+                                                        (CStmt.if_
+                                                          (CExpr.ueq
+                                                            (CExpr.var "have")
+                                                            (CExpr.lit
+                                                              (CLit.i32 0x00000001#32)))
+                                                          (CStmt.if_
+                                                            (CExpr.ueq
+                                                              (CExpr.var "cur")
+                                                              (CExpr.var "sec"))
+                                                            (CStmt.if_
+                                                              (CExpr.ueq
+                                                                (CExpr.var "kch")
+                                                                (CExpr.var "want"))
+                                                              (CStmt.return_
+                                                                (CExpr.lit
+                                                                  (CLit.i32 0x00000002#32)))
+                                                              (CStmt.skip))
+                                                            (CStmt.skip))
+                                                          (CStmt.skip))
+                                                        (CStmt.skip))
+                                                      (CStmt.seq
+                                                        (CStmt.if_
+                                                          (CExpr.ueq
+                                                            (CExpr.var "ch")
+                                                            (CExpr.lit
+                                                              (CLit.i32 0x00000033#32)))
+                                                          (CStmt.seq
+                                                            (CStmt.if_
+                                                              (CExpr.ueq
+                                                                (CExpr.var "have")
+                                                                (CExpr.lit
+                                                                  (CLit.i32 0x00000001#32)))
+                                                              (CStmt.if_
+                                                                (CExpr.ueq
+                                                                  (CExpr.var "cur")
+                                                                  (CExpr.var "sec"))
+                                                                (CStmt.if_
+                                                                  (CExpr.ueq
+                                                                    (CExpr.var "kch")
+                                                                    (CExpr.var "want"))
+                                                                  (CStmt.return_
+                                                                    (CExpr.lit
+                                                                      (CLit.i32 0x00000003#32)))
+                                                                  (CStmt.skip))
+                                                                (CStmt.skip))
+                                                              (CStmt.skip))
+                                                            (CStmt.skip))
+                                                          (CStmt.seq
+                                                            (CStmt.if_
+                                                              (CExpr.ueq
+                                                                (CExpr.var "ch")
+                                                                (CExpr.lit
+                                                                  (CLit.i32 0x00000034#32)))
+                                                              (CStmt.seq
+                                                                (CStmt.if_
+                                                                  (CExpr.ueq
+                                                                    (CExpr.var "have")
+                                                                    (CExpr.lit
+                                                                      (CLit.i32 0x00000001#32)))
+                                                                  (CStmt.if_
+                                                                    (CExpr.ueq
+                                                                      (CExpr.var "cur")
+                                                                      (CExpr.var "sec"))
+                                                                    (CStmt.if_
+                                                                      (CExpr.ueq
+                                                                        (CExpr.var "kch")
+                                                                        (CExpr.var "want"))
+                                                                      (CStmt.return_
+                                                                        (CExpr.lit
+                                                                          (CLit.i32
+                                                                            0x00000004#32)))
+                                                                      (CStmt.skip))
+                                                                    (CStmt.skip))
+                                                                  (CStmt.skip))
+                                                                (CStmt.skip))
+                                                              (CStmt.seq
+                                                                (CStmt.if_
+                                                                  (CExpr.ueq
+                                                                    (CExpr.var "ch")
+                                                                    (CExpr.lit
+                                                                      (CLit.i32 0x00000035#32)))
+                                                                  (CStmt.seq
+                                                                    (CStmt.if_
+                                                                      (CExpr.ueq
+                                                                        (CExpr.var "have")
+                                                                        (CExpr.lit
+                                                                          (CLit.i32
+                                                                            0x00000001#32)))
+                                                                      (CStmt.if_
+                                                                        (CExpr.ueq
+                                                                          (CExpr.var "cur")
+                                                                          (CExpr.var "sec"))
+                                                                        (CStmt.if_
+                                                                          (CExpr.ueq
+                                                                            (CExpr.var "kch")
+                                                                            (CExpr.var "want"))
+                                                                          (CStmt.return_
+                                                                            (CExpr.lit
+                                                                              (CLit.i32
+                                                                                0x00000005#32)))
+                                                                          (CStmt.skip))
+                                                                        (CStmt.skip))
+                                                                      (CStmt.skip))
+                                                                    (CStmt.skip))
+                                                                  (CStmt.seq
+                                                                    (CStmt.if_
+                                                                      (CExpr.ueq
+                                                                        (CExpr.var "ch")
+                                                                        (CExpr.lit
+                                                                          (CLit.i32
+                                                                            0x00000036#32)))
+                                                                      (CStmt.seq
+                                                                        (CStmt.if_
+                                                                          (CExpr.ueq
+                                                                            (CExpr.var "have")
+                                                                            (CExpr.lit
+                                                                              (CLit.i32
+                                                                                0x00000001#32)))
+                                                                          (CStmt.if_
+                                                                            (CExpr.ueq
+                                                                              (CExpr.var "cur")
+                                                                              (CExpr.var "sec"))
+                                                                            (CStmt.if_
+                                                                              (CExpr.ueq
+                                                                                (CExpr.var
+                                                                                  "kch")
+                                                                                (CExpr.var
+                                                                                  "want"))
+                                                                              (CStmt.return_
+                                                                                (CExpr.lit
+                                                                                  (CLit.i32
+                                                                                    0x00000006#32)))
+                                                                              (CStmt.skip))
+                                                                            (CStmt.skip))
+                                                                          (CStmt.skip))
+                                                                        (CStmt.skip))
+                                                                      (CStmt.seq
+                                                                        (CStmt.if_
+                                                                          (CExpr.ueq
+                                                                            (CExpr.var "ch")
+                                                                            (CExpr.lit
+                                                                              (CLit.i32
+                                                                                0x00000037#32)))
+                                                                          (CStmt.seq
+                                                                            (CStmt.if_
+                                                                              (CExpr.ueq
+                                                                                (CExpr.var
+                                                                                  "have")
+                                                                                (CExpr.lit
+                                                                                  (CLit.i32
+                                                                                    0x00000001#32)))
+                                                                              (CStmt.if_
+                                                                                (CExpr.ueq
+                                                                                  (CExpr.var
+                                                                                    "cur")
+                                                                                  (CExpr.var
+                                                                                    "sec"))
+                                                                                (CStmt.if_
+                                                                                  (CExpr.ueq
+                                                                                    (CExpr.var
+                                                                                      "kch")
+                                                                                    (CExpr.var
+                                                                                      "want"))
+                                                                                  (CStmt.return_
+                                                                                    (CExpr.lit
+                                                                                      (CLit.i32
+                                                                                        0x00000007#32)))
+                                                                                  (CStmt.skip))
+                                                                                (CStmt.skip))
+                                                                              (CStmt.skip))
+                                                                            (CStmt.skip))
+                                                                          (CStmt.seq
+                                                                            (CStmt.if_
+                                                                              (CExpr.ueq
+                                                                                (CExpr.var "ch")
+                                                                                (CExpr.lit
+                                                                                  (CLit.i32
+                                                                                    0x00000038#32)))
+                                                                              (CStmt.seq
+                                                                                (CStmt.if_
+                                                                                  (CExpr.ueq
+                                                                                    (CExpr.var
+                                                                                      "have")
+                                                                                    (CExpr.lit
+                                                                                      (CLit.i32
+                                                                                        0x00000001#32)))
+                                                                                  (CStmt.if_
+                                                                                    (CExpr.ueq
+                                                                                      (CExpr.var
+                                                                                        "cur")
+                                                                                      (CExpr.var
+                                                                                        "sec"))
+                                                                                    (CStmt.if_
+                                                                                      (CExpr.ueq
+                                                                                        (CExpr.var
+                                                                                          "kch")
+                                                                                        (CExpr.var
+                                                                                          "want"))
+                                                                                      (CStmt.return_
+                                                                                        (CExpr.lit
+                                                                                          (CLit.i32
+                                                                                            0x00000008#32)))
+                                                                                      (CStmt.skip))
+                                                                                    (CStmt.skip))
+                                                                                  (CStmt.skip))
+                                                                                (CStmt.skip))
+                                                                              (CStmt.seq
+                                                                                (CStmt.if_
+                                                                                  (CExpr.ueq
+                                                                                    (CExpr.var
+                                                                                      "ch")
+                                                                                    (CExpr.lit
+                                                                                      (CLit.i32
+                                                                                        0x00000039#32)))
+                                                                                  (CStmt.seq
+                                                                                    (CStmt.if_
+                                                                                      (CExpr.ueq
+                                                                                        (CExpr.var
+                                                                                          "have")
+                                                                                        (CExpr.lit
+                                                                                          (CLit.i32
+                                                                                            0x00000001#32)))
+                                                                                      (CStmt.if_
+                                                                                        (CExpr.ueq
+                                                                                          (CExpr.var
+                                                                                            "cur")
+                                                                                          (CExpr.var
+                                                                                            "sec"))
+                                                                                        (CStmt.if_
+                                                                                          (CExpr.ueq
+                                                                                            (CExpr.var
+                                                                                              "kch")
+                                                                                            (CExpr.var
+                                                                                              "want"))
+                                                                                          (CStmt.return_
+                                                                                            (CExpr.lit
+                                                                                              (CLit.i32
+                                                                                                0x00000009#32)))
+                                                                                          (CStmt.skip))
+                                                                                        (CStmt.skip))
+                                                                                      (CStmt.skip))
+                                                                                    (CStmt.skip))
+                                                                                  (CStmt.skip))
+                                                                                (CStmt.skip)))
+                                                                            (CStmt.skip)))
+                                                                        (CStmt.skip)))
+                                                                    (CStmt.skip)))
+                                                                (CStmt.skip)))
+                                                            (CStmt.skip)))
+                                                        (CStmt.skip)))
+                                                    (CStmt.skip)))
+                                                (CStmt.skip)))
+                                            (CStmt.skip)))
+                                        (CStmt.skip)))
+                                    (CStmt.skip)))
+                                (CStmt.skip))
+                              (CStmt.skip))
+                            (CStmt.skip)))
+                        (CStmt.skip)))
+                    (CStmt.skip)))
+                (CStmt.skip)))
+            (CStmt.skip)))
+        (CStmt.seq
+          (CStmt.assign
+            "i"
+            (CExpr.tif
+              (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+              (CExpr.tif
+                (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                (CExpr.tif
+                  (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000009#32)))
+                  (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000d#32)))
+                    (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                      (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000023#32)))
+                        (CExpr.uadd
+                          (CExpr.var "i")
+                          (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000003b#32)))
+                          (CExpr.uadd
+                            (CExpr.var "i")
+                            (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000005b#32)))
+                            (CExpr.uadd
+                              (CExpr.var "i")
+                              (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                            (CExpr.uadd
+                              (CExpr.var "i")
+                              (CExpr.lit (CLit.u64 0x0000000000000001#64))))))))))
+              (CExpr.tif
+                (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000001#32)))
+                (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                (CExpr.tif
+                  (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+                  (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000003#32)))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000005d#32)))
+                      (CExpr.uadd (CExpr.var "i") (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                      (CExpr.var "i"))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000006#32)))
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                        (CExpr.uadd
+                          (CExpr.var "i")
+                          (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000009#32)))
+                          (CExpr.uadd
+                            (CExpr.var "i")
+                            (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000d#32)))
+                            (CExpr.uadd
+                              (CExpr.var "i")
+                              (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000003d#32)))
+                              (CExpr.uadd
+                                (CExpr.var "i")
+                                (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                              (CExpr.var "i")))))
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000007#32)))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                          (CExpr.uadd
+                            (CExpr.var "i")
+                            (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000009#32)))
+                            (CExpr.uadd
+                              (CExpr.var "i")
+                              (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000d#32)))
+                              (CExpr.uadd
+                                (CExpr.var "i")
+                                (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x00000030#32)))
+                                (CExpr.uadd
+                                  (CExpr.var "i")
+                                  (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x00000031#32)))
+                                  (CExpr.uadd
+                                    (CExpr.var "i")
+                                    (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                  (CExpr.tif
+                                    (CExpr.ueq
+                                      (CExpr.var "ch")
+                                      (CExpr.lit (CLit.i32 0x00000032#32)))
+                                    (CExpr.uadd
+                                      (CExpr.var "i")
+                                      (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                    (CExpr.tif
+                                      (CExpr.ueq
+                                        (CExpr.var "ch")
+                                        (CExpr.lit (CLit.i32 0x00000033#32)))
+                                      (CExpr.uadd
+                                        (CExpr.var "i")
+                                        (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                      (CExpr.tif
+                                        (CExpr.ueq
+                                          (CExpr.var "ch")
+                                          (CExpr.lit (CLit.i32 0x00000034#32)))
+                                        (CExpr.uadd
+                                          (CExpr.var "i")
+                                          (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                        (CExpr.tif
+                                          (CExpr.ueq
+                                            (CExpr.var "ch")
+                                            (CExpr.lit (CLit.i32 0x00000035#32)))
+                                          (CExpr.uadd
+                                            (CExpr.var "i")
+                                            (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                          (CExpr.tif
+                                            (CExpr.ueq
+                                              (CExpr.var "ch")
+                                              (CExpr.lit (CLit.i32 0x00000036#32)))
+                                            (CExpr.uadd
+                                              (CExpr.var "i")
+                                              (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                            (CExpr.tif
+                                              (CExpr.ueq
+                                                (CExpr.var "ch")
+                                                (CExpr.lit (CLit.i32 0x00000037#32)))
+                                              (CExpr.uadd
+                                                (CExpr.var "i")
+                                                (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                              (CExpr.tif
+                                                (CExpr.ueq
+                                                  (CExpr.var "ch")
+                                                  (CExpr.lit (CLit.i32 0x00000038#32)))
+                                                (CExpr.uadd
+                                                  (CExpr.var "i")
+                                                  (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                                (CExpr.tif
+                                                  (CExpr.ueq
+                                                    (CExpr.var "ch")
+                                                    (CExpr.lit (CLit.i32 0x00000039#32)))
+                                                  (CExpr.uadd
+                                                    (CExpr.var "i")
+                                                    (CExpr.lit
+                                                      (CLit.u64 0x0000000000000001#64)))
+                                                  (CExpr.var "i"))))))))))))))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000005#32)))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                            (CExpr.uadd
+                              (CExpr.var "i")
+                              (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                              (CExpr.uadd
+                                (CExpr.var "i")
+                                (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x00000009#32)))
+                                (CExpr.uadd
+                                  (CExpr.var "i")
+                                  (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x0000000d#32)))
+                                  (CExpr.uadd
+                                    (CExpr.var "i")
+                                    (CExpr.lit (CLit.u64 0x0000000000000001#64)))
+                                  (CExpr.var "i")))))
+                          (CExpr.var "i")))))))))
+          (CStmt.seq
+            (CStmt.assign
+              "cur"
+              (CExpr.tif
+                (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+                (CExpr.var "cur")
+                (CExpr.tif
+                  (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000001#32)))
+                  (CExpr.var "cur")
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+                    (CExpr.var "ch")
+                    (CExpr.var "cur")))))
+            (CStmt.seq
+              (CStmt.assign
+                "have"
+                (CExpr.tif
+                  (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+                  (CExpr.var "have")
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000001#32)))
+                    (CExpr.var "have")
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+                      (CExpr.var "have")
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000003#32)))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000005d#32)))
+                          (CExpr.lit (CLit.i32 0x00000001#32))
+                          (CExpr.var "have"))
+                        (CExpr.var "have"))))))
+              (CStmt.seq
+                (CStmt.assign
+                  "kch"
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                      (CExpr.var "kch")
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000009#32)))
+                        (CExpr.var "kch")
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000d#32)))
+                          (CExpr.var "kch")
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                            (CExpr.var "kch")
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000023#32)))
+                              (CExpr.var "kch")
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x0000003b#32)))
+                                (CExpr.var "kch")
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x0000005b#32)))
+                                  (CExpr.var "kch")
+                                  (CExpr.var "ch"))))))))
+                    (CExpr.var "kch")))
+                (CStmt.assign
+                  "state"
+                  (CExpr.tif
+                    (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000000#32)))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                      (CExpr.var "state")
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000009#32)))
+                        (CExpr.var "state")
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000d#32)))
+                          (CExpr.var "state")
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                            (CExpr.var "state")
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000023#32)))
+                              (CExpr.lit (CLit.i32 0x00000001#32))
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x0000003b#32)))
+                                (CExpr.lit (CLit.i32 0x00000001#32))
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x0000005b#32)))
+                                  (CExpr.lit (CLit.i32 0x00000002#32))
+                                  (CExpr.lit (CLit.i32 0x00000006#32)))))))))
+                    (CExpr.tif
+                      (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000001#32)))
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000000a#32)))
+                        (CExpr.lit (CLit.i32 0x00000000#32))
+                        (CExpr.var "state"))
+                      (CExpr.tif
+                        (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+                        (CExpr.lit (CLit.i32 0x00000003#32))
+                        (CExpr.tif
+                          (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000003#32)))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x0000005d#32)))
+                            (CExpr.lit (CLit.i32 0x00000005#32))
+                            (CExpr.var "state"))
+                          (CExpr.tif
+                            (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000006#32)))
+                            (CExpr.tif
+                              (CExpr.ueq (CExpr.var "ch") (CExpr.lit (CLit.i32 0x00000020#32)))
+                              (CExpr.var "state")
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x00000009#32)))
+                                (CExpr.var "state")
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x0000000d#32)))
+                                  (CExpr.var "state")
+                                  (CExpr.tif
+                                    (CExpr.ueq
+                                      (CExpr.var "ch")
+                                      (CExpr.lit (CLit.i32 0x0000003d#32)))
+                                    (CExpr.lit (CLit.i32 0x00000007#32))
+                                    (CExpr.var "state")))))
+                            (CExpr.tif
+                              (CExpr.ueq
+                                (CExpr.var "state")
+                                (CExpr.lit (CLit.i32 0x00000007#32)))
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "ch")
+                                  (CExpr.lit (CLit.i32 0x00000020#32)))
+                                (CExpr.var "state")
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x00000009#32)))
+                                  (CExpr.var "state")
+                                  (CExpr.tif
+                                    (CExpr.ueq
+                                      (CExpr.var "ch")
+                                      (CExpr.lit (CLit.i32 0x0000000d#32)))
+                                    (CExpr.var "state")
+                                    (CExpr.tif
+                                      (CExpr.ueq
+                                        (CExpr.var "ch")
+                                        (CExpr.lit (CLit.i32 0x00000030#32)))
+                                      (CExpr.lit (CLit.i32 0x00000005#32))
+                                      (CExpr.tif
+                                        (CExpr.ueq
+                                          (CExpr.var "ch")
+                                          (CExpr.lit (CLit.i32 0x00000031#32)))
+                                        (CExpr.lit (CLit.i32 0x00000005#32))
+                                        (CExpr.tif
+                                          (CExpr.ueq
+                                            (CExpr.var "ch")
+                                            (CExpr.lit (CLit.i32 0x00000032#32)))
+                                          (CExpr.lit (CLit.i32 0x00000005#32))
+                                          (CExpr.tif
+                                            (CExpr.ueq
+                                              (CExpr.var "ch")
+                                              (CExpr.lit (CLit.i32 0x00000033#32)))
+                                            (CExpr.lit (CLit.i32 0x00000005#32))
+                                            (CExpr.tif
+                                              (CExpr.ueq
+                                                (CExpr.var "ch")
+                                                (CExpr.lit (CLit.i32 0x00000034#32)))
+                                              (CExpr.lit (CLit.i32 0x00000005#32))
+                                              (CExpr.tif
+                                                (CExpr.ueq
+                                                  (CExpr.var "ch")
+                                                  (CExpr.lit (CLit.i32 0x00000035#32)))
+                                                (CExpr.lit (CLit.i32 0x00000005#32))
+                                                (CExpr.tif
+                                                  (CExpr.ueq
+                                                    (CExpr.var "ch")
+                                                    (CExpr.lit (CLit.i32 0x00000036#32)))
+                                                  (CExpr.lit (CLit.i32 0x00000005#32))
+                                                  (CExpr.tif
+                                                    (CExpr.ueq
+                                                      (CExpr.var "ch")
+                                                      (CExpr.lit (CLit.i32 0x00000037#32)))
+                                                    (CExpr.lit (CLit.i32 0x00000005#32))
+                                                    (CExpr.tif
+                                                      (CExpr.ueq
+                                                        (CExpr.var "ch")
+                                                        (CExpr.lit (CLit.i32 0x00000038#32)))
+                                                      (CExpr.lit (CLit.i32 0x00000005#32))
+                                                      (CExpr.tif
+                                                        (CExpr.ueq
+                                                          (CExpr.var "ch")
+                                                          (CExpr.lit (CLit.i32 0x00000039#32)))
+                                                        (CExpr.lit (CLit.i32 0x00000005#32))
+                                                        (CExpr.var "state"))))))))))))))
+                              (CExpr.tif
+                                (CExpr.ueq
+                                  (CExpr.var "state")
+                                  (CExpr.lit (CLit.i32 0x00000005#32)))
+                                (CExpr.tif
+                                  (CExpr.ueq
+                                    (CExpr.var "ch")
+                                    (CExpr.lit (CLit.i32 0x0000000a#32)))
+                                  (CExpr.lit (CLit.i32 0x00000000#32))
+                                  (CExpr.var "state"))
+                                (CExpr.var "state"))))))))))))))))
+  (CStmt.seq
+    (CStmt.if_
+      (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000002#32)))
+      (CStmt.skip)
+      (CStmt.seq
+        (CStmt.if_
+          (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000003#32)))
+          (CStmt.skip)
+          (CStmt.seq
+            (CStmt.if_
+              (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000006#32)))
+              (CStmt.skip)
+              (CStmt.seq
+                (CStmt.if_
+                  (CExpr.ueq (CExpr.var "state") (CExpr.lit (CLit.i32 0x00000007#32)))
+                  (CStmt.fail)
+                  (CStmt.skip))
+                (CStmt.skip)))
+            (CStmt.skip)))
+        (CStmt.skip)))
+    (CStmt.return_ (CExpr.var "dflt"))))
+
 /-- Whole function: size guards, prelude lets, scan, epilogue,
     miss answers `dflt`. -/
 def iniLookupFunc : Func :=

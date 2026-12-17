@@ -10,7 +10,7 @@
 --    `Node* head` + `i32 val` in, `Node*` out; 6 allocas, 18 loads,
 --    11 stores, one `while`, two `cir.if`, 3 `cir.cmp`, one
 --    `cir.call @free` + `get_global`, 3 `cir.const`, one `cast`,
---    single tail `cir.return`) validates via `runModulePipeline`
+--    single tail `cir.return`) validates via `runModulePipelineNew`
 --    with an `unknown` oracle fact and emits byte-identical text to
 --    `tests/golden/ListFilter.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live pointer
@@ -28,7 +28,7 @@ def filterFact : OracleFact := ⟨"_Z11list_filterP4Nodei", .unknown⟩
 def checkListFilterPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_filter.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListFilter.lean"
-  match runModulePipeline text [filterFact] with
+  match runModulePipelineNew text [filterFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_filter: {msg}")
   | .ok [("_Z11list_filterP4Nodei", gotEntry)] =>
@@ -44,7 +44,7 @@ def checkListFilterPipeline : IO Nat := do
 def checkRejectListFilter (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-filter: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -78,7 +78,7 @@ def advDoubleFree (text : String) : String :=
 def checkDoubleFreeRejects : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_filter.cir"
   checkRejectListFilter "_Z11list_filterP4Nodei" (advDoubleFree text) .unknown
-    "out-of-subset" "more times than"
+    "escapeReject" "frees a heap block"
 
 /-- Sibling texts are not filter-shaped (writer legs with
     caller-provided nodes / read-only chases / the allocating cons

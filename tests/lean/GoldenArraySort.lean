@@ -5,7 +5,7 @@
 -- 1. Corpus pipeline: `tests/cir/array_sort_sum.cir` (real CIRGen
 --    output: the closed `array_sort_sum` entry + `insertion_sort` +
 --    mutating `operator[]` + u32 `_S_ref`) validates via
---    `runModulePipeline` (the single `&mut` array param carries the
+--    `runModulePipelineNew` (the single `&mut` array param carries the
 --    single-reference triple, the M2a precedent; the closed entry
 --    takes its explicit fact, the `box_through` precedent) and emits
 --    byte-identical text to
@@ -33,7 +33,7 @@ def checkSortPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/ArrayAtU32.lean"
   let wantEntry ← IO.FS.readFile "tests/golden/ArraySortSum.lean"
   let wantRef ← IO.FS.readFile "tests/golden/ArrayRefU32.lean"
-  match runModulePipeline text [sortEntryFact] with
+  match runModulePipelineNew text [sortEntryFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected array_sort_sum: {msg}")
   | .ok [("_Z14insertion_sortRSt5arrayIjLm4EE", gotSort),
@@ -58,7 +58,7 @@ def checkSortPipeline : IO Nat := do
 def checkRejectSort (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-sort: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -115,19 +115,19 @@ def main : IO Unit := do
   let c0 ← checkSortPipeline
   passed := passed + c0
   let r1 ← checkRejectSort "scall" advUnknownU32Callee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectSort "sdouble" advDoubleRefU32 .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectSort "sarod" advAtU32WrongArity .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r3
   let r4 ← checkRejectSort "ssites" advThreeReadsU32 .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   let r5 ← checkRejectSort "stwocalls" advSortTwoCalls .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   IO.println s!"GOLDENARRAYSORT-OK passed={passed}"
 

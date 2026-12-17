@@ -9,7 +9,7 @@
 --    `cir.while` loops, one `cir.ternary` short-circuit `&&`; plus
 --    the const/non-const `at()` composers + the fused
 --    `_M_range_check` guard + both `operator[]` leaves + the `size`
---    leaf) validates via `runModulePipeline` with NO oracle facts
+--    leaf) validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent) and
 --    emits byte-identical text to `tests/golden/VecMergeInto.lean`
@@ -44,7 +44,7 @@ def checkMergePipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_merge_into: {msg}")
   | .ok [("_Z14vec_merge_intoRKSt6vectorIiSaIiEES3_RS1_", gotEntry),
@@ -78,7 +78,7 @@ def checkMergePipeline : IO Nat := do
 def checkRejectMerge (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecmerge: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -161,7 +161,7 @@ def main : IO Unit := do
   let r3 ← checkAtSetNotMerge
   passed := passed + r3
   let r4 ← checkRejectMerge "vwsrec" advRecursive .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectMerge "vwsbare" advBareVecPtr .unknown
     "alias-reject" "single-reference triple"

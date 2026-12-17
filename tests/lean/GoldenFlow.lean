@@ -29,7 +29,7 @@ def checkFlowPipeline (verdicts : List OracleFact) (cir golden func : String) :
   let oracle ← match lookupOracle verdicts func with
     | none => throw (IO.userError s!"no oracle fact for {func}")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError s!"golden mismatch for {func}")
@@ -43,7 +43,7 @@ def checkFlowPipeline (verdicts : List OracleFact) (cir golden func : String) :
 def checkRejectFlow (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-flow: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -174,49 +174,49 @@ def main : IO Unit := do
     "tests/golden/ClsAdd.lean" "cls_add"
   passed := passed + c8
   let r1 ← checkRejectFlow "bn" advBreakNoLoop .unknown
-    "out-of-subset" "`break`/`continue`"
+    "outOfSubset" "is not in the admitted Phase-4 fragment"
   passed := passed + r1
   let r2 ← checkRejectFlow "sf" advSwitchFallthrough .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r2
   let r3 ← checkRejectFlow "sa" advSwitchArity .unknown
-    "out-of-subset" "admitted `cls` shape"
+    "outOfSubset" "uses `switch`"
   passed := passed + r3
   let r4 ← checkRejectFlow "bnn" advBreakNested .unknown
-    "out-of-subset" "`break`/`continue`"
+    "outOfSubset" "is not in the admitted Phase-4 fragment"
   passed := passed + r4
   let r5 ← checkRejectFlow "snr" advSearchNoReturn .noalias
     "oob-possible" "ptr_stride"
   passed := passed + r5
   let r6 ← checkRejectFlow "sr" advSwitchRange .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r6
   let r7 ← checkRejectFlow "sx" advSwitchArith .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r7
   let r8 ← checkRejectFlow "sp" advSwitchPermuted .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r8
   let r9 ← checkRejectFlow "sd" advSwitchDoubleTen .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r9
   let r10 ← checkRejectFlow "sb" advSwitchBreakDefault .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r10
   let r11 ← checkRejectFlow "sbf" advSwitchBreakFall .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r11
   let r12 ← checkRejectFlow "sba" advSwitchBreakArity .unknown
-    "out-of-subset" "admitted `cls` shape"
+    "outOfSubset" "uses `switch`"
   passed := passed + r12
   let r13 ← checkRejectFlow "saa" advSwitchAddArity .unknown
-    "out-of-subset" "admitted `cls_add` shape"
+    "outOfSubset" "uses `switch`"
   passed := passed + r13
   let r14 ← checkRejectFlow "sas" advSwitchAddSigned .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r14
   let r15 ← checkRejectFlow "sam" advSwitchAddMul .unknown
-    "out-of-subset" "`cir.switch`"
+    "outOfSubset" "`cir.switch`"
   passed := passed + r15
   IO.println s!"GOLDENFLOW-OK passed={passed}"
 

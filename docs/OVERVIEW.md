@@ -6,7 +6,7 @@ Lean 4 via a verified emitter, with functional-correctness proofs
 as pure equations. The user-facing front end is now the
 compositional lowering (`Lower.lowerModule`, Steps 0–2.40 +
 cutover); the original `validateModule` gate remains as the
-dual-run test oracle. Gate green at 707/707 jobs, 192 spec stubs.
+dual-run test oracle. Gate green at 708/708 jobs, 192 spec stubs.
 
 No memory model, no separation logic in the common case. Out-of-subset
 input rejects loudly, never silently models memory. The admitted
@@ -129,7 +129,7 @@ S `golden-slice`, P5-close `diff-inimain`, U `alias_both`, C
 `golden-conc`/`diff-conc`, R `golden-vecdijkstra`/`diff-vecdijkstra`/
 `contract-vecdijkstra`/`contract-vecbellmanford`, lowering
 `cir-parity`/`lower-parity`/`robust-baseline`) → `CHECK-OK`
-(707 jobs, `TEST-OK`).
+(708 jobs, `TEST-OK`).
 
 See `PIPELINE.md` for stages and trust, `SUBSET.md` for the admitted
 subset, `VERIFYING.md` for the user workflow, `ROADMAP.md` for next

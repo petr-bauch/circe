@@ -9,7 +9,7 @@
 --    calls and one `cir.while` countdown loop; plus the non-const
 --    `at()` composer, the fused `_M_range_check` guard, the non-const
 --    `operator[]` leaf and the `size` leaf) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes from
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes from
 --    the `nonnull + dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/VecSegReverse.lean` (new: the entry) and the shared
@@ -42,7 +42,7 @@ def checkSegPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_seg_reverse: {msg}")
   | .ok [("_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm", gotSeg),
@@ -86,7 +86,7 @@ def checkShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectSeg (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecsegrev: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -151,10 +151,10 @@ def main : IO Unit := do
   let r6 ← checkShape sortCir sortName isVecSegReverseShape false "sort-not-seg-shaped"
   passed := passed + r6
   let r7 ← checkRejectSeg "vwrecseg" advRecursiveSeg .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r7
   let r8 ← checkRejectSeg "vwbareseg" advBareSegPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r8
   IO.println s!"GOLDENVECSEGREVERSE-OK passed={passed}"
 

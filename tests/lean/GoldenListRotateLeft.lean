@@ -12,7 +12,7 @@
 --    `cir.if` zero-count identity, the split-chase `cir.while`
 --    (`i < k` with predecessor/store/cursor bumps), the cut store,
 --    and three `cir.while` reversal swings with a tail-link store)
---    validates via `runModulePipeline` with an `unknown` oracle fact
+--    validates via `runModulePipelineNew` with an `unknown` oracle fact
 --    and emits byte-identical text to `tests/golden/ListRotateLeft.lean`.
 -- 2. Rejection suite: two-pointer variant (one more live pointer —
 --    the offender gate fires: `alias-reject`); one-pointer void
@@ -28,7 +28,7 @@ def rotateFact : OracleFact := ⟨"_Z16list_rotate_leftP4Nodem", .unknown⟩
 def checkListRotateLeftPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_rotate_left.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListRotateLeft.lean"
-  match runModulePipeline text [rotateFact] with
+  match runModulePipelineNew text [rotateFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_rotate_left: {msg}")
   | .ok [("_Z16list_rotate_leftP4Nodem", gotEntry)] =>
@@ -44,7 +44,7 @@ def checkListRotateLeftPipeline : IO Nat := do
 def checkRejectListRotateLeft (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-listrotateleft: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -124,7 +124,7 @@ def main : IO Unit := do
   let r1 ← checkTwoPtrRejects
   passed := passed + r1
   let r2 ← checkRejectListRotateLeft "lrone" advOnePtrVoid .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r2
   let r3 ← checkListRevNotListRotateLeft
   passed := passed + r3

@@ -12,7 +12,7 @@
 --    signed `le`, prev-null `eq`), 5 `cir.get_member` (two `[0]`
 --    payload, three `[1]` link), 1 bitcast, 1 call (`@malloc`),
 --    no `@free`, single tail `cir.return`) validates via
---    `runModulePipeline` with an `unknown` oracle fact and emits
+--    `runModulePipelineNew` with an `unknown` oracle fact and emits
 --    byte-identical text to `tests/golden/ListSortedInsert.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live
 --    pointer — the offender gate fires: `alias-reject`);
@@ -32,7 +32,7 @@ def sortedInsertFact : OracleFact := ⟨"_Z18list_sorted_insertP4Nodei", .unknow
 def checkListSortedInsertPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_sorted_insert.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListSortedInsert.lean"
-  match runModulePipeline text [sortedInsertFact] with
+  match runModulePipelineNew text [sortedInsertFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_sorted_insert: {msg}")
   | .ok [("_Z18list_sorted_insertP4Nodei", gotEntry)] =>
@@ -48,7 +48,7 @@ def checkListSortedInsertPipeline : IO Nat := do
 def checkRejectListSortedInsert (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-sortedinsert: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -97,7 +97,7 @@ def advUpperBoundFlip (text : String) : String :=
 def checkUpperBoundFlipRejects : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_sorted_insert.cir"
   checkRejectListSortedInsert "_Z18list_sorted_insertP4Nodei" (advUpperBoundFlip text) .unknown
-    "out-of-subset" "uses heap allocation"
+    "escapeReject" "outside the borrow-return"
 
 /-- Sibling texts are not sorted-insert-shaped (no upper-bound
     chase + single-`malloc` swing: read-only traversals, the

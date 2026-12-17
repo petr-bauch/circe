@@ -12,7 +12,7 @@
 --    9 stores, one `while`, one `cir.if`, one `cir.ternary` (the
 --    `prev != nullptr &&` short-circuit), 3 `cir.cmp`, one
 --    `cir.call @free` + `get_global`, 4 `cir.const`, one `cast`,
---    single tail `cir.return`) validates via `runModulePipeline`
+--    single tail `cir.return`) validates via `runModulePipelineNew`
 --    with an `unknown` oracle fact and emits byte-identical text to
 --    `tests/golden/ListUnique.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live pointer
@@ -31,7 +31,7 @@ def uniqueFact : OracleFact := ⟨"_Z11list_uniqueP4Node", .unknown⟩
 def checkListUniquePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_unique.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListUnique.lean"
-  match runModulePipeline text [uniqueFact] with
+  match runModulePipelineNew text [uniqueFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_unique: {msg}")
   | .ok [("_Z11list_uniqueP4Node", gotEntry)] =>
@@ -47,7 +47,7 @@ def checkListUniquePipeline : IO Nat := do
 def checkRejectListUnique (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-unique: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -81,7 +81,7 @@ def advDoubleFree (text : String) : String :=
 def checkDoubleFreeRejects : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_unique.cir"
   checkRejectListUnique "_Z11list_uniqueP4Node" (advDoubleFree text) .unknown
-    "out-of-subset" "more times than"
+    "escapeReject" "frees a heap block"
 
 /-- Tamper probe: rewriting the dropout `cir.ternary` as `cir.if`
     still parses but breaks the ternary/`if` pins (shape-exact,

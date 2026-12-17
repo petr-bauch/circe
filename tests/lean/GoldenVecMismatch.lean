@@ -15,7 +15,7 @@
 --    3 `cir.yield`, 4 `cir.call @` (one `size` + two const
 --    `at()`), no `nsw` / `sub` / `mul` / `for` / `unreachable` /
 --    `switch` / `try` / `operator[]` / non-const `at()`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecMismatch.lean`
 --    (new entry; shared leaves — `size`, const `at()`,
 --    `_M_range_check`, const `operator[]` — reuse their existing
@@ -38,7 +38,7 @@ def checkMismatchPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_mismatch: {msg}")
   | .ok [("_Z12vec_mismatchRKSt6vectorIiSaIiEES3_", gotEntry),

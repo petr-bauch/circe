@@ -14,7 +14,7 @@
 --    `fast->next == null` break (one `cir.if` + `cir.break`)
 --    and the two-speed step (one slow `cir.get_member` plus
 --    two fast `cir.get_member`s) validates via
---    `runModulePipeline` with NO oracle facts (single-pointer
+--    `runModulePipelineNew` with NO oracle facts (single-pointer
 --    exemption: synthetic `unknown` verdict) and emits
 --    byte-identical text to `tests/golden/ListMiddle.lean`.
 -- 2. Rejection suite: two-pointer `list_middle` variant (second
@@ -33,7 +33,7 @@ namespace GoldenListMiddle
 def checkListMiddlePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_middle.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListMiddle.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_middle: {msg}")
   | .ok [("_Z11list_middleP4Node", gotEntry)] =>
@@ -49,7 +49,7 @@ def checkListMiddlePipeline : IO Nat := do
 def checkRejectListMiddle (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-listmid: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -120,7 +120,7 @@ def main : IO Unit := do
   let r1 ← checkTwoPtrRejects
   passed := passed + r1
   let r2 ← checkRejectListMiddle "llvoid" advOnePtrVoid .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r2
   let r3 ← checkListFindNotListMiddle
   passed := passed + r3

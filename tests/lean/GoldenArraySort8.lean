@@ -6,7 +6,7 @@
 -- 1. Corpus pipeline: `tests/cir/array_sort_sum8.cir` (real CIRGen
 --    output: the closed `array_sort_sum8` entry + `insertion_sort8` +
 --    mutating `operator[]` + u32 `_S_ref`) validates via
---    `runModulePipeline` (same oracle-fact convention as the N=4
+--    `runModulePipelineNew` (same oracle-fact convention as the N=4
 --    runner) and emits byte-identical text to
 --    `tests/golden/{ArraySortSum8,InsertionSort8,ArrayAtU328,ArrayRefU328}.lean`.
 -- 2. Rejection suite: 7-site entry (not 8), two-call sort-adjacent
@@ -30,7 +30,7 @@ def checkSortPipeline8 : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/ArrayAtU328.lean"
   let wantEntry ← IO.FS.readFile "tests/golden/ArraySortSum8.lean"
   let wantRef ← IO.FS.readFile "tests/golden/ArrayRefU328.lean"
-  match runModulePipeline text [sortEntryFact8] with
+  match runModulePipelineNew text [sortEntryFact8] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected array_sort_sum8: {msg}")
   | .ok [("_Z15insertion_sort8RSt5arrayIjLm8EE", gotSort),
@@ -55,7 +55,7 @@ def checkSortPipeline8 : IO Nat := do
 def checkRejectSort8 (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-sort8: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -111,13 +111,13 @@ def main : IO Unit := do
   let c0 ← checkSortPipeline8
   passed := passed + c0
   let r1 ← checkRejectSort8 "ssites8" advSevenReadsU32 .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r1
   let r2 ← checkRejectSort8 "stwocalls8" advSortTwoCalls8 .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectSort8 "sdouble8" advDoubleRefU328 .unknown
-    "out-of-subset" "calls a known `std::array` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r3
   IO.println s!"GOLDENARRAYSORT8-OK passed={passed}"
 

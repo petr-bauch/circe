@@ -13,7 +13,7 @@
 --    17 stores, one `while`, 5 `cir.if`, 7 `cir.cmp`,
 --    13 `cir.get_member` (`[0]`x4, `[1]`x9), 6 `cir.const`,
 --    3 `cir.return`, 3 yield, 0 calls)
---    validates via `runModulePipeline` with a `noalias` oracle
+--    validates via `runModulePipelineNew` with a `noalias` oracle
 --    fact and emits byte-identical text to
 --    `tests/golden/ListMerge.lean`.
 -- 2. Rejection suite: bare third-pointer variant (one more live
@@ -34,7 +34,7 @@ def mergeFact : OracleFact := ⟨"_Z10list_mergeP4NodeS0_", .noalias⟩
 def checkListMergePipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/list_merge.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/ListMerge.lean"
-  match runModulePipeline text [mergeFact] with
+  match runModulePipelineNew text [mergeFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_merge: {msg}")
   | .ok [("_Z10list_mergeP4NodeS0_", gotEntry)] =>
@@ -50,7 +50,7 @@ def checkListMergePipeline : IO Nat := do
 def checkRejectListMerge (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-merge: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

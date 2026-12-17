@@ -20,7 +20,7 @@ namespace GoldenReadOnly
 def checkRejectReadOnly (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-readonly: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

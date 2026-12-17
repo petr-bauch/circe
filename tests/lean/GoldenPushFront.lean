@@ -12,7 +12,7 @@
 --    `cir.call @malloc` + `get_global`, one `u64` const (16), one
 --    `bitcast`, two `cir.get_member` (`[0]` payload, `[1]` link),
 --    4 allocas / 6 loads / 6 stores, no `cmp` — no null-check arm
---    by design) validates via `runModulePipeline` with an
+--    by design) validates via `runModulePipelineNew` with an
 --    `unknown` oracle fact and emits byte-identical text to
 --    `tests/golden/PushFront.lean`.
 -- 2. Rejection suite: three-pointer variant (one more live
@@ -31,7 +31,7 @@ def pushFact : OracleFact := ⟨"_Z10push_frontP4Nodei", .unknown⟩
 def checkPushFrontPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/push_front.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/PushFront.lean"
-  match runModulePipeline text [pushFact] with
+  match runModulePipelineNew text [pushFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected push_front: {msg}")
   | .ok [("_Z10push_frontP4Nodei", gotEntry)] =>
@@ -47,7 +47,7 @@ def checkPushFrontPipeline : IO Nat := do
 def checkRejectPushFront (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-pushfr: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

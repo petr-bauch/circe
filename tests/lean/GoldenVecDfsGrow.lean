@@ -176,7 +176,7 @@ def checkVecDfsGrowPipeline : IO Nat := do
 def checkRejectVecDfsGrow (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecdfsgrow: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -284,7 +284,7 @@ def main : IO Unit := do
   let c0 ← checkVecDfsGrowPipeline
   passed := passed + c0
   let r1 ← checkRejectVecDfsGrow "dgdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkMarkCountNotDfsGrow
   passed := passed + r2
@@ -295,10 +295,10 @@ def main : IO Unit := do
   let r5 ← checkDfsGrowNotDfs
   passed := passed + r5
   let r6 ← checkRejectVecDfsGrow "dgrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r6
   let r7 ← checkRejectVecDfsGrow "dgbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r7
   IO.println s!"GOLDENVECDFSGROW-OK passed={passed}"
 

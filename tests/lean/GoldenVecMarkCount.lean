@@ -10,7 +10,7 @@
 --    words (`nsw` adds, `at()` checked reads) + the mutable `at()`
 --    composer + the `size` leaf + the const `at()` composer + the
 --    fused `_M_range_check` guard + both `operator[]` leaves)
---    validates via `runModulePipeline` with NO oracle facts
+--    validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent)
 --    and emits byte-identical text to
@@ -51,7 +51,7 @@ def checkVecMarkCountPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected mark_count: {msg}")
   | .ok [("_Z10mark_countRKSt6vectorIiSaIiEERS1_m", gotEntry),
@@ -85,7 +85,7 @@ def checkVecMarkCountPipeline : IO Nat := do
 def checkRejectVecMarkCount (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecmarkcount: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -161,17 +161,17 @@ def main : IO Unit := do
   let c0 ← checkVecMarkCountPipeline
   passed := passed + c0
   let r1 ← checkRejectVecMarkCount "vmdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtSumNotMarkCount
   passed := passed + r2
   let r3 ← checkMarkCountNotAtSum
   passed := passed + r3
   let r4 ← checkRejectVecMarkCount "vmrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecMarkCount "vmbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECMARKCOUNT-OK passed={passed}"
 

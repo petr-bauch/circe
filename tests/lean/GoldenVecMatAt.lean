@@ -9,7 +9,7 @@
 --    `i * ncols + j` index (one wrapping `cir.mul` + one wrapping
 --    `cir.add`, no `nsw`) + the const-`at()` composer + the fused
 --    `_M_range_check` guard + the `operator[]` leaf + the `size`
---    leaf) validates via `runModulePipeline` with NO oracle facts
+--    leaf) validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent)
 --    and emits byte-identical text to
@@ -43,7 +43,7 @@ def checkVecMatAtPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected mat_at: {msg}")
   | .ok [("_Z6mat_atRKSt6vectorIiSaIiEEmmm", gotEntry),
@@ -71,7 +71,7 @@ def checkVecMatAtPipeline : IO Nat := do
 def checkRejectVecMatAt (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecmatat: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -136,14 +136,14 @@ def main : IO Unit := do
   let c0 ← checkVecMatAtPipeline
   passed := passed + c0
   let r1 ← checkRejectVecMatAt "vdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtOneNotMatAt
   passed := passed + r2
   let r3 ← checkMatAtNotAtOne
   passed := passed + r3
   let r4 ← checkRejectVecMatAt "vmbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r4
   IO.println s!"GOLDENVECMATAT-OK passed={passed}"
 

@@ -10,7 +10,7 @@
 --    entry text carries 5 allocas, 15 loads, 8 stores, one
 --    `cir.while`, one `cir.if`, 2 `cir.cmp` (`lt` guard + `ne`
 --    keep test), 4 calls (one `size` + three non-const `at()`))
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecRemove.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -28,7 +28,7 @@ def checkRemovePipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_remove: {msg}")
   | .ok [("_Z10vec_removeRSt6vectorIiSaIiEEi", gotEntry),

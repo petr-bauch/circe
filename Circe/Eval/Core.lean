@@ -604,6 +604,7 @@ def evalExpr : CExpr → Env → Result Value
     match envLookup ρ s with
     | none => .error .Uninit
     | some (.stdVecVal l) => .ok (.u64 (BitVec.ofNat 64 l.length))
+    | some (.stdVecOwned _ len _) => .ok (.u64 (BitVec.ofNat 64 len))
     | some _ => .error .AssertFail
   | .stdVecAt s ie, ρ =>
     match envLookup ρ s with
@@ -614,6 +615,15 @@ def evalExpr : CExpr → Env → Result Value
       | .ok (.u64 i) =>
         match l[i.toNat]? with
         | some x => .ok (.i32 x)
+        | none => .error .OOB
+      | .ok _ => .error .AssertFail
+    | some (.stdVecOwned b len _) =>
+      match evalExpr ie ρ with
+      | .error e => .error e
+      | .ok (.u64 i) =>
+        if b.freed then .error .AssertFail
+        else match b.val[i.toNat]? with
+        | some x => if i.toNat < len then .ok (.i32 x) else .error .OOB
         | none => .error .OOB
       | .ok _ => .error .AssertFail
     | some _ => .error .AssertFail
@@ -752,6 +762,12 @@ def evalExpr : CExpr → Env → Result Value
     | .error e => .error e
   | .u64ofI32 e, ρ =>
     match evalExpr e ρ with
+    | .ok (.i32 x) => .ok (.u64 (x.signExtend 64))
+    | .ok _ => .error .AssertFail
+    | .error e => .error e
+  | .u64ofU32 e, ρ =>
+    match evalExpr e ρ with
+    | .ok (.u32 x) => .ok (.u64 (x.zeroExtend 64))
     | .ok (.i32 x) => .ok (.u64 (x.signExtend 64))
     | .ok _ => .error .AssertFail
     | .error e => .error e

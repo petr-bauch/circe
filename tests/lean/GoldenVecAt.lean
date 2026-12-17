@@ -6,7 +6,7 @@
 --    output: the `const&` `vec_at_one` entry + the fused `at()`
 --    composer + the fused `_M_range_check` guard leaf + the
 --    call-free `operator[]` leaf + the `size` projection leaf)
---    validates via `runModulePipeline` with NO oracle facts
+--    validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent)
 --    and emits byte-identical text to
@@ -54,7 +54,7 @@ def checkVecAtPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_at_one: {msg}")
   | .ok [("_Z10vec_at_oneRKSt6vectorIiSaIiEE", gotOne),
@@ -82,7 +82,7 @@ def checkVecAtPipeline : IO Nat := do
 def checkRejectVecAt (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecat: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -151,22 +151,22 @@ def main : IO Unit := do
   let c0 ← checkVecAtPipeline
   passed := passed + c0
   let r1 ← checkRejectVecAt "vatnoguard" advAtNoGuard .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkRejectVecAt "vrangenothrow" advRangeNoThrow .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r2
   let r3 ← checkRejectVecAt "vrangelt" advRangeLtCmp .unknown
-    "out-of-subset" "global access"
+    "outOfSubset" "global access"
   passed := passed + r3
   let r4 ← checkRejectVecAt "vatdirect" advAtDirectThrow .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r4
   let r5 ← checkRejectVecAt "ventryunchecked" advEntryUnchecked .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r5
   let r6 ← checkRejectVecAt "vbare" advBareVecPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r6
   IO.println s!"GOLDENVECAT-OK passed={passed}"
 

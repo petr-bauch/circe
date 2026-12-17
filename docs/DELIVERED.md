@@ -4018,3 +4018,153 @@ its `Golden*` regression suites frozen; `LowerParity`
   lands as `Frag` + `Body` + a `LowerParity` case, or it does
   not land. The subset is unchanged — R-F1's rejected
   mutations still reject, now through `Lower`.
+
+## Phase 1 Steps 1.0–1.8 — generic-tolerance slice (2026-12-14)
+
+First slice of the generic-lowering phase in
+[ROADMAP.md](ROADMAP.md); inventory and baselines in
+[PHASE1-INVENTORY.md](PHASE1-INVENTORY.md). No new constructs
+admitted; spelling variation inside the admitted subset stops
+rejecting.
+
+- Step 1.0 inventory: 193 frags, 188 allowlist entries, 160
+  fused arms vs 28 threaded families; new-pipeline baseline
+  (dijkstra base only of 6 variants, `sum_while`/`max`/`triple`
+  rejecting).
+- Step 1.1 slot-machine pure ops (`Circe/Lower/Body.lean`):
+  `cir.cmp` all six predicates over `i32`/`u32`/`i64`/`u64`,
+  `cir.not`, `cir.inc`/`dec`, unsigned `cir.sub`/`mul`, three
+  integral casts, inline `cir.ternary`. `cir.not` added to
+  `CirParse.opVocab` (missing vocabulary truncated functions
+  using `!` at parse; CirParity pins the parser).
+- Step 1.2 two-region `cir.if`/`else` in the slot machine
+  (value-position union tif-wrap via `wrapChangedBoth`;
+  statement position only when no non-returning branch changes
+  slots). Capability for Step 1.5; no current frag routes a
+  two-region `if` through the slot machine.
+- Step 1.3 loop form: `sum_array` admits `cir.while` with
+  `cond`/body/step regions (`hasSumLoopFormAST`) to the same
+  fused loop primitive; `robust_sum_while` removed from
+  `LowerParity` dual-run (intentional divergence, pinned by the
+  new `Phase1Mutants` suite instead).
+- Step 1.4 temporaries + dijkstra tolerance: R-F1 mutants
+  M3/M4/M6/M7/M8 captured under `tests/phase1/` (native
+  neutrality verified on four graphs) admit through pinned
+  fingerprint ranges in `isVecDijkstraFrag` (loop counts sum to
+  6, `if`/`ternary`/`ne`/`eq`/`add`/`const`/`alloca`/`load`/
+  `store` ranges, `cir.not ≤ 1`; call multiset, `mul`/`sub`,
+  `INF`/`-1`, single `nsw`, casts stay exact) and emit
+  byte-identical Lean to base. Interim tolerance to the fused
+  primitive, not generic retirement.
+- New suite `tests/lean/Phase1Mutants.lean` (`phase1-mutants`
+  gate job).
+- Step 1.5 capability (`Circe/Lower/Body.lean`): generic
+  `cir.for`/`cir.while` loop lowering (`lowerLoopOp` — literal
+  locals as `let_`, `cir.condition` guard, body/step changes as
+  `assign_`s, early return skips step) and `cir.ptr_stride`+load
+  fusion to `.idx`. Direct `lowerBodyNames` test pins the scalar
+  counted loop; no frag routes loop families through it yet.
+- Step 1.6 (`Circe/Lower.lean`): `settleCallers` predicate
+  generalized from the INI wrappers to `isGenericCallerAST`
+  (INI frags become instances). Unknown-callee demotion stays
+  INI-only (declaration-only callee slices); defined-but-
+  unadmitted demotion applies to every generic-shaped caller.
+- Step 1.7 retirements: `sum_array` (`isSumFrag`), `sum_two`
+  (`isSumTwoFrag`), and `find_eq` (`isFindEqFrag`), and `skip_sum` (`isSkipFrag`), and `xor_n` (`isXorNFrag`, via
+  store-through-stride `arrSet`/`idxu` and implicit array
+  return), and
+  `array_ref_u32` (`isArrayRefU32Frag`, via `cir.get_element`
+  and `__t`/`__n` param-slot naming), `array_ref`
+  (`isArrayRefFrag`, `idxi` by element type), `nested_sum`
+  (`isNestedFrag`, via body-declared local hoisting to
+  loop-entry lets with tail reset assigns), `array_at`
+  (`isArrayAtFrag`, via call inlining of `_S_ref` plus
+  erased-array `get_member` identity), and `insertion_sort`
+  (`isInsertionSortFrag`, via call inlining of
+  `array::operator[]` in top-level and pure-region positions
+  and typed body-local lets), `array_sum`/`array_sort_sum`
+  (unrolled `operator[]` calls; size-4 and size-8 forms),
+  `array_at_u32`/`array_at_u32_8`, `insertion_sort8`,
+  the span quartet (`span_extent`, `span_size`, `span_index`,
+  `span_sum`, via `cir.ptr_stride` kinds 3/6), the vec six
+  (`vec_size`, `vec_index`, `vec_range_check`, `vec_at`,
+  `vec_at_one`, `vec_read_sum`, via kind-4 `stdVecAt` and
+  guard-call splicing), `vec_at_sum`, `vec_at_set` (kind-aware
+  stores), the view quartet (`view_begin`, `view_end`,
+  `view_size`, `view_at`, via kinds 5/6), and the optional nine
+  (`_M_is_engaged`, payload `_M_get`, `has_value`, impl
+  `_M_get`, `operator*`, `value`, throw leaf, `opt_deref`,
+  `opt_val_guarded`, via `get_member` erased-array/optional
+  projections and the diverging-`if` throw idiom), and
+  `std::max`/`std::min` (u64 leaves; generic early-return
+  spelling admitted under the same emitter templates) removed
+  from the fused table — 43 of 160 retired byte-identically.
+  Literal-u64-div const-folding (`cir.div` arm), compositional
+  delegation inlining (`inlineDelegatedReturn`: sole
+  `callRet; return` callees recurse), and literal-`ult`
+  min/max folding landed as generic capability; together they
+  retire the whole max-size const family (`_M_max_size`, both
+  delegations, `_S_max_size`, `vector::max_size`), the
+  `vector<char>` leaf quartet (index/range-check/at const+mut,
+  through the same erased-vector projections), and the
+  `use_add` family (sole call + return entries via generic call
+  threading), the unit ctor and both destroy-range leaves
+  (bare-return void stamp + destroy-range matcher spellings),
+  `vec_mismatch` (loop-guard strip:
+  range-check guards implied by the loop condition are
+  removed in `lowerLoopOp`), and `vec_find` (loop-guard strip
+  + exit-return-as-size matcher spelling), and `mat_at`
+  (ANF-temp + guard-if matcher spelling), and
+  `vec_binary_search` (seeded-accumulator loop-entry lets,
+  returning-branch `cir.if` threading, inlined-mid/tif-union
+  matcher spelling), and kadane `max_subarray` (seeded entry
+  lets + duplicated-seed-guard/tif-union matcher spelling),
+  `vec_two_sum` (nested-loop guard strip with let
+  substitution + narrowed-pair matcher spelling), `stack_push`,
+  `min_index`, and `vec_partial_sum` (guard-if matcher
+  spellings), `vec_mark_count`, and `vec_transform_add`
+  (statement-position conditional lowering + mutBorrow implicit
+  return + guard-splice twins), `vec_selection_sort`,
+  `vec_remove`, `vec_partition`, `vec_copy_if`, `vec_reverse`,
+  `vec_reverse_copy`, and `vec_seg_reverse` (guard-splice /
+  tif-union twins) and char `mark_count_c` (`!s8i` const
+  handling), `vec_union`, `vec_difference`, `vec_intersect`,
+  `vec_merge_into`, `merge_runs`, `vec_partition_copy`,
+  `vec_unique`, `vec_unique_copy`, `vec_rotate`, and
+  `vec_merge_sort` (callProg threading), `vec_quicksort`,
+  `list_reverse`, `list_length`, `list_find`, `list_rotate_left`,
+  `list_append`, and index-linked `list_rev` (pointer-chase
+  projection), `bst_search`, `list_clear` (`.nfree` call
+  spelling), `list_copy` (`.nnew` materialization),
+  `list_erase`/`list_filter` (free-snapshot lets),
+  `list_middle` (chained chase), `list_unique` (branch
+  body-let harvest), `list_sorted_insert`, `push_front`,
+  `bst_insert` (unpaired `int_to_bool`), `list_merge`
+  (tif-base chase + param-slot loop tail), `begin`/`end`/
+  `back` (vecBlock field erasure + iterator-ctor seating),
+  `_M_get_Tp_allocator`, iterator ctor identity,
+  `operator±` element, and iterator equality
+  (erased-record `_M_current` seating) — 111 of 160
+  retired byte-identically.
+  Duplicate anonymous allocas (erased param
+  pairs) now register under fresh internal slots; `cir.copy`
+  struct-slot copies, literal-i32-subtraction folding, and
+  returning-branch `cir.if` slot threading landed as generic
+  capability.
+  Generic divergences closed in
+  `Circe/Lower/Body.lean`: induction narrowing (guard-bound
+  `u32` param retypes the `u64` CIR induction slot, `slotNarrow`
+  makes `cir.inc` emit `u32` literals; narrowed/`u32`-param
+  integral casts are identities), `.idx` inlines in ANF
+  (`bindTemp`) plus loop-body `noAnf` threading, alloca-order
+  loop assigns, no trailing `skip` (`seqStmts`), bare-return
+  single-region `if` branches. Each generic emission verified
+  byte-identical to its fused emission before arm removal
+  (goldens + `Phase1Mutants` sum checks). 50 fused arms remain.
+  `Circe/Lower/Body.lean` pre-mutual helpers split into
+  `Circe/Lower/Body/Inline.lean` (line-budget gate).
+- Step 1.8 partial: retired families pinned generic-vs-golden;
+  `LowerParity` dual-run remains oracle for the fused remainder.
+  Suite total: `PHASE1MUTANTS-OK checks=19`.
+  `robust_max` (no emitter fragment) and
+  `robust_struct_triple` (aggregate model) still reject loudly.

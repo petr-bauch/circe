@@ -184,6 +184,7 @@ import GoldenSlice
 import RobustBaseline
 import CirParity
 import LowerParity
+import Phase1Mutants
 import ScopeReport
 import ReborrowGate
 import WrPairGate
@@ -1018,7 +1019,9 @@ def contentAsserts : List (String × List (String × String)) :=
      -- is preserved with the corrected needle. M3 (with its
      -- `Stacked Borrows` non-goal) moved to `DELIVERED.md` (2026-10-05).
      ("docs/DELIVERED.md", "Stacked Borrows"),
-     ("docs/ROADMAP.md", "C++-lite"),
+     -- ROADMAP was replaced 2026-12-11 (defined-behavior core goal);
+     -- needle updated from the retired `C++-lite` wording.
+     ("docs/ROADMAP.md", "defined-behavior core"),
      ("docs/SUBSET.md", "cir.br")]),
    ("s1-bodies",
     [("out/AddCaller.lean", "checkedAddI32 x y"),
@@ -2912,6 +2915,7 @@ def checkSuites : List Job :=
    ("golden-slice", GoldenSlice.main),
    ("robust-baseline", RobustBaseline.main),
    ("lower-parity", LowerParity.main),
+   ("phase1-mutants", Phase1Mutants.main),
    ("cir-parity", CirParity.main),
    ("golden-struct", GoldenStruct.main),
    ("golden-flow", GoldenFlow.main),
@@ -3045,7 +3049,7 @@ def suiteModules : List String :=
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
    "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDijkstra", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
-   "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "GoldenSlice", "RobustBaseline", "CirParity", "LowerParity", "ScopeReport",
+   "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "GoldenSlice", "RobustBaseline", "CirParity", "LowerParity", "Phase1Mutants", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",
    "CondPairGate", "GoldenCondPair", "DiffCondPair",

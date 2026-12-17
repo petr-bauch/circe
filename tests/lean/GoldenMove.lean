@@ -32,7 +32,7 @@ def checkMoveIntPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/move_int.cir"
   let want ← IO.FS.readFile "tests/golden/MoveInt.lean"
   let facts ← lookupFacts ["_Z8move_intii"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected move_int: {msg}")
   | .ok [("_Z8move_intii", got)] =>
@@ -59,7 +59,7 @@ def checkMoveAccPipeline : IO Nat := do
   let wantGet ← IO.FS.readFile "tests/golden/AccGet.lean"
   let wantDtor ← IO.FS.readFile "tests/golden/AccDtor.lean"
   let facts ← lookupFacts ["_Z8move_accii"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected move_acc: {msg}")
   | .ok [("_Z8move_accii", gotEntry), ("_ZN3AccC2Ev", gotCtor),
@@ -94,7 +94,7 @@ def checkScopeEarlyPipeline : IO Nat := do
   let wantGet ← IO.FS.readFile "tests/golden/AccGet.lean"
   let wantDtor ← IO.FS.readFile "tests/golden/AccDtor.lean"
   let facts ← lookupFacts ["_Z11scope_earlyii"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected scope_early: {msg}")
   | .ok [("_Z11scope_earlyii", gotEntry), ("_ZN3AccC2Ev", gotCtor),

@@ -154,6 +154,88 @@ def shaAddBody : CStmt :=
 def shaAddWhile : CStmt :=
   .while_ (.ult (.var "j") (.lit (.u64 (BitVec.ofNat 64 8)))) shaAddBody
 
+/-
+Step 1.7 generic-lowering twins: the generic lowerer spells the
+three counter loops over source names (`t`/`t`/`i` for schedule,
+compress, add-back) with flat right-nested compress stores;
+these fragments pin that shape for the emitter matcher.
+-/
+
+def schedBodyGen : CStmt :=
+  .seq (.arrSet "w" (.var "t")
+          (.uadd
+            (.uadd
+              (.uadd (.idxu "w" (.usub (.var "t")
+                  (.lit (.u64 (BitVec.ofNat 64 16)))))
+                (.bxor
+                  (.bxor (rotrE (.idxu "w" (.usub (.var "t")
+                      (.lit (.u64 (BitVec.ofNat 64 15))))) 7)
+                    (rotrE (.idxu "w" (.usub (.var "t")
+                      (.lit (.u64 (BitVec.ofNat 64 15))))) 18))
+                  (.bshr (.idxu "w" (.usub (.var "t")
+                      (.lit (.u64 (BitVec.ofNat 64 15)))))
+                    (.lit (.u32 (BitVec.ofNat 32 3))))))
+              (.idxu "w" (.usub (.var "t")
+                (.lit (.u64 (BitVec.ofNat 64 7))))))
+            (.bxor
+              (.bxor (rotrE (.idxu "w" (.usub (.var "t")
+                  (.lit (.u64 (BitVec.ofNat 64 2))))) 17)
+                (rotrE (.idxu "w" (.usub (.var "t")
+                  (.lit (.u64 (BitVec.ofNat 64 2))))) 19))
+              (.bshr (.idxu "w" (.usub (.var "t")
+                  (.lit (.u64 (BitVec.ofNat 64 2)))))
+                (.lit (.u32 (BitVec.ofNat 32 10)))))))
+    (.assign "t" (.uadd (.var "t") (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- The schedule loop (`u in [16, 64)`). -/
+def schedWhileGen : CStmt :=
+  .while_ (.ult (.var "t") (.lit (.u64 (BitVec.ofNat 64 64)))) schedBodyGen
+
+def t1ExprGen : CExpr :=
+  .uadd
+    (.uadd
+      (.uadd
+        (.uadd (.idxu "v" (atU64 7))
+          (.bxor
+            (.bxor (rotrE (.idxu "v" (atU64 4)) 6)
+              (rotrE (.idxu "v" (atU64 4)) 11))
+            (rotrE (.idxu "v" (atU64 4)) 25)))
+        (.bxor (.idxu "v" (atU64 6))
+          (.band (.idxu "v" (atU64 4))
+            (.bxor (.idxu "v" (atU64 5))
+              (.idxu "v" (atU64 6))))))
+      (.idxu "K" (.var "t")))
+    (.idxu "w" (.var "t"))
+
+/-- Generic-lowering compression fragment (Step 1.7 twin): flat
+    right-nested stores over the source-named round counter `t`. -/
+def compressRoundBodyGen : CStmt :=
+  .seq (.let_ "t1" (.u 32) t1ExprGen)
+  (.seq (.let_ "t2" (.u 32) t2Expr)
+  (.seq (.arrSet "v" (atU64 7) (.idxu "v" (atU64 6)))
+  (.seq (.arrSet "v" (atU64 6) (.idxu "v" (atU64 5)))
+  (.seq (.arrSet "v" (atU64 5) (.idxu "v" (atU64 4)))
+  (.seq (.arrSet "v" (atU64 4)
+            (.uadd (.idxu "v" (atU64 3)) (.var "t1")))
+  (.seq (.arrSet "v" (atU64 3) (.idxu "v" (atU64 2)))
+  (.seq (.arrSet "v" (atU64 2) (.idxu "v" (atU64 1)))
+  (.seq (.arrSet "v" (atU64 1) (.idxu "v" (atU64 0)))
+  (.seq (.arrSet "v" (atU64 0)
+      (.uadd (.var "t1") (.var "t2")))
+    (.assign "t" (.uadd (.var "t") (.lit (.u64 (BitVec.ofNat 64 1))))))))))))))
+
+def compressWhileGen : CStmt :=
+  .while_ (.ult (.var "t") (.lit (.u64 (BitVec.ofNat 64 64)))) compressRoundBodyGen
+
+def shaAddBodyGen : CStmt :=
+  .seq (.arrSet "st" (.var "i")
+          (.uadd (.idxu "st" (.var "i")) (.idxu "v" (.var "i"))))
+       (.assign "i" (.uadd (.var "i")
+         (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+def shaAddWhileGen : CStmt :=
+  .while_ (.ult (.var "i") (.lit (.u64 (BitVec.ofNat 64 8)))) shaAddBodyGen
+
 /-- Canonical CoreIR for `tests/c/sha256_compress.c`: zeroed
     schedule filled from the block tail, 48 schedule steps, zeroed
     working vars filled from the digest head, the `K` table, 64

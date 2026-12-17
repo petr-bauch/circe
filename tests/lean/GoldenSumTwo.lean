@@ -15,7 +15,7 @@ def sumTwoFact : OracleFact := ⟨"sum_two", .noalias⟩
 def checkSumTwoPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/sum_two.cir"
   let want ← IO.FS.readFile "tests/golden/SumTwo.lean"
-  match runPipeline text sumTwoFact with
+  match runPipelineNew text sumTwoFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected sum_two: {msg}")
   | .ok got =>
@@ -30,7 +30,7 @@ def checkSumTwoPipeline : IO Nat := do
 def checkRejectSumTwo (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-sumtwo: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

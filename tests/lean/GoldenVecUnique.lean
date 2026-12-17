@@ -13,7 +13,7 @@
 --    two `cir.if`, 3 `cir.cmp` (`ueq` empty check + `ult` bound
 --    + `ne` keep test), 14 `cir.const`, 2 `cir.return`, 6
 --    calls (two `size` + four non-const `at()`))
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecUnique.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -37,7 +37,7 @@ def checkUniquePipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_unique: {msg}")
   | .ok [("_Z10vec_uniqueRSt6vectorIiSaIiEE", gotEntry),

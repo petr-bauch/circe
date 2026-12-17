@@ -12,7 +12,7 @@
 --    three `cir.while` loops, two `cir.if` clamps; plus the
 --    const/non-const `at()` composers + the fused `_M_range_check`
 --    guard + both `operator[]` leaves + the `size` leaf) validates
---    via `runModulePipeline` with NO oracle facts (uniqueness comes
+--    via `runModulePipelineNew` with NO oracle facts (uniqueness comes
 --    from the `nonnull + dereferenceable + noundef` attr triple,
 --    the M2a single-reference precedent) and emits byte-identical
 --    text to `tests/golden/VecMergeRuns.lean` and
@@ -48,7 +48,7 @@ def checkSortPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_merge_sort: {msg}")
   | .ok [("_Z10merge_runsRKSt6vectorIiSaIiEERS1_mmm", gotRuns),
@@ -101,7 +101,7 @@ def checkShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectSort (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecsort: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -196,7 +196,7 @@ def main : IO Unit := do
   let r16 ← checkShape mergeIntoCir mergeIntoName isVecTransformAddShape false "merge_into-not-transform-shaped"
   passed := passed + r16
   let r17 ← checkRejectSort "vwsrecsort" advRecursiveSort .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r17
   let r18 ← checkRejectSort "vwsbaresort" advBareSortPtr .unknown
     "alias-reject" "single-reference triple"

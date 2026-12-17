@@ -9,7 +9,7 @@
 --    two mut `at()` calls and one `cir.while` countdown loop; plus
 --    the `size` leaf, the non-const `at()` composer, the fused
 --    `_M_range_check` guard and the non-const `operator[]` leaf)
---    validates via `runModulePipeline` with NO oracle facts
+--    validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent) and
 --    emits byte-identical text to `tests/golden/VecReverse.lean`
@@ -42,7 +42,7 @@ def checkReversePipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_reverse: {msg}")
   | .ok [("_Z11vec_reverseRSt6vectorIiSaIiEE", gotRev),
@@ -86,7 +86,7 @@ def checkShape (file entry : String) (shape : RawFunc → Bool)
 def checkRejectRev (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecrev: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -151,10 +151,10 @@ def main : IO Unit := do
   let r6 ← checkShape twoSumCir twoSumName isVecReverseShape false "two_sum-not-reverse-shaped"
   passed := passed + r6
   let r7 ← checkRejectRev "vwrecrev" advRecursiveRev .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r7
   let r8 ← checkRejectRev "vwbarerev" advBareRevPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r8
   IO.println s!"GOLDENVECREVERSE-OK passed={passed}"
 

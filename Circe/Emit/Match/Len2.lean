@@ -138,6 +138,20 @@ def matchFragLen2 : Func → Option FragKind
   | ⟨_, [⟨"p", .i 32, .mutBorrow _⟩, ⟨"q", .i 32, .mutBorrow _⟩], _,
       .seq (.let_ "a" _ e1) rest⟩ =>
     if isWrPairBody e1 rest then some .wrPair else none
+    -- Generic spelling (Step 1.7): temp-let load form; twin.
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩,
+        ⟨"q", .i 32, .pinnedCell⟩],
+      .void,
+      (.seq (.let_ "t" (.i 32) (.mload "p" (.lit (.u64 w0)))) (.seq (.mstore "p" (.lit (.u64 w1)) (.add (.var "t") (.lit (.i32 w2)))) (.seq (.let_ "t1" (.i 32) (.mload "q" (.lit (.u64 w3)))) (.seq (.mstore "q" (.lit (.u64 w4)) (.add (.var "t1") (.lit (.i32 w5)))) (.return_ (.lit (.u32 w6)))))))⟩ =>
+    if w0 == BitVec.ofNat 64 0 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 32 1 &&
+        w3 == BitVec.ofNat 64 0 &&
+        w4 == BitVec.ofNat 64 0 &&
+        w5 == BitVec.ofNat 32 2 &&
+        w6 == BitVec.ofNat 32 0 then
+      some .aliasBoth
+    else none
   | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩], _,
       .seq first rest⟩ =>
     if isAliasBothBody first rest then some .aliasBoth else none
@@ -198,6 +212,17 @@ def matchFragLen2 : Func → Option FragKind
       (.seq (.callRet "u1" "_ZN3AccD2Ev" ["r"])
       (.seq (.callRet "u2" "_ZN3AccD2Ev" ["s1"])
             (.return_ (.var "r"))))))))) => some .moveAcc
+    | .seq (.callRet "s" "_ZN3AccC2Ev" [])
+      (.seq (.callRet "s" "_ZN3Acc3addEi" ["s", "a"])
+      (.seq (.callRet "s" "_ZN3AccC2EOS_" ["s", "s"])
+      (.seq (.callRet "s" "_ZN3Acc3addEi" ["s", "b"])
+      (.seq (.callRet "s" "_ZNK3Acc3getEv" ["s"])
+      (.seq (.callRet "s" "_ZN3AccD2Ev" ["s"])
+      (.seq (.callRet "s" "_ZN3AccD2Ev" ["s"])
+            (.return_ (.var "s")))))))) => some .moveAcc
+    -- Generic spelling (Step 1.7): nested cleanup scopes thread
+    -- under the uniform fresh destination name; the moved-from
+    -- reset is the move-ctor threading itself.
     | .seq (.callRet "s0" "_ZN3AccC2Ev" [])
       (.seq (.callRet "s1" "_ZN3Acc3addEi" ["s0", "a"])
       (.seq (.if_ (.ueq (.var "a") (.var "b"))
@@ -257,6 +282,13 @@ def matchFragLen2 : Func → Option FragKind
         ⟨"n", .u 64, .owned⟩], _,
       .return_ (.viewAt "s" (.var "n"))⟩ =>
     some .viewAt
+  | ⟨_, [⟨"s", .struct "std::string_view<char>" [.u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "n") (.viewLen "s")) .skip .fail)
+        (.return_ (.viewAt "s" (.var "n")))⟩ =>
+    -- Step 1.7 inlined spelling: guard-if plus fallthrough return.
+    some .viewAt
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], _,
@@ -272,9 +304,23 @@ def matchFragLen2 : Func → Option FragKind
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "n") (.stdVecLen "s")) .skip .fail)
+        (.return_ (.var "n"))⟩ =>
+    -- Step 1.7 inlined spelling: guard-if plus fallthrough return.
+    some .vecRangeCheck
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], _,
       .if_ (.ult (.var "n") (.stdVecLen "s"))
         (.return_ (.stdVecAt "s" (.var "n")))
         .fail⟩ =>
+    some .vecAt
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "n") (.stdVecLen "s")) .skip .fail)
+        (.return_ (.stdVecAt "s" (.var "n")))⟩ =>
+    -- Step 1.7 inlined spelling: guard-if plus fallthrough return.
     some .vecAt
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
@@ -304,6 +350,37 @@ def matchFragLen2 : Func → Option FragKind
     if lo0 == BitVec.ofNat 64 0 && m0 == BitVec.ofNat 64 0 &&
         x0 == BitVec.ofNat 32 0 && sh1 == BitVec.ofNat 64 1 &&
         sh1' == BitVec.ofNat 64 1 && sh1'' == BitVec.ofNat 64 1 &&
+        one == BitVec.ofNat 64 1 then
+      some .vecBinSearch
+    else none
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"target", .i 32, .owned⟩], _,
+      (.seq
+        (.let_ "lo" (.u 64) (.lit (.u64 lo0)))
+        (.seq
+          (.let_ "hi" (.u 64) (.stdVecLen "s"))
+          (.seq
+            (.while_ (.ult (.var "lo") (.var "hi"))
+              (.if_ (.ult (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh)))) (.stdVecLen "s"))
+                (.seq
+                  (.if_ (.ueq (.stdVecAt "s" (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh'))))) (.var "target"))
+                    (.return_ (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh'')))))
+                    .skip)
+                  (.seq
+                    (.assign "lo" (.tif (.slt (.stdVecAt "s" (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh'''))))) (.var "target"))
+                      (.uadd (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh'''')))) (.lit (.u64 one)))
+                      (.var "lo")))
+                    (.assign "hi" (.tif (.slt (.stdVecAt "s" (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh'''''))))) (.var "target"))
+                      (.var "hi")
+                      (.uadd (.var "lo") (.bshr (.usub (.var "hi") (.var "lo")) (.lit (.i32 sh''''''))))))))
+                .fail))
+            (.return_ (.stdVecLen "s")))))⟩ =>
+    -- Generic inlined-mid + tif-union spelling (Step 1.7).
+    if lo0 == BitVec.ofNat 64 0 && sh == BitVec.ofNat 32 1 &&
+        sh' == BitVec.ofNat 32 1 && sh'' == BitVec.ofNat 32 1 &&
+        sh''' == BitVec.ofNat 32 1 && sh'''' == BitVec.ofNat 32 1 &&
+        sh''''' == BitVec.ofNat 32 1 && sh'''''' == BitVec.ofNat 32 1 &&
         one == BitVec.ofNat 64 1 then
       some .vecBinSearch
     else none
@@ -339,6 +416,30 @@ def matchFragLen2 : Func → Option FragKind
         one'' == BitVec.ofNat 64 1 then
       some .vecTwoSum
     else none
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"target", .i 32, .owned⟩],
+      .struct "IPair" [.i 32, .i 32],
+      (.seq (.let_ "n" (.u 64) (.stdVecLen "s"))
+        (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+          (.seq (.while_ (.ult (.var "i") (.var "n"))
+                  (.seq (.let_ "j" (.u 64) (.uadd (.var "i") (.lit (.u64 one))))
+                    (.seq (.while_ (.ult (.var "j") (.var "n"))
+                            (.seq (.if_ (.ueq (.add (.stdVecAt "s" (.var "i")) (.stdVecAt "s" (.var "j"))) (.var "target"))
+                                    (.seq (.let_ "qa" (.i 32) (.i32ofU64 (.var "i")))
+                                      (.seq (.let_ "qb" (.i 32) (.i32ofU64 (.var "j")))
+                                        (.return_ (.pmk (.var "qa") (.var "qb")))))
+                                    .skip)
+                              (.assign "j" (.uadd (.var "j") (.lit (.u64 one'))))))
+                      (.assign "i" (.uadd (.var "i") (.lit (.u64 one'')))))))
+            (.seq (.let_ "qa" (.i 32) (.i32ofU64 (.var "n")))
+              (.seq (.let_ "qb" (.i 32) (.i32ofU64 (.var "n")))
+                (.return_ (.pmk (.var "qa") (.var "qb"))))))))⟩ =>
+    -- Generic in-body `j` let + narrowed-pair lets spelling (Step 1.7).
+    if z0 == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 &&
+        one' == BitVec.ofNat 64 1 && one'' == BitVec.ofNat 64 1 then
+      some .vecTwoSum
+    else none
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .mutBorrow _⟩,
         ⟨"k", .u 64, .owned⟩],
@@ -352,6 +453,27 @@ def matchFragLen2 : Func → Option FragKind
               (.seq (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm"
                   ["v", "z", "m"])
                 (.return_ (.var "v")))))))⟩ =>
+    some .vecRotate
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"k", .u 64, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.let_ "t" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "t", "k"])
+    (.seq
+      (.let_ "t1" (.u 64) (.stdVecLen "v"))
+      (.seq
+        (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "k", "t1"])
+        (.seq
+          (.let_ "t2" (.u 64) (.lit (.u64 0)))
+          (.seq
+            (.let_ "t3" (.u 64) (.stdVecLen "v"))
+            (.seq
+              (.callProg "v" "_Z15vec_seg_reverseRSt6vectorIiSaIiEEmm" ["v", "t2", "t3"])
+              (.return_ (.var "v"))))))))⟩ =>
+    -- Generic callProg-materialized spelling (Step 1.7).
     some .vecRotate
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"nd", .struct "Node" [.i 32, .u 32], .owned⟩],
@@ -412,6 +534,167 @@ def matchFragLen2 : Func → Option FragKind
                     (.return_ (.var "prevAll"))))))))))⟩ =>
     some .listRotateLeft
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"k", .u 64, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.if_
+    (.ueq (.var "head") (.lit .nullptr))
+    (.return_ (.lit .nullptr))
+    (.skip))
+  (.seq
+    (.if_
+      (.ueq (.var "k") (.lit (.u64 0)))
+      (.return_ (.var "head"))
+      (.skip))
+    (.seq
+      (.let_ "split" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+      (.seq
+        (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+        (.seq
+          (.let_ "i" (.u 64) (.lit (.u64 0)))
+          (.seq
+            (.while_
+              (.ult (.var "i") (.var "k"))
+              (.seq
+                (.assign "prev" (.var "split"))
+                (.seq
+                  (.assign "split" (.pgetNext (.var "split")))
+                  (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))))
+            (.seq
+              (.psetNext (.var "prev") (.lit .nullptr))
+              (.seq
+                (.let_ "prevA" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                (.seq
+                  (.let_ "curA" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+                  (.seq
+                    (.while_
+                      (.une (.var "curA") (.lit .nullptr))
+                      (.seq
+                        (.psetNext (.var "curA") (.var "prevA"))
+                        (.seq
+                          (.assign "prevA" (.var "curA"))
+                          (.assign "curA" (.pgetNext (.var "curA"))))))
+                    (.seq
+                      (.let_ "prevB" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                      (.seq
+                        (.let_ "curB" (.struct "Node" [.i 32, .u 32]) (.var "split"))
+                        (.seq
+                          (.while_
+                            (.une (.var "curB") (.lit .nullptr))
+                            (.seq
+                              (.psetNext (.var "curB") (.var "prevB"))
+                              (.seq
+                                (.assign "prevB" (.var "curB"))
+                                (.assign "curB" (.pgetNext (.var "curB"))))))
+                          (.seq
+                            (.psetNext (.var "head") (.var "prevB"))
+                            (.seq
+                              (.let_
+                                "prevAll"
+                                (.struct "Node" [.i 32, .u 32])
+                                (.lit .nullptr))
+                              (.seq
+                                (.let_ "curAll" (.struct "Node" [.i 32, .u 32]) (.var "prevA"))
+                                (.seq
+                                  (.while_
+                                    (.une (.var "curAll") (.lit .nullptr))
+                                    (.seq
+                                      (.psetNext (.var "curAll") (.var "prevAll"))
+                                      (.seq
+                                        (.assign "prevAll" (.var "curAll"))
+                                        (.assign "curAll" (.pgetNext (.var "curAll"))))))
+                                  (.return_ (.var "prevAll"))))))))))))))))))⟩ =>
+    -- Generic spelling (Step 1.7): pointer-chase projection.
+    some .listRotateLeft
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"k", .u 64, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.if_
+    (.ueq (.var "head") (.lit .nullptr))
+    (.return_ (.lit .nullptr))
+    (.skip))
+  (.seq
+    (.if_
+      (.ueq (.var "k") (.lit (.u64 0)))
+      (.return_ (.var "head"))
+      (.skip))
+    (.seq
+      (.let_ "split" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+      (.seq
+        (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+        (.seq
+          (.let_ "i" (.u 64) (.lit (.u64 0)))
+          (.seq
+            (.while_
+              (.ult (.var "i") (.var "k"))
+              (.seq
+                (.assign "prev" (.var "split"))
+                (.seq
+                  (.assign "split" (.pgetNext (.var "split")))
+                  (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))))
+            (.seq
+              (.psetNext (.var "prev") (.lit .nullptr))
+              (.seq
+                (.let_ "prevA" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                (.seq
+                  (.let_ "curA" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+                  (.seq
+                    (.while_
+                      (.une (.var "curA") (.lit .nullptr))
+                      (.seq
+                        (.let_
+                          "nxtA"
+                          (.struct "Node" [.i 32, .u 32])
+                          (.pgetNext (.var "curA")))
+                        (.seq
+                          (.psetNext (.var "curA") (.var "prevA"))
+                          (.seq
+                            (.assign "prevA" (.var "curA"))
+                            (.assign "curA" (.var "nxtA"))))))
+                    (.seq
+                      (.let_ "prevB" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+                      (.seq
+                        (.let_ "curB" (.struct "Node" [.i 32, .u 32]) (.var "split"))
+                        (.seq
+                          (.while_
+                            (.une (.var "curB") (.lit .nullptr))
+                            (.seq
+                              (.let_
+                                "nxtB"
+                                (.struct "Node" [.i 32, .u 32])
+                                (.pgetNext (.var "curB")))
+                              (.seq
+                                (.psetNext (.var "curB") (.var "prevB"))
+                                (.seq
+                                  (.assign "prevB" (.var "curB"))
+                                  (.assign "curB" (.var "nxtB"))))))
+                          (.seq
+                            (.psetNext (.var "head") (.var "prevB"))
+                            (.seq
+                              (.let_
+                                "prevAll"
+                                (.struct "Node" [.i 32, .u 32])
+                                (.lit .nullptr))
+                              (.seq
+                                (.let_ "curAll" (.struct "Node" [.i 32, .u 32]) (.var "prevA"))
+                                (.seq
+                                  (.while_
+                                    (.une (.var "curAll") (.lit .nullptr))
+                                    (.seq
+                                      (.let_
+                                        "nxtAll"
+                                        (.struct "Node" [.i 32, .u 32])
+                                        (.pgetNext (.var "curAll")))
+                                      (.seq
+                                        (.psetNext (.var "curAll") (.var "prevAll"))
+                                        (.seq
+                                          (.assign "prevAll" (.var "curAll"))
+                                          (.assign "curAll" (.var "nxtAll"))))))
+                                  (.return_ (.var "prevAll"))))))))))))))))))⟩ =>
+    -- Generic spelling (Step 1.7): read-next lets in inlined reversals.
+    some .listRotateLeft
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"val", .i 32, .owned⟩],
       .struct "Node" [.i 32, .u 32],
       (.seq (.let_ "nd" (.struct "Node" [.i 32, .u 32]) .nnew)
@@ -439,6 +722,72 @@ def matchFragLen2 : Func → Option FragKind
             (.return_ (.var "head")))))⟩ =>
     some .listErase
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+    (.seq
+      (.while_
+        (.une (.var "cur") (.lit .nullptr))
+        (.seq
+          (.if_
+            (.ueq (.pgetVal (.var "cur")) (.var "val"))
+            (.seq
+              (.if_
+                (.ueq (.var "prev") (.lit .nullptr))
+                (.skip)
+                (.seq (.psetNext (.var "prev") (.pgetNext (.var "cur"))) (.skip)))
+              (.seq
+                (.let_ "t" (.struct "Node" [.i 32, .u 32]) (.pgetNext (.var "cur")))
+                (.seq
+                  (.let_ "t1" (.i 32) (.pgetVal (.var "cur")))
+                  (.seq
+                    (.nfree (.var "cur"))
+                    (.return_
+                      (.tif
+                        (.ueq (.var "prev") (.lit .nullptr))
+                        (.var "t")
+                        (.var "head")))))))
+            (.skip))
+          (.seq (.assign "prev" (.var "cur")) (.assign "cur" (.pgetNext (.var "cur"))))))
+      (.return_ (.var "head"))))⟩ =>
+    -- Generic spelling (Step 1.7): free-snapshot lets.
+    some .listErase
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+    (.seq
+      (.while_
+        (.une (.var "cur") (.lit .nullptr))
+        (.seq
+          (.if_
+            (.ueq (.pgetVal (.var "cur")) (.var "val"))
+            (.seq
+              (.if_
+                (.ueq (.var "prev") (.lit .nullptr))
+                (.skip)
+                (.seq (.psetNext (.var "prev") (.pgetNext (.var "cur"))) (.skip)))
+              (.seq
+                (.let_ "t" (.struct "Node" [.i 32, .u 32]) (.pgetNext (.var "cur")))
+                (.seq
+                  (.nfree (.var "cur"))
+                  (.return_
+                    (.tif
+                      (.ueq (.var "prev") (.lit .nullptr))
+                      (.var "t")
+                      (.var "head"))))))
+            (.skip))
+          (.seq (.assign "prev" (.var "cur")) (.assign "cur" (.pgetNext (.var "cur"))))))
+      (.return_ (.var "head"))))⟩ =>
+    -- Generic spelling (Step 1.7): free-snapshot lets (pruned).
+    some .listErase
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"val", .i 32, .owned⟩],
       .struct "Node" [.i 32, .u 32],
       (.seq (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
@@ -456,6 +805,147 @@ def matchFragLen2 : Func → Option FragKind
                       (.seq (.assign "prev" (.var "cur"))
                         (.assign "cur" (.pgetNext (.var "cur"))))))
               (.return_ (.var "head"))))))⟩ =>
+    some .listFilter
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+    (.seq
+      (.while_
+        (.une (.var "cur") (.lit .nullptr))
+        (.seq
+          (.let_ "t2" (.i 32) (.pgetVal (.var "cur")))
+          (.seq
+            (.if_
+              (.ueq (.var "t2") (.var "val"))
+              (.seq
+                (.if_
+                  (.ueq (.var "prev") (.lit .nullptr))
+                  (.skip)
+                  (.seq (.psetNext (.var "prev") (.pgetNext (.var "cur"))) (.skip)))
+                (.seq
+                  (.let_ "t" (.struct "Node" [.i 32, .u 32]) (.pgetNext (.var "cur")))
+                  (.seq
+                    (.let_ "t1" (.i 32) (.pgetVal (.var "cur")))
+                    (.seq (.nfree (.var "cur")) (.skip)))))
+              (.skip))
+            (.seq
+              (.assign
+                "head"
+                (.tif
+                  (.ueq (.var "t2") (.var "val"))
+                  (.tif
+                    (.ueq (.var "prev") (.lit .nullptr))
+                    (.var "t")
+                    (.var "head"))
+                  (.var "head")))
+              (.seq
+                (.assign
+                  "prev"
+                  (.tif (.ueq (.var "t2") (.var "val")) (.var "prev") (.var "cur")))
+                (.assign
+                  "cur"
+                  (.tif
+                    (.ueq (.var "t2") (.var "val"))
+                    (.var "t")
+                    (.pgetNext (.var "cur")))))))))
+      (.return_ (.var "head"))))⟩ =>
+    -- Generic spelling (Step 1.7): param-slot tail assign + cv snapshot.
+    some .listFilter
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+    (.seq
+      (.while_
+        (.une (.var "cur") (.lit .nullptr))
+        (.seq
+          (.let_ "next" (.struct "Node" [.i 32, .u 32]) (.pgetNext (.var "cur")))
+          (.seq
+            (.let_ "t2" (.i 32) (.pgetVal (.var "cur")))
+            (.seq
+              (.if_
+                (.ueq (.var "t2") (.var "val"))
+                (.seq
+                  (.if_
+                    (.ueq (.var "prev") (.lit .nullptr))
+                    (.skip)
+                    (.seq (.psetNext (.var "prev") (.var "next")) (.skip)))
+                  (.seq (.nfree (.var "cur")) (.skip)))
+                (.skip))
+              (.seq
+                (.assign
+                  "head"
+                  (.tif
+                    (.ueq (.var "t2") (.var "val"))
+                    (.tif
+                      (.ueq (.var "prev") (.lit .nullptr))
+                      (.var "next")
+                      (.var "head"))
+                    (.var "head")))
+                (.seq
+                  (.assign
+                    "prev"
+                    (.tif (.ueq (.var "t2") (.var "val")) (.var "prev") (.var "cur")))
+                  (.assign
+                    "cur"
+                    (.tif
+                      (.ueq (.var "t2") (.var "val"))
+                      (.var "next")
+                      (.pgetNext (.var "cur"))))))))))
+      (.return_ (.var "head"))))⟩ =>
+    -- Generic spelling (Step 1.7): harvested next body-let.
+    some .listFilter
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+    (.seq
+      (.while_
+        (.une (.var "cur") (.lit .nullptr))
+        (.seq
+          (.let_ "t1" (.i 32) (.pgetVal (.var "cur")))
+          (.seq
+            (.if_
+              (.ueq (.var "t1") (.var "val"))
+              (.seq
+                (.if_
+                  (.ueq (.var "prev") (.lit .nullptr))
+                  (.skip)
+                  (.seq (.psetNext (.var "prev") (.pgetNext (.var "cur"))) (.skip)))
+                (.seq (.nfree (.var "cur")) (.skip)))
+              (.skip))
+            (.seq
+              (.assign
+                "head"
+                (.tif
+                  (.ueq (.var "t1") (.var "val"))
+                  (.tif
+                    (.ueq (.var "prev") (.lit .nullptr))
+                    (.pgetNext (.var "cur"))
+                    (.var "head"))
+                  (.var "head")))
+              (.seq
+                (.assign
+                  "prev"
+                  (.tif (.ueq (.var "t1") (.var "val")) (.var "prev") (.var "cur")))
+                (.assign
+                  "cur"
+                  (.tif
+                    (.ueq (.var "t1") (.var "val"))
+                    (.pgetNext (.var "cur"))
+                    (.pgetNext (.var "cur")))))))))
+      (.return_ (.var "head"))))⟩ =>
+    -- Generic spelling (Step 1.7): free-snapshot lets (pruned).
     some .listFilter
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"val", .i 32, .owned⟩],
@@ -479,6 +969,28 @@ def matchFragLen2 : Func → Option FragKind
                     (.assign "cur" (.pgetNext (.var "cur")))
                     (.assign "cur" (.pgetRight (.var "cur"))))))
           (.return_ (.lit (.i32 0)))))⟩ =>
+    some .bstSearch
+  | ⟨_, [⟨"root", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"key", .i 32, .owned⟩],
+      .i 32,
+      .seq
+  (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "root"))
+  (.seq
+    (.while_
+      (.une (.var "cur") (.lit .nullptr))
+      (.seq
+        (.if_
+          (.ueq (.var "key") (.pgetVal (.var "cur")))
+          (.return_ (.lit (.i32 1)))
+          (.skip))
+        (.assign
+          "cur"
+          (.tif
+            (.slt (.var "key") (.pgetVal (.var "cur")))
+            (.pgetNext (.var "cur"))
+            (.pgetRight (.var "cur"))))))
+    (.return_ (.lit (.i32 0))))⟩ =>
+    -- Generic spelling (Step 1.7): bitcast identity + tif descent.
     some .bstSearch
   | ⟨_, [⟨"root", .struct "Node" [.i 32, .u 32], .owned⟩,
         ⟨"key", .i 32, .owned⟩],
@@ -507,6 +1019,64 @@ def matchFragLen2 : Func → Option FragKind
                 (.psetNext (.var "parent") (.var "nd"))
                 (.psetRight (.var "parent") (.var "nd"))))))))
             (.return_ (.var "root")))))))⟩ =>
+    some .bstInsert
+  | ⟨_, [⟨"root", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"key", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "parent" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+  (.seq
+    (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "root"))
+    (.seq
+      (.let_ "went_left" (.i 32) (.lit (.i32 0)))
+      (.seq
+        (.while_
+          (.une (.var "cur") (.lit .nullptr))
+          (.seq
+            (.if_
+              (.ueq (.var "key") (.pgetVal (.var "cur")))
+              (.return_ (.var "root"))
+              (.skip))
+            (.seq
+              (.assign
+                "parent"
+                (.tif
+                  (.slt (.var "key") (.pgetVal (.var "cur")))
+                  (.var "cur")
+                  (.var "cur")))
+              (.seq
+                (.assign
+                  "went_left"
+                  (.tif
+                    (.slt (.var "key") (.pgetVal (.var "cur")))
+                    (.lit (.i32 1))
+                    (.lit (.i32 0))))
+                (.assign
+                  "cur"
+                  (.tif
+                    (.slt (.var "key") (.pgetVal (.var "cur")))
+                    (.pgetNext (.var "cur"))
+                    (.pgetRight (.var "cur"))))))))
+        (.seq
+          (.let_ "nd" (.struct "Node" [.i 32, .u 32]) (.nnew))
+          (.seq
+            (.psetVal (.var "nd") (.var "key"))
+            (.seq
+              (.psetNext (.var "nd") (.lit .nullptr))
+              (.seq
+                (.psetRight (.var "nd") (.lit .nullptr))
+                (.seq
+                  (.if_
+                    (.ueq (.var "parent") (.lit .nullptr))
+                    (.return_ (.var "nd"))
+                    (.seq
+                      (.if_
+                        (.var "went_left")
+                        (.seq (.psetNext (.var "parent") (.var "nd")) (.skip))
+                        (.seq (.psetRight (.var "parent") (.var "nd")) (.skip)))
+                      (.skip)))
+                  (.return_ (.var "root"))))))))))⟩ =>
+    -- Generic spelling (Step 1.7): unpaired int_to_bool.
     some .bstInsert
   | ⟨_, [⟨"a", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"b", .struct "Node" [.i 32, .u 32], .owned⟩],
@@ -544,6 +1114,192 @@ def matchFragLen2 : Func → Option FragKind
                             (.psetNext (.var "tail") (.var "b")))
                       (.return_ (.var "head"))))))))))⟩ =>
     some .listMerge
+  | ⟨_, [⟨"a", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"b", .struct "Node" [.i 32, .u 32], .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.if_ (.ueq (.var "a") (.lit .nullptr)) (.return_ (.var "b")) (.skip))
+  (.seq
+    (.if_ (.ueq (.var "b") (.lit .nullptr)) (.return_ (.var "a")) (.skip))
+    (.seq
+      (.let_ "t" (.bool) (.pgetVal (.var "a")))
+      (.seq
+        (.let_ "t1" (.bool) (.pgetVal (.var "b")))
+        (.seq
+          (.let_
+            "head"
+            (.struct "Node" [.i 32, .u 32])
+            (.tif
+              (.tif
+                (.slt (.var "t1") (.var "t"))
+                (.lit (.b false))
+                (.lit (.b true)))
+              (.var "a")
+              (.var "b")))
+          (.seq
+            (.let_
+              "tail"
+              (.struct "Node" [.i 32, .u 32])
+              (.tif
+                (.tif
+                  (.slt (.var "t1") (.var "t"))
+                  (.lit (.b false))
+                  (.lit (.b true)))
+                (.var "a")
+                (.var "b")))
+            (.seq
+              (.while_
+                (.tif
+                  (.une
+                    (.tif
+                      (.tif
+                        (.slt (.var "t1") (.var "t"))
+                        (.lit (.b false))
+                        (.lit (.b true)))
+                      (.pgetNext (.var "a"))
+                      (.var "a"))
+                    (.lit .nullptr))
+                  (.une
+                    (.tif
+                      (.tif
+                        (.slt (.var "t1") (.var "t"))
+                        (.lit (.b false))
+                        (.lit (.b true)))
+                      (.var "b")
+                      (.pgetNext (.var "b")))
+                    (.lit .nullptr))
+                  (.lit (.b false)))
+                (.seq
+                  (.if_
+                    (.tif
+                      (.slt
+                        (.pgetVal
+                          (.tif
+                            (.tif
+                              (.slt (.var "t1") (.var "t"))
+                              (.lit (.b false))
+                              (.lit (.b true)))
+                            (.var "b")
+                            (.pgetNext (.var "b"))))
+                        (.pgetVal
+                          (.tif
+                            (.tif
+                              (.slt (.var "t1") (.var "t"))
+                              (.lit (.b false))
+                              (.lit (.b true)))
+                            (.pgetNext (.var "a"))
+                            (.var "a"))))
+                      (.lit (.b false))
+                      (.lit (.b true)))
+                    (.seq
+                      (.psetNext
+                        (.var "tail")
+                        (.tif
+                          (.tif
+                            (.slt (.var "t1") (.var "t"))
+                            (.lit (.b false))
+                            (.lit (.b true)))
+                          (.pgetNext (.var "a"))
+                          (.var "a")))
+                      (.skip))
+                    (.seq
+                      (.psetNext
+                        (.var "tail")
+                        (.tif
+                          (.tif
+                            (.slt (.var "t1") (.var "t"))
+                            (.lit (.b false))
+                            (.lit (.b true)))
+                          (.var "b")
+                          (.pgetNext (.var "b"))))
+                      (.skip)))
+                  (.seq
+                    (.assign "tail" (.pgetNext (.var "tail")))
+                    (.seq
+                      (.assign
+                        "b"
+                        (.tif
+                          (.tif
+                            (.slt
+                              (.pgetVal
+                                (.tif
+                                  (.tif
+                                    (.slt (.var "t1") (.var "t"))
+                                    (.lit (.b false))
+                                    (.lit (.b true)))
+                                  (.var "b")
+                                  (.pgetNext (.var "b"))))
+                              (.pgetVal
+                                (.tif
+                                  (.tif
+                                    (.slt (.var "t1") (.var "t"))
+                                    (.lit (.b false))
+                                    (.lit (.b true)))
+                                  (.pgetNext (.var "a"))
+                                  (.var "a"))))
+                            (.lit (.b false))
+                            (.lit (.b true)))
+                          (.tif
+                            (.tif
+                              (.slt (.var "t1") (.var "t"))
+                              (.lit (.b false))
+                              (.lit (.b true)))
+                            (.var "b")
+                            (.pgetNext (.var "b")))
+                          (.pgetNext
+                            (.tif
+                              (.tif
+                                (.slt (.var "t1") (.var "t"))
+                                (.lit (.b false))
+                                (.lit (.b true)))
+                              (.var "b")
+                              (.pgetNext (.var "b"))))))
+                      (.assign
+                        "a"
+                        (.tif
+                          (.tif
+                            (.slt
+                              (.pgetVal
+                                (.tif
+                                  (.tif
+                                    (.slt (.var "t1") (.var "t"))
+                                    (.lit (.b false))
+                                    (.lit (.b true)))
+                                  (.var "b")
+                                  (.pgetNext (.var "b"))))
+                              (.pgetVal
+                                (.tif
+                                  (.tif
+                                    (.slt (.var "t1") (.var "t"))
+                                    (.lit (.b false))
+                                    (.lit (.b true)))
+                                  (.pgetNext (.var "a"))
+                                  (.var "a"))))
+                            (.lit (.b false))
+                            (.lit (.b true)))
+                          (.pgetNext
+                            (.tif
+                              (.tif
+                                (.slt (.var "t1") (.var "t"))
+                                (.lit (.b false))
+                                (.lit (.b true)))
+                              (.pgetNext (.var "a"))
+                              (.var "a")))
+                          (.tif
+                            (.tif
+                              (.slt (.var "t1") (.var "t"))
+                              (.lit (.b false))
+                              (.lit (.b true)))
+                            (.pgetNext (.var "a"))
+                            (.var "a"))))))))
+              (.seq
+                (.if_
+                  (.une (.var "a") (.lit .nullptr))
+                  (.seq (.psetNext (.var "tail") (.var "a")) (.skip))
+                  (.seq (.psetNext (.var "tail") (.var "b")) (.skip)))
+                (.return_ (.var "head")))))))))⟩ =>
+    -- Generic spelling (Step 1.7): tif-base projection + param tail.
+    some .listMerge
   | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
          ⟨"val", .i 32, .owned⟩],
       .struct "Node" [.i 32, .u 32],
@@ -566,6 +1322,40 @@ def matchFragLen2 : Func → Option FragKind
                           (.assign "head" (.var "nd"))
                           (.psetNext (.var "prev") (.var "nd")))
                     (.return_ (.var "head")))))))))⟩ =>
+    some .listSortedInsert
+  | ⟨_, [⟨"head", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"val", .i 32, .owned⟩],
+      .struct "Node" [.i 32, .u 32],
+      .seq
+  (.let_ "nd" (.struct "Node" [.i 32, .u 32]) (.nnew))
+  (.seq
+    (.psetVal (.var "nd") (.var "val"))
+    (.seq
+      (.let_ "prev" (.struct "Node" [.i 32, .u 32]) (.lit .nullptr))
+      (.seq
+        (.let_ "cur" (.struct "Node" [.i 32, .u 32]) (.var "head"))
+        (.seq
+          (.while_
+            (.tif
+              (.une (.var "cur") (.lit .nullptr))
+              (.tif
+                (.slt (.var "val") (.pgetVal (.var "cur")))
+                (.lit (.b false))
+                (.lit (.b true)))
+              (.lit (.b false)))
+            (.seq (.assign "prev" (.var "cur")) (.assign "cur" (.pgetNext (.var "cur")))))
+          (.seq
+            (.psetNext (.var "nd") (.var "cur"))
+            (.seq
+              (.if_
+                (.ueq (.var "prev") (.lit .nullptr))
+                (.skip)
+                (.seq (.psetNext (.var "prev") (.var "nd")) (.skip)))
+              (.if_
+                (.ueq (.var "prev") (.lit .nullptr))
+                (.return_ (.var "nd"))
+                (.return_ (.var "head")))))))))⟩ =>
+    -- Generic spelling (Step 1.7): straight-line allocation.
     some .listSortedInsert
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .mutBorrow _⟩,
@@ -590,6 +1380,39 @@ def matchFragLen2 : Func → Option FragKind
     some .vecPartition
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .mutBorrow _⟩,
+        ⟨"pivot", .i 32, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.let_ "s" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "i" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.while_
+        (.ult (.var "i") (.stdVecLen "v"))
+        (.seq
+          (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+          (.seq
+            (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+            (.seq
+              (.if_
+                (.slt (.var "t") (.var "pivot"))
+                (.seq
+                  (.vecSet "v" (.var "i") (.stdVecAt "v" (.var "s")))
+                  (.vecSet "v" (.var "s") (.var "t")))
+                (.skip))
+              (.seq
+                (.assign
+                  "s"
+                  (.tif
+                    (.slt (.var "t") (.var "pivot"))
+                    (.uadd (.var "s") (.lit (.u64 1)))
+                    (.var "s")))
+                (.assign "i" (.uadd (.var "i") (.lit (.u64 1)))))))))
+      (.return_ (.var "v"))))⟩ =>
+    -- Generic tif-union spelling (Step 1.7).
+    some .vecPartition
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
         ⟨"x", .i 32, .owned⟩],
       .u 64,
       (.seq (.let_ "w" (.u 64) (.lit (.u64 z0)))
@@ -605,6 +1428,33 @@ def matchFragLen2 : Func → Option FragKind
                     (.assign "r" (.uadd (.var "r")
                       (.lit (.u64 v1))))))
             (.return_ (.var "w")))))⟩ =>
+    some .vecRemove
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"x", .i 32, .owned⟩],
+      .u 64,
+      .seq
+  (.let_ "w" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "r" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.while_
+        (.ult (.var "r") (.stdVecLen "v"))
+        (.seq
+          (.if_
+            (.une (.stdVecAt "v" (.var "r")) (.var "x"))
+            (.vecSet "v" (.var "w") (.stdVecAt "v" (.var "r")))
+            (.skip))
+          (.seq
+            (.assign
+              "w"
+              (.tif
+                (.une (.stdVecAt "v" (.var "r")) (.var "x"))
+                (.uadd (.var "w") (.lit (.u64 1)))
+                (.var "w")))
+            (.assign "r" (.uadd (.var "r") (.lit (.u64 1)))))))
+      (.return_ (.var "w"))))⟩ =>
+    -- Generic tif-union spelling (Step 1.7).
     some .vecRemove
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩],
@@ -634,6 +1484,21 @@ def matchFragLen2 : Func → Option FragKind
           (.return_ (.var "i"))))⟩ =>
     some .vecFind
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"x", .i 32, .owned⟩],
+      .u 64,
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+        (.seq (.while_ (.ult (.var "i") (.stdVecLen "a"))
+                (.seq (.if_ (.ueq (.stdVecAt "a" (.var "i")) (.var "x"))
+                        (.return_ (.var "i"))
+                        .skip)
+                  (.assign "i" (.uadd (.var "i")
+                    (.lit (.u64 v0))))))
+          (.return_ (.stdVecLen "a"))))⟩ =>
+    -- Exit-return-as-size spelling (Step 1.7): the pinned loop
+    -- shape forces `i == size` at exit, so the canonical
+    -- `return i` template is the same function.
+    some .vecFind
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩],
       .u 64,
       (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
@@ -658,6 +1523,20 @@ def matchFragLen2 : Func → Option FragKind
           (.return_ (.stdVecLen "a"))))⟩ =>
     if z0.toNat == 0 && z1.toNat == 0 &&
         v0.toNat == 1 && v1.toNat == 1 && v2.toNat == 1 then
+      some .vecSearch
+    else none
+    -- Generic spelling (Step 1.7): hoisted `j`/`k` lets and
+    -- guard-spliced inner bound; matcher twin.
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩],
+      .u 64,
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 w0))) (.seq (.let_ "j" (.u 64) (.lit (.u64 w1))) (.seq (.while_ (.tif (.ult (.stdVecLen "a") (.uadd (.var "i") (.stdVecLen "b"))) (.lit (.b false)) (.lit (.b true))) (.seq (.let_ "k" (.u 64) (.var "i")) (.seq (.let_ "k" (.u 64) (.var "k")) (.seq (.while_ (.ult (.var "j") (.stdVecLen "b")) (.if_ (.ult (.var "k") (.stdVecLen "a")) (.seq (.if_ (.une (.stdVecAt "a" (.var "k")) (.stdVecAt "b" (.var "j"))) .break_ .skip) (.seq (.assign "k" (.uadd (.var "k") (.lit (.u64 w2)))) (.assign "j" (.uadd (.var "j") (.lit (.u64 w3)))))) .fail)) (.seq (.if_ (.ueq (.var "j") (.stdVecLen "b")) (.return_ (.var "i")) .skip) (.seq (.assign "i" (.uadd (.var "i") (.lit (.u64 w4)))) (.assign "j" (.lit (.u64 w5))))))))) (.return_ (.stdVecLen "a")))))⟩ =>
+    if w0 == BitVec.ofNat 64 0 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 64 1 &&
+        w3 == BitVec.ofNat 64 1 &&
+        w4 == BitVec.ofNat 64 1 &&
+        w5 == BitVec.ofNat 64 0 then
       some .vecSearch
     else none
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
@@ -693,6 +1572,66 @@ def matchFragLen2 : Func → Option FragKind
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
       .u 64,
+      .seq
+  (.if_
+    (.ueq (.stdVecLen "a") (.lit (.u64 0)))
+    (.return_ (.lit (.u64 0)))
+    (.skip))
+  (.seq
+    (.if_ (.ult (.lit (.u64 0)) (.stdVecLen "a")) (.skip) (.fail))
+    (.seq
+      (.if_
+        (.ult (.lit (.u64 0)) (.stdVecLen "out"))
+        (.skip)
+        (.fail))
+      (.seq
+        (.vecSet
+          "out"
+          (.lit (.u64 0))
+          (.stdVecAt "a" (.lit (.u64 0))))
+        (.seq
+          (.let_ "w" (.u 64) (.lit (.u64 1)))
+          (.seq
+            (.let_ "r" (.u 64) (.lit (.u64 1)))
+            (.seq
+              (.while_
+                (.ult (.var "r") (.stdVecLen "a"))
+                (.seq
+                  (.if_
+                    (.ult
+                      (.usub (.var "w") (.lit (.u64 1)))
+                      (.stdVecLen "out"))
+                    (.skip)
+                    (.fail))
+                  (.seq
+                    (.if_
+                      (.une
+                        (.stdVecAt "a" (.var "r"))
+                        (.stdVecAt
+                          "out"
+                          (.usub (.var "w") (.lit (.u64 1)))))
+                      (.seq
+                        (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                        (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "r"))))
+                      (.skip))
+                    (.seq
+                      (.assign
+                        "w"
+                        (.tif
+                          (.une
+                            (.stdVecAt "a" (.var "r"))
+                            (.stdVecAt
+                              "out"
+                              (.usub (.var "w") (.lit (.u64 1)))))
+                          (.uadd (.var "w") (.lit (.u64 1)))
+                          (.var "w")))
+                      (.assign "r" (.uadd (.var "r") (.lit (.u64 1))))))))
+              (.return_ (.var "w"))))))))⟩ =>
+    -- Generic spelling (Step 1.7).
+    some .vecUniqueCopy
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .u 64,
       (.seq (.if_ (.ueq (.stdVecLen "a")
                       (.lit (.u64 z0)))
                 (.return_ (.lit (.u64 z1)))
@@ -710,6 +1649,37 @@ def matchFragLen2 : Func → Option FragKind
               (.return_ (.var "w"))))))⟩ =>
     some .vecReverseCopy
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .u 64,
+      .seq
+  (.if_
+    (.ueq (.stdVecLen "a") (.lit (.u64 0)))
+    (.return_ (.lit (.u64 0)))
+    (.skip))
+  (.seq
+    (.let_ "w" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.let_ "j" (.u 64) (.stdVecLen "a"))
+      (.seq
+        (.while_
+          (.ult (.lit (.u64 0)) (.var "j"))
+          (.if_
+            (.ult (.usub (.var "j") (.lit (.u64 1))) (.stdVecLen "a"))
+            (.seq
+              (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+              (.seq
+                (.vecSet
+                  "out"
+                  (.var "w")
+                  (.stdVecAt "a" (.usub (.var "j") (.lit (.u64 1)))))
+                (.seq
+                  (.assign "w" (.uadd (.var "w") (.lit (.u64 1))))
+                  (.assign "j" (.usub (.var "j") (.lit (.u64 1)))))))
+            (.fail)))
+        (.return_ (.var "w")))))⟩ =>
+    -- Generic guard-splice spelling (Step 1.7).
+    some .vecReverseCopy
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"lo", .u 64, .owned⟩],
       .u 64,
       (.seq (.let_ "m" (.u 64) (.var "lo"))
@@ -722,6 +1692,18 @@ def matchFragLen2 : Func → Option FragKind
                     (.assign "j" (.uadd (.var "j")
                       (.lit (.u64 v1))))))
             (.return_ (.var "m")))))⟩ =>
+    some .vecMinIndex
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"lo", .u 64, .owned⟩],
+      .u 64,
+      (.seq (.let_ "m" (.u 64) (.var "lo"))
+        (.seq (.let_ "j" (.u 64) (.uadd (.var "lo") (.lit (.u64 v0))))
+          (.seq (.while_ (.ult (.var "j") (.stdVecLen "a"))
+                  (.seq (.if_ (.ult (.var "m") (.stdVecLen "a")) .skip .fail)
+                    (.seq (.assign "m" (.tif (.slt (.stdVecAt "a" (.var "j")) (.stdVecAt "a" (.var "m"))) (.var "j") (.var "m")))
+                      (.assign "j" (.uadd (.var "j") (.lit (.u64 v1)))))))
+            (.return_ (.var "m")))))⟩ =>
+    -- Generic guard-if + tif-union spelling (Step 1.7).
     some .vecMinIndex
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"tmp", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
@@ -747,6 +1729,98 @@ def matchFragLen2 : Func → Option FragKind
         w4 == BitVec.ofNat 64 0 &&
         w5 == BitVec.ofNat 64 0 &&
         w6 == BitVec.ofNat 64 1 then
+      some .vecMergeSort
+    else none
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"tmp", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.let_ "n" (.u 64) (.stdVecLen "a"))
+  (.seq
+    (.let_ "width" (.u 64) (.lit (.u64 1)))
+    (.seq
+      (.let_ "lo" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.while_
+          (.ult (.var "width") (.var "n"))
+          (.seq
+            (.while_
+              (.ult (.var "lo") (.var "n"))
+              (.seq
+                (.let_ "t" (.u 64) (.var "lo"))
+                (.seq
+                  (.let_
+                    "t"
+                    (.u 64)
+                    (.tif
+                      (.ult (.var "n") (.uadd (.var "lo") (.var "width")))
+                      (.var "n")
+                      (.uadd (.var "lo") (.var "width"))))
+                  (.seq
+                    (.let_
+                      "t1"
+                      (.u 64)
+                      (.tif
+                        (.ult
+                          (.var "n")
+                          (.uadd (.uadd (.var "lo") (.var "width")) (.var "width")))
+                        (.var "n")
+                        (.uadd (.uadd (.var "lo") (.var "width")) (.var "width"))))
+                    (.seq
+                      (.callProg "tmp" "_Z10merge_runsRKSt6vectorIiSaIiEERS1_mmm" ["a", "tmp", "lo", "t", "t1"])
+                      (.seq
+                        (.let_
+                          "mid"
+                          (.u 64)
+                          (.tif
+                            (.ult (.var "n") (.uadd (.var "lo") (.var "width")))
+                            (.var "n")
+                            (.uadd (.var "lo") (.var "width"))))
+                        (.seq
+                          (.let_
+                            "hi"
+                            (.u 64)
+                            (.tif
+                              (.ult
+                                (.var "n")
+                                (.uadd (.uadd (.var "lo") (.var "width")) (.var "width")))
+                              (.var "n")
+                              (.uadd (.uadd (.var "lo") (.var "width")) (.var "width"))))
+                          (.seq
+                            (.let_ "t" (.u 64) (.var "t"))
+                            (.seq
+                              (.while_
+                                (.ult (.var "t") (.var "hi"))
+                                (.if_
+                                  (.ult (.var "t") (.stdVecLen "tmp"))
+                                  (.seq
+                                    (.if_
+                                      (.ult (.var "t") (.stdVecLen "a"))
+                                      (.skip)
+                                      (.fail))
+                                    (.vecSet "a" (.var "t") (.stdVecAt "tmp" (.var "t"))))
+                                  (.fail)))
+                              (.assign
+                                "lo"
+                                (.uadd
+                                  (.uadd (.var "lo") (.var "width"))
+                                  (.var "width"))))))))))))
+            (.seq
+              (.assign "width" (.uadd (.var "width") (.var "width")))
+              (.assign "lo" (.lit (.u64 0))))))
+        (.return_ (.var "a")))))⟩ =>
+    -- Generic callProg-materialized spelling (Step 1.7).
+    some .vecMergeSort
+    -- Generic spelling (Step 1.7): per-iteration clamped
+    -- `t`/`t1`/`mid`/`hi` lets (last-store tail assigns).
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"tmp", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.let_ "n" (.u 64) (.stdVecLen "a")) (.seq (.let_ "width" (.u 64) (.lit (.u64 w0))) (.seq (.let_ "lo" (.u 64) (.lit (.u64 w1))) (.seq (.while_ (.ult (.var "width") (.var "n")) (.seq (.while_ (.ult (.var "lo") (.var "n")) (.seq (.let_ "t" (.u 64) (.var "lo")) (.seq (.let_ "t" (.u 64) (.tif (.ult (.var "n") (.uadd (.var "lo") (.var "width"))) (.var "n") (.uadd (.var "lo") (.var "width")))) (.seq (.let_ "t1" (.u 64) (.tif (.ult (.var "n") (.uadd (.uadd (.var "lo") (.var "width")) (.var "width"))) (.var "n") (.uadd (.uadd (.var "lo") (.var "width")) (.var "width")))) (.seq (.callProg "tmp" "_Z10merge_runsRKSt6vectorIiSaIiEERS1_mmm" ["a", "tmp", "lo", "t", "t1"]) (.seq (.let_ "mid" (.u 64) (.tif (.ult (.var "n") (.uadd (.var "lo") (.var "width"))) (.var "n") (.uadd (.var "lo") (.var "width")))) (.seq (.let_ "hi" (.u 64) (.tif (.ult (.var "n") (.uadd (.uadd (.var "lo") (.var "width")) (.var "width"))) (.var "n") (.uadd (.uadd (.var "lo") (.var "width")) (.var "width")))) (.seq (.let_ "t" (.u 64) (.var "t")) (.seq (.while_ (.ult (.var "t") (.var "hi")) (.if_ (.ult (.var "t") (.stdVecLen "tmp")) (.seq (.if_ (.ult (.var "t") (.stdVecLen "a")) .skip .fail) (.seq (.vecSet "a" (.var "t") (.stdVecAt "tmp" (.var "t"))) (.assign "t" (.uadd (.var "t") (.lit (.u64 w2)))))) .fail)) (.assign "lo" (.uadd (.uadd (.var "lo") (.var "width")) (.var "width")))))))))))) (.seq (.assign "width" (.uadd (.var "width") (.var "width"))) (.assign "lo" (.lit (.u64 w3)))))) (.return_ (.var "a"))))))⟩ =>
+    if w0 == BitVec.ofNat 64 1 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 64 1 &&
+        w3 == BitVec.ofNat 64 0 then
       some .vecMergeSort
     else none
   | ⟨_,
@@ -812,8 +1886,25 @@ def matchFragLen2 : Func → Option FragKind
            .break_)))))))
      (.return_ (.var "v")))))⟩ =>
     some .vecHeapSort
+    -- Step 1.7 generic twin (`heapSortBodyGen` in
+    -- `Circe.Emit.VecHeapSort.Entry`).
+  | ⟨_, [{ name := "v", ty := .struct "std::vector<int>" [.u 64, .u 64, .u 64], role := .mutBorrow _ },
+        { name := "n", ty := .u 64, role := .owned }],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64], body⟩ =>
+    if beqStmt body heapSortBodyGen then some .vecHeapSort else none
   | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
       .return_ (.lit (.i32 zero))⟩ =>
+    if zero == BitVec.ofNat 32 0 then some .vecDestroyNoop else none
+  | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
+      .seq (.callRet _ "_ZSt8_DestroyIPiEvT_S1_" ["a", "b"])
+        (.return_ (.lit (.i32 zero)))⟩ =>
+    -- Generic destroy-range spelling (Step 1.7 retirement).
+    if zero == BitVec.ofNat 32 0 then some .vecDestroyNoop else none
+  | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
+      .seq (.callRet _ "_ZNSt12_Destroy_auxILb1EE9__destroyIPiEEvT_S3_"
+              ["a", "b"])
+        (.return_ (.lit (.i32 zero)))⟩ =>
+    -- Generic destroy-range spelling (Step 1.7 retirement).
     if zero == BitVec.ofNat 32 0 then some .vecDestroyNoop else none
   | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
       .if_ (.ult (.var "a") (.var "b"))
@@ -821,9 +1912,21 @@ def matchFragLen2 : Func → Option FragKind
         (.return_ (.var "a"))⟩ =>
     some .vecMax
   | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "a") (.var "b"))
+              (.return_ (.var "b")) .skip)
+        (.return_ (.var "a"))⟩ =>
+    -- Generic early-return spelling (Step 1.7 retirement).
+    some .vecMax
+  | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
       .if_ (.ult (.var "b") (.var "a"))
         (.return_ (.var "b"))
         (.return_ (.var "a"))⟩ =>
+    some .vecMin
+  | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "b") (.var "a"))
+              (.return_ (.var "b")) .skip)
+        (.return_ (.var "a"))⟩ =>
+    -- Generic early-return spelling (Step 1.7 retirement).
     some .vecMin
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"n", .u 64, .owned⟩], _,
       .if_ (.ult (.lit (.u64 zero)) (.var "n"))
@@ -831,6 +1934,13 @@ def matchFragLen2 : Func → Option FragKind
         (.return_ (.var "t"))⟩ =>
     -- Before the `check_len` arm: its `[t, n]` outer pattern would
     -- otherwise shadow this exact arm.
+    if zero == BitVec.ofNat 64 0 then some .vecDeallocGuard else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"n", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.lit (.u64 zero)) (.var "n"))
+              (.vgrowFree "t") .skip)
+        (.return_ (.var "t"))⟩ =>
+    -- Generic spelling (Step 1.7): statement-position guard
+    -- (`ptr_to_bool` cast + spliced free), fallthrough return.
     if zero == BitVec.ofNat 64 0 then some .vecDeallocGuard else none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"n", .u 64, .owned⟩], _, body⟩ =>
     -- `newlen` (`stdVecNewLenExpr`) inlined at all three uses (pattern
@@ -853,6 +1963,23 @@ def matchFragLen2 : Func → Option FragKind
       if maxdiff == stdVecMaxDiffBV &&
           cap1 == stdVecMaxDiffBV && cap2 == stdVecMaxDiffBV &&
           cap3 == stdVecMaxDiffBV then some .vecCheckLen else none
+    | .seq (.let_ "t" .bool (.usub (.lit (.u64 maxdiff))
+          (.stdVecLen "t")))
+        (.seq (.if_ (.ult (.var "t") (.var "n")) .fail .skip)
+          (.seq (.let_ "t1" (.u 64) (.stdVecLen "t"))
+            (.seq (.callRet "t1" "_ZSt3maxImERKT_S2_S2_" ["t1", "n"])
+              (.seq (.let_ "t2" .bool
+                  (.uadd (.stdVecLen "t") (.var "t1")))
+                (.if_ (.tif (.ult (.var "t2") (.stdVecLen "t"))
+                      (.lit (.b true))
+                      (.ult (.lit (.u64 cap)) (.var "t3")))
+                  (.return_ (.lit (.u64 cap2)))
+                  (.return_ (.uadd (.stdVecLen "t")
+                    (.var "t1")))))))) =>
+      -- Generic spelling (Step 1.7): materialized guard lets +
+      -- `std::max` callRet + tif-combined overflow guard.
+      if maxdiff == stdVecMaxDiffBV && cap == stdVecMaxDiffBV &&
+          cap2 == stdVecMaxDiffBV then some .vecCheckLen else none
     | .if_ (.ult (.lit (.u64 maxdiff)) (.var "n"))
         .fail
         (.if_ (.ult (.vgrowCap "t") (.var "n"))
@@ -872,6 +1999,36 @@ def matchFragLen2 : Func → Option FragKind
       -- deallocate leaves with the length re-pinned (`stdVecReserveFunc`;
       -- the `matchFrag` `rfl` below keeps them in sync).
       if maxdiff == stdVecMaxDiffBV && zero == BitVec.ofNat 64 0 then
+        some .vecReserve
+      else none
+    | .seq (.if_ (.ult (.lit (.u64 maxdiff)) (.var "n")) .fail .skip)
+      (.seq (.let_ "t" .bool (.vgrowCap "t"))
+      (.seq (.if_ (.ult (.var "t") (.var "n"))
+          (.seq (.callRet "s" "_ZNSt12_Vector_baseIiSaIiEE11_M_allocateEm"
+                   ["t", "n"])
+            (.seq (.let_ "t1" (.u 64) (.lit (.u64 zero)))
+              (.seq (.let_ "t2" (.u 64) (.vgrowLen "t"))
+                (.seq (.callRet "s"
+                        "_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_"
+                        ["t1", "t2", "s", "t"])
+                  (.seq (.let_ "t3" (.u 64) (.lit (.u64 zero2)))
+                    (.seq (.let_ "t4" (.u 64) (.vgrowCap "t"))
+                      (.seq (.callProg "t"
+                              "_ZNSt12_Vector_baseIiSaIiEE13_M_deallocateEPim"
+                              ["t", "t3", "t4"])
+                        (.seq (.assign "t" (.var "s"))
+                          (.seq (.assign "t"
+                              (.vgrowSetLen "t"
+                                (.idxu "s" (.stdVecLen "t"))))
+                            (.vgrowSet "t" (.vgrowCap "t")
+                              (.var "n")))))))))))
+          .skip)
+        (.return_ (.var "t")))) =>
+      -- Generic spelling (Step 1.7): guard-if + allocate/relocate/
+      -- deallocate `callRet` chain + start/finish/capacity slot
+      -- writes as block assigns.
+      if maxdiff == stdVecMaxDiffBV && zero == BitVec.ofNat 64 0 &&
+          zero2 == BitVec.ofNat 64 0 then
         some .vecReserve
       else none
     | _ => none
@@ -913,6 +2070,31 @@ def matchFragLen2 : Func → Option FragKind
       some .vecEraseCore
     else none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩], _,
+      .seq (.let_ "t" (.u 64)
+              (.uadd (.var "pos") (.lit (.i64 one1))))
+      (.seq (.let_ "t1" (.u 64) (.vgrowLen "t"))
+      (.seq (.callRet "s"
+              "_ZN9__gnu_cxxneIPiSt6vectorIiSaIiEEEEbRKNS_17__normal_iteratorIT_T0_EESA_"
+              ["t", "t1"])
+      (.seq (.if_ (.var "s")
+          (.seq (.let_ "t2" (.u 64)
+                  (.uadd (.var "pos") (.lit (.i64 one2))))
+            (.seq (.let_ "t3" (.u 64) (.vgrowLen "t"))
+              (.callRet "s"
+                "_ZSt4moveIN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES6_ET0_T_S8_S7_"
+                ["t2", "t3", "pos"])))
+          .skip)
+        (.seq (.assign "t"
+                (.vgrowSetLen "t" (.uadd (.vgrowLen "t")
+                  (.lit (.i32 neg1)))))
+          (.return_ (.var "pos"))))))⟩ =>
+    -- Generic spelling (Step 1.7): `ne` callRet guard + `move`
+    -- callRet shift + finish shrink assign.
+    if one1 == BitVec.ofNat 64 1 && one2 == BitVec.ofNat 64 1 &&
+        neg1 == BitVec.ofNat 32 0xffffffff then
+      some .vecEraseCore
+    else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩], _,
       .seq (.callProg "t1"
               "_ZNSt6vectorIiSaIiEE8_M_eraseEN9__gnu_cxx17__normal_iteratorIPiS1_EE"
               ["t", "pos"])
@@ -920,11 +2102,32 @@ def matchFragLen2 : Func → Option FragKind
     -- `erase` forwarder: single-`callProg` delegation into
     -- `_M_erase` (`stdVecEraseFunc`).
     some .vecErase
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩], _,
+      .seq (.let_ "t" (.u 64)
+              (.uadd (.lit (.u64 zero))
+                (.s64diff (.var "pos") (.lit (.u64 zero2)))))
+      (.seq (.callRet "s"
+              "_ZNSt6vectorIiSaIiEE8_M_eraseEN9__gnu_cxx17__normal_iteratorIPiS1_EE"
+              ["t", "t"])
+        (.return_ (.var "s")))⟩ =>
+    -- Generic spelling (Step 1.7): base-offset let + `callRet`
+    -- delegation into `_M_erase`.
+    if zero == BitVec.ofNat 64 0 && zero2 == BitVec.ofNat 64 0 then
+      some .vecErase
+    else none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"x", .i 32, .owned⟩], _,
       .seq (.callProg "r"
               "_ZNSt6vectorIiSaIiEE12emplace_backIJiEEERiDpOT_"
               ["t", "x"])
         (.return_ (.var "r"))⟩ =>
+    some .vecPushBack
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"x", .i 32, .owned⟩], _,
+      .seq (.callRet "s"
+              "_ZNSt6vectorIiSaIiEE12emplace_backIJiEEERiDpOT_"
+              ["t", "x"])
+        (.return_ (.var "t"))⟩ =>
+    -- Generic spelling (Step 1.7): `callRet` delegation into
+    -- `emplace_back`, block returned directly.
     some .vecPushBack
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"x", .i 32, .owned⟩], _, body⟩ =>
     -- `emplace_back` composer: guard fused to `len`/`cap` + `.une`,
@@ -947,5 +2150,25 @@ def matchFragLen2 : Func → Option FragKind
                 ["t", "pos", "x"])
               (.return_ (.var "r")))))) =>
       if one == BitVec.ofNat 64 1 then some .vecEmplaceBack else none
+    | .seq (.let_ "t" .bool (.vgrowLen "t"))
+      (.seq (.let_ "t1" .bool (.vgrowCap "t"))
+      (.seq (.if_ (.une (.var "t") (.var "t1"))
+          (.seq (.vgrowSet "t" (.vgrowLen "t") (.var "x"))
+            (.seq (.assign "t"
+                (.vgrowSetLen "t" (.uadd (.vgrowLen "t")
+                  (.lit (.i32 one32)))))
+              .skip))
+          (.seq (.let_ "t2" (.u 64) (.vgrowLen "t"))
+            (.seq (.callProg "t"
+                "_ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_"
+                ["t", "t2", "x"])
+              .skip)))
+        (.return_ (.usub (.vgrowLen "t") (.lit (.i64 one64)))))) =>
+      -- Generic spelling (Step 1.7): materialized len/cap temps,
+      -- guard-if over construct-free fast arm (placement + finish
+      -- bump) and the realloc `callProg` slow arm.
+      if one32 == BitVec.ofNat 32 1 && one64 == BitVec.ofNat 64 1 then
+        some .vecEmplaceBack
+      else none
     | _ => none
   | _ => none

@@ -12,7 +12,7 @@
 --    u` push with `top/count` wrap counting; plus the mutable `at()`
 --    composer + the const `at()` composer + the fused
 --    `_M_range_check` guard + both `operator[]` leaves + the `size`
---    leaf) validates via `runModulePipeline` with NO oracle facts
+--    leaf) validates via `runModulePipelineNew` with NO oracle facts
 --    (uniqueness comes from the `nonnull + dereferenceable +
 --    noundef` attr triple, the M2a single-reference precedent) and
 --    emits byte-identical text to `tests/golden/VecDfs.lean` (entry)
@@ -52,7 +52,7 @@ def checkVecDfsPipeline : IO Nat := do
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected dfs_reachable: {msg}")
   | .ok [("_Z13dfs_reachableRKSt6vectorIiSaIiEERS1_S4_mm", gotEntry),
@@ -86,7 +86,7 @@ def checkVecDfsPipeline : IO Nat := do
 def checkRejectVecDfs (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecdfs: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -161,17 +161,17 @@ def main : IO Unit := do
   let c0 ← checkVecDfsPipeline
   passed := passed + c0
   let r1 ← checkRejectVecDfs "vddirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkMarkCountNotDfs
   passed := passed + r2
   let r3 ← checkDfsNotMarkCount
   passed := passed + r3
   let r4 ← checkRejectVecDfs "vdrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecDfs "vdbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECDFS-OK passed={passed}"
 

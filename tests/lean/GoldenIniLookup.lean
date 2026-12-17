@@ -12,7 +12,7 @@
 -- 1. Corpus pipeline: `tests/cir/ini_lookup.cir` (real CIRGen
 --    output: entry + `size` + checked `at()` leaves; the abort
 --    and throw declarations carry no bodies) validates via
---    `runModulePipeline` with ONE explicit `unknown` fact for
+--    `runModulePipelineNew` with ONE explicit `unknown` fact for
 --    the by-value entry (the M2b int-only-entry precedent; both
 --    leaves take the view `const&` with the single-reference
 --    triple, so they validate under synthetic `unknown`
@@ -40,7 +40,7 @@ def checkIniPipeline : IO Nat := do
   let wantEntry ← IO.FS.readFile "tests/golden/IniLookup.lean"
   let wantSize ← IO.FS.readFile "tests/golden/ViewSize.lean"
   let wantAt ← IO.FS.readFile "tests/golden/ViewAt.lean"
-  match runModulePipeline text [⟨iniEntryName, .unknown⟩] with
+  match runModulePipelineNew text [⟨iniEntryName, .unknown⟩] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected ini_lookup: {msg}")
   | .ok [(gotEntryName, gotEntry), (gotSizeName, gotSize),

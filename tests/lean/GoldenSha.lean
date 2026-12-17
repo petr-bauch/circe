@@ -24,7 +24,7 @@ def shaFact : OracleFact := ⟨"sha256_compress", .noalias⟩
 def checkShaPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/sha256_compress.cir"
   let want ← IO.FS.readFile "tests/golden/Sha256Compress.lean"
-  match runPipeline text shaFact with
+  match runPipelineNew text shaFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected sha256_compress: {msg}")
   | .ok got =>
@@ -38,7 +38,7 @@ def checkShaPipeline : IO Nat := do
 def checkShaRename : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/sha256_compress.cir"
   let renamed := text.replace "@sha256_compress(" "@shaX("
-  match runPipeline renamed ⟨"shaX", .noalias⟩ with
+  match runPipelineNew renamed ⟨"shaX", .noalias⟩ with
   | .error msg =>
     throw (IO.userError s!"renamed sha unexpectedly rejected: {msg}")
   | .ok got =>
@@ -53,7 +53,7 @@ def checkShaRename : IO Nat := do
 def checkRejectSha (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-sha: {name} unexpectedly accepted:\n{got}")
   | .error msg =>

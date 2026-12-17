@@ -12,7 +12,7 @@
 --    `nsw` adds, `at()` checked reads; plus the char mut-`at()`
 --    composer + the char `size` leaf + the char const-`at()`
 --    composer + the char `_M_range_check` guard + both char
---    `operator[]` leaves) validates via `runModulePipeline` with NO
+--    `operator[]` leaves) validates via `runModulePipelineNew` with NO
 --    oracle facts (uniqueness comes from the `nonnull +
 --    dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
@@ -55,7 +55,7 @@ def checkVecMarkCountCPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecCharRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecCharIndexMut.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecCharIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected mark_count_c: {msg}")
   | .ok [("_Z12mark_count_cRKSt6vectorIcSaIcEERS1_m", gotEntry),
@@ -89,7 +89,7 @@ def checkVecMarkCountCPipeline : IO Nat := do
 def checkRejectVecMarkCountC (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecmarkcountc: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -157,14 +157,14 @@ def main : IO Unit := do
   let c0 ← checkVecMarkCountCPipeline
   passed := passed + c0
   let r1 ← checkRejectVecMarkCountC "vmcdirect" advDirectIndexC .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r1
   let r2 ← checkIntNotCharMark
   passed := passed + r2
   let r3 ← checkCharNotIntMark
   passed := passed + r3
   let r4 ← checkRejectVecMarkCountC "vmcbare" advBareVecPtrC .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r4
   IO.println s!"GOLDENVECMARKCOUNTC-OK passed={passed}"
 

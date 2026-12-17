@@ -7,7 +7,7 @@
 --    output: one single-reference root, three writer allocas, two
 --    `nsw` adds consuming the `3`/`4` consts in order, L2-disjoint
 --    ranges over one F0-resolved address) validates via
---    `runModulePipeline` with NO oracle facts and emits byte-identical
+--    `runModulePipelineNew` with NO oracle facts and emits byte-identical
 --    text to `tests/golden/Reborrow34.lean`.
 -- 2. Rejection suite: wrong const (`3`/`5`, still
 --    sequential-writer-shaped — the deferred message, not admission),
@@ -28,7 +28,7 @@ def reborrowTriple : String :=
 def checkReborrow34Pipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/alias_reborrow34.cir"
   let want ← IO.FS.readFile "tests/golden/Reborrow34.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected reborrow34: {msg}")
   | .ok [("_Z16alias_reborrow34Ri", got)] =>
@@ -44,7 +44,7 @@ def checkReborrow34Pipeline : IO Nat := do
 def checkRejectReborrow34 (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-reborrow34: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -82,18 +82,18 @@ def main : IO Unit := do
   let r1 ← checkRejectReborrow34 "_Z16alias_reborrow34Ri"
     (corpus.replace "cir.const #cir.int<4> : !s32i"
       "cir.const #cir.int<5> : !s32i") .unknown
-    "out-of-subset" "sequential writers"
+    "outOfSubset" "sequential writers"
   passed := passed + r1
   -- Wrapping adds: the `nsw` pin is load-bearing — caught earlier
   -- by the wrapping-arithmetic guard.
   let r2 ← checkRejectReborrow34 "_Z16alias_reborrow34Ri"
     (corpus.replace "cir.add nsw" "cir.add") .unknown
-    "out-of-subset" "wrapping arithmetic"
+    "outOfSubset" "wrapping arithmetic"
   passed := passed + r2
   -- Bare root pointer without the attr triple.
   let r3 ← checkRejectReborrow34 "_Z16alias_reborrow34Ri"
     (corpus.replace reborrowTriple "{llvm.noundef}") .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r3
   -- Cross-exactness: the F1 entry is not 34-shaped and vice versa.
   let r4 ← checkShape34 "tests/cir/alias_reborrow.cir" "_Z14alias_reborrowRi"

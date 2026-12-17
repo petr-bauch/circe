@@ -24,7 +24,7 @@
 --    `cir.get_member` `[0]` key / `[1]` left / `[2]` right, no
 --    `cir.call`, no `malloc`/`free`/`new`/`delete`/`switch`/
 --    `try`/`unreachable`)
---    validates via `runModulePipeline` with the `noalias`
+--    validates via `runModulePipelineNew` with the `noalias`
 --    oracle fact and emits byte-identical text to
 --    `tests/golden/BstInorder.lean` (single-func module: the
 --    entry calls nothing, so there are no shared leaves).
@@ -45,7 +45,7 @@ def inorderFact : OracleFact := ⟨"bst_inorder", .noalias⟩
 def checkBstInorderPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/bst_inorder.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/BstInorder.lean"
-  match runModulePipeline text [inorderFact] with
+  match runModulePipelineNew text [inorderFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected bst_inorder: {msg}")
   | .ok [("bst_inorder", gotEntry)] =>

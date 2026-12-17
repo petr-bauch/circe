@@ -18,7 +18,7 @@
 --    2 plain `u64` adds, 1 `cir.sub` (the `w - 1`
 --    predecessor), 8 calls (two `size` + three const `at()`
 --    + three non-const `at()`))
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to
 --    `tests/golden/VecUniqueCopy.lean` (shared leaves —
 --    `size`, const/non-const `at()`, `_M_range_check`,
@@ -44,7 +44,7 @@ def checkUniqueCopyPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_unique_copy: {msg}")
   | .ok [("_Z15vec_unique_copyRKSt6vectorIiSaIiEERS1_", gotEntry),

@@ -222,6 +222,7 @@ inductive CExpr : Type
   | pair : CExpr → CExpr → CExpr
   | i32ofU64 : CExpr → CExpr
   | u64ofI32 : CExpr → CExpr
+  | u64ofU32 : CExpr → CExpr
   | mload : String → CExpr → CExpr
   | pgetNext : CExpr → CExpr
   | pgetVal : CExpr → CExpr

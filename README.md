@@ -19,7 +19,7 @@ See [docs/OVERVIEW.md](docs/OVERVIEW.md) for the current state and
 ## Where it stands
 
 Delivered slices are recorded in [docs/DELIVERED.md](docs/DELIVERED.md)
-(the gate is green at 707/707 jobs, 192 spec stubs). The four pillars
+(the gate is green at 708/708 jobs, 192 spec stubs). The four pillars
 are closed; the anchored milestones G / S / P5-close / U / C on top of
 them are delivered, milestone R (Dijkstra) is delivered through its
 kernel + facade + Bellman–Ford second consumer, and the compositional
@@ -130,7 +130,7 @@ tools/emit-cir.sh  # writes tests/cir/*.cir
 # gate — golden byte-diffs, typechecks, golden suites, differential
 # fuzz vs native (default 1000 trials), rejection suites, spec
 # stubs (192, each `#eval`'d `true`), and tactic-adoption checks.
-# Current head: 707/707 TEST-OK.
+# Current head: 708/708 TEST-OK.
 lake exe circe-test [trials]
 ```
 

@@ -30,7 +30,7 @@ def runNative (bin : String) (args : Array String) : IO String := do
 def checkLeafPipeline (name cir golden : String) : IO Nat := do
   let text ← IO.FS.readFile cir
   let want ← IO.FS.readFile golden
-  match runPipeline text ⟨name, .unknown⟩ with
+  match runPipelineNew text ⟨name, .unknown⟩ with
   | .error msg =>
     throw (IO.userError s!"leaf pipeline unexpectedly rejected {name}: {msg}")
   | .ok got =>

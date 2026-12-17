@@ -11,7 +11,7 @@
 --    (narrowed `(int)prev`), and advances, plus the two mutable
 --    `at()` composers + the fused `_M_range_check` guard + the
 --    `operator[]` leaf + the `size` leaf) validates via
---    `runModulePipeline` with NO oracle facts (uniqueness comes from
+--    `runModulePipelineNew` with NO oracle facts (uniqueness comes from
 --    the `nonnull + dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
 --    `tests/golden/VecListRev.lean` (entry) and the shared
@@ -49,7 +49,7 @@ def checkVecListRevPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected list_rev: {msg}")
   | .ok [("_Z8list_revRSt6vectorIiSaIiEES2_mm", gotEntry),
@@ -77,7 +77,7 @@ def checkVecListRevPipeline : IO Nat := do
 def checkRejectVecListRev (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-veclistrev: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -152,17 +152,17 @@ def main : IO Unit := do
   let c0 ← checkVecListRevPipeline
   passed := passed + c0
   let r1 ← checkRejectVecListRev "vbdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkMarkCountNotListRev
   passed := passed + r2
   let r3 ← checkListRevNotMarkCount
   passed := passed + r3
   let r4 ← checkRejectVecListRev "vbrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecListRev "vbbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECLISTREV-OK passed={passed}"
 

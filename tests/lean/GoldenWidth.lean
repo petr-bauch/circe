@@ -21,7 +21,7 @@ def checkWidthPipeline (verdicts : List OracleFact) (cir golden func : String) :
   let oracle ← match lookupOracle verdicts func with
     | none => throw (IO.userError s!"no oracle fact for {func}")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError s!"golden mismatch for {func}")
@@ -35,7 +35,7 @@ def checkWidthPipeline (verdicts : List OracleFact) (cir golden func : String) :
 def checkRejectWidth (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-width: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -73,13 +73,13 @@ def main : IO Unit := do
     "tests/golden/Addu64.lean" "addu64"
   passed := passed + c2
   let r1 ← checkRejectWidth "wmix" advWidthMix .unknown
-    "out-of-subset" "fragment"
+    "outOfSubset" "fragment"
   passed := passed + r1
   let r2 ← checkRejectWidth "wnsw" advMissingNsw64 .unknown
-    "out-of-subset" "nsw"
+    "outOfSubset" "nsw"
   passed := passed + r2
   let r3 ← checkRejectWidth "wsmall" advSmallWidth .unknown
-    "out-of-subset" "8/16-bit"
+    "outOfSubset" "8/16-bit"
   passed := passed + r3
   IO.println s!"GOLDENWIDTH-OK passed={passed}"
 

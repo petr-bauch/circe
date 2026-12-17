@@ -21,7 +21,7 @@
 --    `u64` adds, 6 calls (one `size` + two const `at()` + two
 --    non-const `at()` + one range check), no `cir.sub` /
 --    `cir.ternary` / `nsw` / `for` / `unreachable`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to
 --    `tests/golden/VecPartitionCopy.lean` (shared leaves —
 --    `size`, const/non-const `at()`, `_M_range_check`,
@@ -47,7 +47,7 @@ def checkPartitionCopyPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_partition_copy: {msg}")
   | .ok [("_Z18vec_partition_copyRKSt6vectorIiSaIiEERS1_S4_i", gotEntry),

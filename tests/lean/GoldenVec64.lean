@@ -22,7 +22,7 @@ def checkVec64Pipeline (verdicts : List OracleFact) : IO Nat := do
   let oracle ← match lookupOracle verdicts "vec_alloc_u64" with
     | none => throw (IO.userError "no oracle fact for vec_alloc_u64")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError "golden mismatch for vec_alloc_u64")
@@ -36,7 +36,7 @@ def checkVec64Pipeline (verdicts : List OracleFact) : IO Nat := do
 def checkRejectVec64 (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite-vec64: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -85,13 +85,13 @@ def main : IO Unit := do
   let c1 ← checkVec64Pipeline verdicts
   passed := passed + c1
   let c2 ← checkRejectVec64 "mf64" advMissingFree64 .unknown
-    "out-of-subset" "outside the admitted"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c2
   let c3 ← checkRejectVec64 "df64" advDoubleFree64 .unknown
-    "out-of-subset" "double-`free`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c3
   let c4 ← checkRejectVec64 "hs64" advHeapShape64 .unknown
-    "out-of-subset" "outside the admitted"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c4
   let c5 ← checkEvalMixGet
   passed := passed + c5

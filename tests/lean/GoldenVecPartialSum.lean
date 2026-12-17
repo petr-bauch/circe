@@ -11,7 +11,7 @@
 --    carries 1 alloca, loads, stores, one `cir.while`, `lt`
 --    guard, `sub` predecessor index, checked `add`, calls (one
 --    `size` + two non-const `at()`))
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecPartialSum.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -30,7 +30,7 @@ def checkPartialSumPipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_partial_sum: {msg}")
   | .ok [("_Z15vec_partial_sumRSt6vectorIiSaIiEE", gotEntry),

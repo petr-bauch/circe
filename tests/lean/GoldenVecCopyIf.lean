@@ -15,7 +15,7 @@
 --    9 `cir.store`, 2 plain `u64` adds, 4 `cir.call @` (one
 --    `size` + two const `at()` + one non-const `at()`), no
 --    `cir.ternary` / `nsw` / `for` / `unreachable`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecCopyIf.lean`
 --    (new entry; shared leaves — const `at()`, non-const `at()`,
 --    `_M_range_check`, const/non-const `operator[]`, `size` —
@@ -40,7 +40,7 @@ def checkCopyIfPipeline : IO Nat := do
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_copy_if: {msg}")
   | .ok [("_Z11vec_copy_ifRKSt6vectorIiSaIiEERS1_i", gotEntry),

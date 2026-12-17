@@ -27,7 +27,7 @@ namespace GoldenRejectCatalog
 def checkRejectCatalog (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-catalog: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -125,7 +125,7 @@ def main : IO Unit := do
     "outOfSubset" "unsigned division"
   passed := passed + c7
   let c8 ← checkRejectCatalog "srm" advSrem .unknown
-    "outOfSubset" "signed remainder"
+    "parse failed" "cir.rem"
   passed := passed + c8
   let c9 ← checkRejectCatalog "sbb" advSub .unknown
     "outOfSubset" "subtraction (`cir.sub`)"

@@ -410,7 +410,7 @@ a permanent non-goal.
 Per slice, the standing convention above. Per phase, additionally:
 
 - `lake build` clean and `lake exe circe-test` green (today
-  707/707) with the phase's new gate jobs included; no job is
+  708/708) with the phase's new gate jobs included; no job is
   narrowed, skipped, or deselected to reach green.
 - Held-out metrics re-reported: RobustBaseline accept rate,
   R-F1-style mutant accept rate at fixed subset, and, from

@@ -3,7 +3,7 @@
 -- gate → pair check → shape arms; see `Circe/Validator/Gate.lean`).
 --
 -- Run from the repo root: `lake env lean --run tests/lean/GoldenAliasProbe.lean`
--- Each row runs `runPipeline` on one real `.cir` file with a STATED
+-- Each row runs `runPipelineNew` on one real `.cir` file with a STATED
 -- advisory `OracleFact` (synthetic by construction — the probe pins
 -- oracle *policy*, mirroring `llvm.noalias` attr presence or an explicit
 -- "oracle abstains" `unknown`). Controls on already-admitted corpus
@@ -19,7 +19,7 @@ namespace GoldenAliasProbe
 def checkProbeReject (name cirFile : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let text ← IO.FS.readFile cirFile
-  match runPipeline text ⟨name, verdict⟩ with
+  match runPipelineNew text ⟨name, verdict⟩ with
   | .ok got =>
     throw (IO.userError s!"probe-alias: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -34,7 +34,7 @@ def checkProbeReject (name cirFile : String) (verdict : Verdict)
 def checkProbeAccept (name cirFile : String) (verdict : Verdict) :
     IO Nat := do
   let text ← IO.FS.readFile cirFile
-  match runPipeline text ⟨name, verdict⟩ with
+  match runPipelineNew text ⟨name, verdict⟩ with
   | .ok _ =>
     IO.println s!"PASS probe-alias {name} [admit]"
     pure 1
@@ -85,11 +85,11 @@ def main : IO Unit := do
   passed := passed + b6
   let b7 ← checkProbeReject "_Z19alias_readonly_pairRKiS0_"
     "tests/cir/alias_readonly_pair.cir" .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + b7
   let b8 ← checkProbeReject "_Z14alias_disjointv"
     "tests/cir/alias_disjoint.cir" .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + b8
   -- Escaping return rejects loudly (real-CIR escape control).
   let b9 ← checkProbeReject "_Z12alias_escapeRi"
@@ -99,7 +99,7 @@ def main : IO Unit := do
   -- Single-`&mut` free-function writer: oracle vacuous, shape novel.
   let b10 ← checkProbeReject "_Z14alias_incr_refRi"
     "tests/cir/alias_incr_ref.cir" .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + b10
   IO.println s!"GOLDENALIASPROBE-OK passed={passed}"
 

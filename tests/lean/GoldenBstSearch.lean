@@ -23,7 +23,7 @@
 --    from every linear list shape), one `#cir.ptr<null>`, no
 --    calls, no `malloc`/`free`, no `cir.sub`/`cir.mul`/
 --    `cir.ternary`/`nsw`/`for`/`switch`/`unreachable`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to
 --    `tests/golden/BstSearch.lean` (single-func module: the
 --    entry calls nothing, so there are no shared leaves).
@@ -39,7 +39,7 @@ namespace GoldenBstSearch
 def checkBstSearchPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/bst_search.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/BstSearch.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected bst_search: {msg}")
   | .ok [("bst_search", gotEntry)] =>

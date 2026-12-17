@@ -471,6 +471,12 @@ def memEvalExpr : CExpr → Env → Mem → Layout → Result Value
     | .ok (.i32 x) => .ok (.u64 (x.signExtend 64))
     | .ok _ => .error .AssertFail
     | .error e => .error e
+  | .u64ofU32 e, ρ, m, π =>
+    match memEvalExpr e ρ m π with
+    | .ok (.u32 x) => .ok (.u64 (x.zeroExtend 64))
+    | .ok (.i32 x) => .ok (.u64 (x.signExtend 64))
+    | .ok _ => .error .AssertFail
+    | .error e => .error e
 
 /-- Pure-expression agreement for closed shapes: `lit`/`var` hold by
     definition; binary operators agree once their discriminants are

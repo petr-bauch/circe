@@ -28,7 +28,7 @@ def checkLeakPipeline (verdicts : List OracleFact) : IO Nat := do
   let oracle ← match lookupOracle verdicts "vec_alloc_leak" with
     | none => throw (IO.userError "no oracle fact for vec_alloc_leak")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if !containsSubstr got "vec_alloc_leak_fwd" then
       throw (IO.userError "leak emission missing vec_alloc_leak_fwd")
@@ -62,7 +62,7 @@ def checkStripLeak (cir golden name : String) : IO Nat := do
   let text ← IO.FS.readFile cir
   let want ← IO.FS.readFile golden
   let oracle : OracleFact := ⟨name, .unknown⟩
-  match runPipeline (stripFreeLines text) oracle with
+  match runPipelineNew (stripFreeLines text) oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError s!"strip-leak {name}: emission differs from golden")
@@ -77,7 +77,7 @@ def checkPartialLeak : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/vec_copy_sum.cir"
   let want ← IO.FS.readFile "tests/golden/VecCopySum.lean"
   let oracle : OracleFact := ⟨"vec_copy_sum", .unknown⟩
-  match runPipeline (stripFirstFreeLine text) oracle with
+  match runPipelineNew (stripFirstFreeLine text) oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError "partial-leak vec_copy_sum: emission differs from golden")
@@ -91,7 +91,7 @@ def checkPartialLeak : IO Nat := do
 def checkRejectFD (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite-fd: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -132,7 +132,7 @@ def main : IO Unit := do
   let c6 ← checkPartialLeak
   passed := passed + c6
   let c7 ← checkRejectFD "dfd" advDoubleFreeFD .unknown
-    "out-of-subset" "double-`free`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c7
   let c8 ← checkTokenFD "double-free" (vecFree ⟨[1, 2], true⟩)
   passed := passed + c8

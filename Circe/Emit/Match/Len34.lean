@@ -102,8 +102,9 @@ import Circe.Emit.Match.Eq
 
 -- The structural match is near the compiler heartbeat limit (each arm
 -- splits the equation compilation); F1's arm needs headroom (H3's
--- heap arm pushed past 400000).
-set_option maxHeartbeats 800000 in
+-- heap arm pushed past 400000; the Step 1.7 generic union/difference
+-- spellings pushed past 800000).
+set_option maxHeartbeats 12800000 in
 /-- `matchFrag` arms keyed by parameter-list length (3-4).
     Disjoint by arity: an input has exactly one length, so only this
 group's arms can match it, in original relative order. -/
@@ -112,10 +113,41 @@ def matchFragLen34 : Func → Option FragKind
       ⟨"c", .bool, .owned⟩], _,
       .seq (.let_ "a" _ e1) rest⟩ =>
     if isCondPairBody e1 rest then some .condPair else none
+    -- Generic spelling (Step 1.7): temp-let load form; twin.
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩,
+        ⟨"q", .i 32, .pinnedCell⟩,
+        ⟨"c", .bool, .owned⟩],
+      .void,
+      (.seq (.if_ (.var "c") (.seq (.let_ "t" (.i 32) (.mload "p" (.lit (.u64 w0)))) (.mstore "p" (.lit (.u64 w1)) (.add (.var "t") (.lit (.i32 w2))))) .skip) (.seq (.let_ "t1" (.i 32) (.mload "q" (.lit (.u64 w3)))) (.seq (.mstore "q" (.lit (.u64 w4)) (.add (.var "t1") (.lit (.i32 w5)))) (.return_ (.lit (.u32 w6))))))⟩ =>
+    if w0 == BitVec.ofNat 64 0 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 32 1 &&
+        w3 == BitVec.ofNat 64 0 &&
+        w4 == BitVec.ofNat 64 0 &&
+        w5 == BitVec.ofNat 32 2 &&
+        w6 == BitVec.ofNat 32 0 then
+      some .aliasCond
+    else none
   | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩,
       ⟨"c", .bool, .owned⟩], _,
       .seq (.if_ (.var c) t .skip) rest⟩ =>
     if isAliasCondBody c t rest then some .aliasCond else none
+    -- Generic spelling (Step 1.7): temp-let load form; twin.
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩,
+        ⟨"q", .i 32, .pinnedCell⟩,
+        ⟨"c", .bool, .owned⟩,
+        ⟨"d", .bool, .owned⟩],
+      .void,
+      (.seq (.if_ (.var "c") (.seq (.let_ "t" (.i 32) (.mload "p" (.lit (.u64 w0)))) (.mstore "p" (.lit (.u64 w1)) (.add (.var "t") (.lit (.i32 w2))))) .skip) (.seq (.if_ (.var "d") (.seq (.let_ "t1" (.i 32) (.mload "q" (.lit (.u64 w3)))) (.mstore "q" (.lit (.u64 w4)) (.add (.var "t1") (.lit (.i32 w5))))) .skip) (.return_ (.lit (.u32 w6)))))⟩ =>
+    if w0 == BitVec.ofNat 64 0 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 32 1 &&
+        w3 == BitVec.ofNat 64 0 &&
+        w4 == BitVec.ofNat 64 0 &&
+        w5 == BitVec.ofNat 32 2 &&
+        w6 == BitVec.ofNat 32 0 then
+      some .aliasCond2
+    else none
   | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩,
       ⟨"c", .bool, .owned⟩, ⟨"d", .bool, .owned⟩], _,
       .seq (.if_ (.var c) t .skip) rest⟩ =>
@@ -203,6 +235,30 @@ def matchFragLen34 : Func → Option FragKind
     -- taken whole: the prelude spine binds checkable literals,
     -- the machine rides one fragment equation).
     match body with
+    -- Step 1.7 twin: generic slot-machine spelling (checked
+    -- `at()` guards before the prelude lets; rest by `beqStmt`).
+    | .seq (.if_ (.une (.viewLen "section") (.lit (.u64 s1))) .fail .skip)
+      (.seq (.if_ (.une (.viewLen "key") (.lit (.u64 s2))) .fail .skip)
+      (.seq (.if_ (.ult (.lit (.u64 g0)) (.viewLen "section")) .skip .fail)
+      (.seq (.if_ (.ult (.lit (.u64 g1)) (.viewLen "key")) .skip .fail)
+      (.seq (.let_ "sec" (.i 32) (.viewAt "section" (.lit (.u64 g2))))
+      (.seq (.let_ "want" (.i 32) (.viewAt "key" (.lit (.u64 g3))))
+      (.seq (.let_ "n" (.u 64) (.viewLen "text"))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 g4)))
+      (.seq (.let_ "state" (.i 32) (.lit (.i32 gs0)))
+      (.seq (.let_ "cur" (.i 32) (.lit (.i32 gc0)))
+      (.seq (.let_ "have" (.i 32) (.lit (.i32 gh0)))
+      (.seq (.let_ "kch" (.i 32) (.lit (.i32 gk0)))
+      rest))))))))))) =>
+      if s1 == BitVec.ofNat 64 1 && s2 == BitVec.ofNat 64 1 &&
+          g0 == BitVec.ofNat 64 0 && g1 == BitVec.ofNat 64 0 &&
+          g2 == BitVec.ofNat 64 0 && g3 == BitVec.ofNat 64 0 &&
+          g4 == BitVec.ofNat 64 0 &&
+          gs0 == BitVec.ofNat 32 0 && gc0 == BitVec.ofNat 32 0 &&
+          gh0 == BitVec.ofNat 32 0 && gk0 == BitVec.ofNat 32 0 &&
+          beqStmt rest iniLookupGenRest then
+        some .iniLookup
+      else none
     | .seq (.if_ (.une (.viewLen "section") (.lit (.u64 s1))) .fail .skip)
       (.seq (.if_ (.une (.viewLen "key") (.lit (.u64 s2))) .fail .skip)
       (.seq (.let_ "sec" (.i 32) (.viewAt "section" (.lit (.u64 z1))))
@@ -237,6 +293,16 @@ def matchFragLen34 : Func → Option FragKind
     some .vecAtSet
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .mutBorrow _⟩,
+        ⟨"i", .u 64, .owned⟩,
+        ⟨"x", .i 32, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.if_ (.ult (.var "i") (.stdVecLen "v")) .skip .fail)
+        (.seq (.vecSet "v" (.var "i") (.var "x"))
+          (.return_ (.var "v"))))⟩ =>
+    -- Step 1.7 inlined spelling: guard-if plus fallthrough body.
+    some .vecAtSet
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
         ⟨"lo", .u 64, .owned⟩,
         ⟨"hi", .u 64, .owned⟩],
       .struct "std::vector<int>" [.u 64, .u 64, .u 64],
@@ -251,6 +317,54 @@ def matchFragLen34 : Func → Option FragKind
                       (.assign "i"
                         (.uadd (.var "i") (.lit (.u64 1))))))))))
             (.return_ (.var "v")))))⟩ =>
+    some .vecSegReverse
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"lo", .u 64, .owned⟩,
+        ⟨"hi", .u 64, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.let_ "i" (.u 64) (.var "lo"))
+  (.seq
+    (.let_ "j" (.u 64) (.var "hi"))
+    (.seq
+      (.while_
+        (.ult (.var "i") (.var "j"))
+        (.seq
+          (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+          (.seq
+            (.if_ (.ult (.var "i") (.stdVecLen "v")) (.skip) (.fail))
+            (.seq
+              (.if_
+                (.ult
+                  (.usub (.var "j") (.lit (.u64 1)))
+                  (.stdVecLen "v"))
+                (.skip)
+                (.fail))
+              (.seq
+                (.if_ (.ult (.var "i") (.stdVecLen "v")) (.skip) (.fail))
+                (.seq
+                  (.vecSet
+                    "v"
+                    (.var "i")
+                    (.stdVecAt "v" (.usub (.var "j") (.lit (.u64 1)))))
+                  (.seq
+                    (.if_
+                      (.ult
+                        (.usub (.var "j") (.lit (.u64 1)))
+                        (.stdVecLen "v"))
+                      (.skip)
+                      (.fail))
+                    (.seq
+                      (.vecSet
+                        "v"
+                        (.usub (.var "j") (.lit (.u64 1)))
+                        (.var "t"))
+                      (.seq
+                        (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))
+                        (.assign "j" (.usub (.var "j") (.lit (.u64 1)))))))))))))
+      (.return_ (.var "v"))))⟩ =>
+    -- Generic guard-splice spelling (Step 1.7).
     some .vecSegReverse
   | ⟨_, [⟨"data", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
           .mutBorrow _⟩,
@@ -274,6 +388,35 @@ def matchFragLen34 : Func → Option FragKind
               (.seq (.assign "prev" (.var "cur"))
                 (.assign "cur" (.var "nxt_cur"))))))
           (.return_ (.var "prev"))))⟩ =>
+    some .vecListRev
+  | ⟨_, [⟨"data", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+          .mutBorrow _⟩,
+        ⟨"nxt", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+          .mutBorrow _⟩,
+        ⟨"head", .u 64, .owned⟩,
+        ⟨"n", .u 64, .owned⟩],
+      .u 64,
+      .seq
+  (.let_ "prev" (.u 64) (.var "n"))
+  (.seq
+    (.let_ "cur" (.u 64) (.var "head"))
+    (.seq
+      (.let_ "nxt_cur" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.while_
+          (.une (.var "cur") (.var "n"))
+          (.if_
+            (.ult (.var "cur") (.stdVecLen "nxt"))
+            (.seq
+              (.vecSet "nxt" (.var "cur") (.i32ofU64 (.var "prev")))
+              (.seq
+                (.assign "prev" (.var "cur"))
+                (.seq
+                  (.assign "nxt_cur" (.u64ofI32 (.stdVecAt "nxt" (.var "cur"))))
+                  (.assign "cur" (.u64ofI32 (.stdVecAt "nxt" (.var "cur")))))))
+            (.fail)))
+        (.return_ (.var "prev")))))⟩ =>
+    -- Generic spelling (Step 1.7): dependency-ordered tail assigns.
     some .vecListRev
   | ⟨_, [⟨"root", .struct "Node" [.i 32, .u 32], .owned⟩,
         ⟨"out", .struct "Node" [.i 32, .u 32], .owned⟩,
@@ -315,6 +458,13 @@ def matchFragLen34 : Func → Option FragKind
               .skip)))))
           (.return_ (.i32ofU64 (.var "n")))))))))⟩ =>
     some .bstInorder
+    -- Step 1.7 generic twin (`bstInorderBodyGen` fragments in
+    -- `Circe.Emit.BstInorder.Spine`).
+  | ⟨_, [⟨"root", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"out", .struct "Node" [.i 32, .u 32], .owned⟩,
+        ⟨"cap", .i 32, .owned⟩],
+      .i 32, body⟩ =>
+    if beqStmt body bstInorderBodyGen then some .bstInorder else none
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
@@ -359,6 +509,69 @@ def matchFragLen34 : Func → Option FragKind
                                           (.assign "k" (.uadd (.var "k") (.lit (.u64 v8)))))))
                         (.return_ (.var "out"))))))))⟩ =>
     some .vecMergeInto
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.let_ "i" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "j" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.let_ "k" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.while_
+          (.tif
+            (.ult (.var "i") (.stdVecLen "a"))
+            (.ult (.var "j") (.stdVecLen "b"))
+            (.lit (.b false)))
+          (.seq
+            (.if_
+              (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+              (.seq
+                (.if_ (.ult (.var "k") (.stdVecLen "out")) (.skip) (.fail))
+                (.seq (.vecSet "out" (.var "k") (.stdVecAt "a" (.var "i"))) (.skip)))
+              (.seq
+                (.if_ (.ult (.var "k") (.stdVecLen "out")) (.skip) (.fail))
+                (.seq (.vecSet "out" (.var "k") (.stdVecAt "b" (.var "j"))) (.skip))))
+            (.seq
+              (.assign "k" (.uadd (.var "k") (.lit (.u64 1))))
+              (.seq
+                (.assign
+                  "i"
+                  (.tif
+                    (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                    (.uadd (.var "i") (.lit (.u64 1)))
+                    (.var "i")))
+                (.assign
+                  "j"
+                  (.tif
+                    (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                    (.var "j")
+                    (.uadd (.var "j") (.lit (.u64 1)))))))))
+        (.seq
+          (.while_
+            (.ult (.var "i") (.stdVecLen "a"))
+            (.seq
+              (.if_ (.ult (.var "k") (.stdVecLen "out")) (.skip) (.fail))
+              (.seq
+                (.vecSet "out" (.var "k") (.stdVecAt "a" (.var "i")))
+                (.seq
+                  (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))
+                  (.assign "k" (.uadd (.var "k") (.lit (.u64 1))))))))
+          (.seq
+            (.while_
+              (.ult (.var "j") (.stdVecLen "b"))
+              (.seq
+                (.if_ (.ult (.var "k") (.stdVecLen "out")) (.skip) (.fail))
+                (.seq
+                  (.vecSet "out" (.var "k") (.stdVecAt "b" (.var "j")))
+                  (.seq
+                    (.assign "j" (.uadd (.var "j") (.lit (.u64 1))))
+                    (.assign "k" (.uadd (.var "k") (.lit (.u64 1))))))))
+            (.return_ (.var "out")))))))⟩ =>
+    -- Generic spelling (Step 1.7).
+    some .vecMergeInto
   | ⟨_, [⟨"in", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
@@ -376,6 +589,28 @@ def matchFragLen34 : Func → Option FragKind
                       (.lit (.u64 v0))))))
           (.return_ (.var "out"))))⟩ =>
     some .vecTransformAdd
+  | ⟨_, [⟨"in", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"c", .i 32, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
+        (.seq (.while_ (.ult (.var "i") (.stdVecLen "in"))
+                  (.seq (.if_ (.ult (.var "i") (.stdVecLen "out"))
+                              .skip .fail)
+                    (.seq (.vecSet "out" (.var "i")
+                              (.add (.stdVecAt "in" (.var "i"))
+                                (.var "c")))
+                      (.assign "i" (.uadd (.var "i")
+                        (.lit (.u64 v0)))))))
+          (.return_ (.var "out"))))⟩ =>
+    -- Generic guard-splice spelling (Step 1.7): the out-of-range
+    -- guard rides as `seq (if_ g skip fail) body` where the fused
+    -- arm spells `if_ g body fail`; same guard, same failure.
+    if z0 == BitVec.ofNat 64 0 && v0 == BitVec.ofNat 64 1 then
+      some .vecTransformAdd
+    else none
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
@@ -407,6 +642,66 @@ def matchFragLen34 : Func → Option FragKind
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
+      .u 64,
+      .seq
+  (.let_ "i" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "j" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.let_ "w" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.while_
+          (.tif
+            (.ult (.var "i") (.stdVecLen "a"))
+            (.ult (.var "j") (.stdVecLen "b"))
+            (.lit (.b false)))
+          (.seq
+            (.if_
+              (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+              (.skip)
+              (.seq
+                (.if_
+                  (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                  (.skip)
+                  (.seq
+                    (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                    (.seq (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i"))) (.skip))))
+                (.skip)))
+            (.seq
+              (.assign
+                "w"
+                (.tif
+                  (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                  (.var "w")
+                  (.tif
+                    (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                    (.var "w")
+                    (.uadd (.var "w") (.lit (.u64 1))))))
+              (.seq
+                (.assign
+                  "i"
+                  (.tif
+                    (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                    (.uadd (.var "i") (.lit (.u64 1)))
+                    (.tif
+                      (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                      (.var "i")
+                      (.uadd (.var "i") (.lit (.u64 1))))))
+                (.assign
+                  "j"
+                  (.tif
+                    (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                    (.var "j")
+                    (.tif
+                      (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                      (.uadd (.var "j") (.lit (.u64 1)))
+                      (.uadd (.var "j") (.lit (.u64 1))))))))))
+        (.return_ (.var "w")))))⟩ =>
+    -- Generic spelling (Step 1.7).
+    some .vecIntersect
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"b", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩],
       .u 64, body⟩ =>
     -- P2-M14/M15 sorted-range union/difference: three cursor
     -- lets, the two-cursor main scan, then the survivor drain(s),
@@ -416,6 +711,141 @@ def matchFragLen34 : Func → Option FragKind
     -- `Circe.Emit.VecUnion` / `Circe.Emit.VecDifference`
     -- fragments.
     match body with
+    -- Generic spellings (Step 1.7): guard-splice bodies.
+    | .seq
+      (.let_ "i" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.let_ "j" (.u 64) (.lit (.u64 0)))
+        (.seq
+          (.let_ "w" (.u 64) (.lit (.u64 0)))
+          (.seq
+            (.while_
+              (.tif
+                (.ult (.var "i") (.stdVecLen "a"))
+                (.ult (.var "j") (.stdVecLen "b"))
+                (.lit (.b false)))
+              (.seq
+                (.if_
+                  (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                  (.seq
+                    (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                    (.seq (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i"))) (.skip)))
+                  (.seq
+                    (.if_
+                      (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                      (.seq
+                        (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                        (.seq (.vecSet "out" (.var "w") (.stdVecAt "b" (.var "j"))) (.skip)))
+                      (.seq
+                        (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                        (.seq (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i"))) (.skip))))
+                    (.skip)))
+                (.seq
+                  (.assign
+                    "w"
+                    (.tif
+                      (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                      (.uadd (.var "w") (.lit (.u64 1)))
+                      (.tif
+                        (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                        (.uadd (.var "w") (.lit (.u64 1)))
+                        (.uadd (.var "w") (.lit (.u64 1))))))
+                  (.seq
+                    (.assign
+                      "i"
+                      (.tif
+                        (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                        (.uadd (.var "i") (.lit (.u64 1)))
+                        (.tif
+                          (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                          (.var "i")
+                          (.uadd (.var "i") (.lit (.u64 1))))))
+                    (.assign
+                      "j"
+                      (.tif
+                        (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                        (.var "j")
+                        (.tif
+                          (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                          (.uadd (.var "j") (.lit (.u64 1)))
+                          (.uadd (.var "j") (.lit (.u64 1))))))))))
+            (.seq
+              (.while_
+                (.ult (.var "i") (.stdVecLen "a"))
+                (.seq
+                  (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                  (.seq
+                    (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i")))
+                    (.seq
+                      (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))
+                      (.assign "w" (.uadd (.var "w") (.lit (.u64 1))))))))
+              (.seq
+                (.while_
+                  (.ult (.var "j") (.stdVecLen "b"))
+                  (.seq
+                    (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                    (.seq
+                      (.vecSet "out" (.var "w") (.stdVecAt "b" (.var "j")))
+                      (.seq
+                        (.assign "j" (.uadd (.var "j") (.lit (.u64 1))))
+                        (.assign "w" (.uadd (.var "w") (.lit (.u64 1))))))))
+                (.return_ (.var "w"))))))) => some .vecUnion
+    | .seq
+      (.let_ "i" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.let_ "j" (.u 64) (.lit (.u64 0)))
+        (.seq
+          (.let_ "w" (.u 64) (.lit (.u64 0)))
+          (.seq
+            (.while_
+              (.tif
+                (.ult (.var "i") (.stdVecLen "a"))
+                (.ult (.var "j") (.stdVecLen "b"))
+                (.lit (.b false)))
+              (.seq
+                (.if_
+                  (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                  (.seq
+                    (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                    (.seq (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i"))) (.skip)))
+                  (.skip))
+                (.seq
+                  (.assign
+                    "w"
+                    (.tif
+                      (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                      (.uadd (.var "w") (.lit (.u64 1)))
+                      (.var "w")))
+                  (.seq
+                    (.assign
+                      "i"
+                      (.tif
+                        (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                        (.uadd (.var "i") (.lit (.u64 1)))
+                        (.tif
+                          (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                          (.var "i")
+                          (.uadd (.var "i") (.lit (.u64 1))))))
+                    (.assign
+                      "j"
+                      (.tif
+                        (.slt (.stdVecAt "a" (.var "i")) (.stdVecAt "b" (.var "j")))
+                        (.var "j")
+                        (.tif
+                          (.slt (.stdVecAt "b" (.var "j")) (.stdVecAt "a" (.var "i")))
+                          (.uadd (.var "j") (.lit (.u64 1)))
+                          (.uadd (.var "j") (.lit (.u64 1))))))))))
+            (.seq
+              (.while_
+                (.ult (.var "i") (.stdVecLen "a"))
+                (.seq
+                  (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+                  (.seq
+                    (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "i")))
+                    (.seq
+                      (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))
+                      (.assign "w" (.uadd (.var "w") (.lit (.u64 1))))))))
+              (.return_ (.var "w")))))) => some .vecDifference
     | .seq (.let_ "i" (.u 64) (.lit (.u64 z0)))
         (.seq (.let_ "j" (.u 64) (.lit (.u64 z1)))
         (.seq (.let_ "w" (.u 64) (.lit (.u64 z2)))
@@ -455,6 +885,35 @@ def matchFragLen34 : Func → Option FragKind
             (.return_ (.var "w")))))⟩ =>
     some .vecCopyIf
   | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"out", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"x", .i 32, .owned⟩],
+      .u 64,
+      .seq
+  (.let_ "r" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "w" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.while_
+        (.ult (.var "r") (.stdVecLen "a"))
+        (.seq
+          (.if_
+            (.une (.stdVecAt "a" (.var "r")) (.var "x"))
+            (.seq
+              (.if_ (.ult (.var "w") (.stdVecLen "out")) (.skip) (.fail))
+              (.vecSet "out" (.var "w") (.stdVecAt "a" (.var "r"))))
+            (.skip))
+          (.seq
+            (.assign
+              "w"
+              (.tif
+                (.une (.stdVecAt "a" (.var "r")) (.var "x"))
+                (.uadd (.var "w") (.lit (.u64 1)))
+                (.var "w")))
+            (.assign "r" (.uadd (.var "r") (.lit (.u64 1)))))))
+      (.return_ (.var "w"))))⟩ =>
+    -- Generic guard-splice + tif-union spelling (Step 1.7).
+    some .vecCopyIf
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
         ⟨"yes", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"no", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"pivot", .i 32, .owned⟩],
@@ -483,6 +942,47 @@ def matchFragLen34 : Func → Option FragKind
         v0.toNat == 1 && v1.toNat == 1 && v2.toNat == 1 then
       some .vecPartitionCopy
     else none
+  | ⟨_, [⟨"a", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .sharedBorrow⟩,
+        ⟨"yes", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"no", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"pivot", .i 32, .owned⟩],
+      .u 64,
+      .seq
+  (.let_ "r" (.u 64) (.lit (.u64 0)))
+  (.seq
+    (.let_ "wYes" (.u 64) (.lit (.u64 0)))
+    (.seq
+      (.let_ "wNo" (.u 64) (.lit (.u64 0)))
+      (.seq
+        (.while_
+          (.ult (.var "r") (.stdVecLen "a"))
+          (.seq
+            (.if_
+              (.slt (.stdVecAt "a" (.var "r")) (.var "pivot"))
+              (.seq
+                (.if_ (.ult (.var "wYes") (.stdVecLen "yes")) (.skip) (.fail))
+                (.seq (.vecSet "yes" (.var "wYes") (.stdVecAt "a" (.var "r"))) (.skip)))
+              (.seq
+                (.if_ (.ult (.var "wNo") (.stdVecLen "no")) (.skip) (.fail))
+                (.seq (.vecSet "no" (.var "wNo") (.stdVecAt "a" (.var "r"))) (.skip))))
+            (.seq
+              (.assign
+                "wYes"
+                (.tif
+                  (.slt (.stdVecAt "a" (.var "r")) (.var "pivot"))
+                  (.uadd (.var "wYes") (.lit (.u64 1)))
+                  (.var "wYes")))
+              (.seq
+                (.assign
+                  "wNo"
+                  (.tif
+                    (.slt (.stdVecAt "a" (.var "r")) (.var "pivot"))
+                    (.var "wNo")
+                    (.uadd (.var "wNo") (.lit (.u64 1)))))
+                (.assign "r" (.uadd (.var "r") (.lit (.u64 1))))))))
+        (.return_ (.var "wYes")))))⟩ =>
+    -- Generic spelling (Step 1.7).
+    some .vecPartitionCopy
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
         ⟨"lo", .u 64, .owned⟩,
         ⟨"hi", .u 64, .owned⟩],
@@ -537,6 +1037,98 @@ def matchFragLen34 : Func → Option FragKind
         r0 == BitVec.ofNat 64 1 then
       some .vecQuicksort
     else none
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64], .mutBorrow _⟩,
+        ⟨"lo", .u 64, .owned⟩,
+        ⟨"hi", .u 64, .owned⟩],
+      .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+      .seq
+  (.if_
+    (.tif (.ult (.var "lo") (.var "hi")) (.lit (.b false)) (.lit (.b true)))
+    (.return_ (.var "v"))
+    (.skip))
+  (.seq
+    (.let_ "t" (.bool) (.usub (.var "hi") (.var "lo")))
+    (.seq
+      (.if_
+        (.ult (.var "t") (.lit (.u64 2)))
+        (.return_ (.var "v"))
+        (.skip))
+      (.seq
+        (.if_
+          (.ult (.usub (.var "hi") (.lit (.u64 1))) (.stdVecLen "v"))
+          (.skip)
+          (.fail))
+        (.seq
+          (.let_
+            "pivot"
+            (.i 32)
+            (.stdVecAt "v" (.usub (.var "hi") (.lit (.u64 1)))))
+          (.seq
+            (.let_ "s" (.u 64) (.var "lo"))
+            (.seq
+              (.let_ "i" (.u 64) (.var "lo"))
+              (.seq
+                (.while_
+                  (.ult (.var "i") (.usub (.var "hi") (.lit (.u64 1))))
+                  (.seq
+                    (.let_ "t" (.i 32) (.stdVecAt "v" (.var "i")))
+                    (.seq
+                      (.if_ (.ult (.var "i") (.stdVecLen "v")) (.skip) (.fail))
+                      (.seq
+                        (.let_ "t1" (.i 32) (.stdVecAt "v" (.var "i")))
+                        (.seq
+                          (.if_
+                            (.slt (.var "t1") (.var "pivot"))
+                            (.seq
+                              (.if_ (.ult (.var "i") (.stdVecLen "v")) (.skip) (.fail))
+                              (.seq
+                                (.if_ (.ult (.var "s") (.stdVecLen "v")) (.skip) (.fail))
+                                (.seq
+                                  (.if_ (.ult (.var "i") (.stdVecLen "v")) (.skip) (.fail))
+                                  (.seq
+                                    (.vecSet "v" (.var "i") (.stdVecAt "v" (.var "s")))
+                                    (.seq
+                                      (.if_ (.ult (.var "s") (.stdVecLen "v")) (.skip) (.fail))
+                                      (.vecSet "v" (.var "s") (.var "t")))))))
+                            (.skip))
+                          (.seq
+                            (.assign
+                              "s"
+                              (.tif
+                                (.slt (.var "t1") (.var "pivot"))
+                                (.uadd (.var "s") (.lit (.u64 1)))
+                                (.var "s")))
+                            (.assign "i" (.uadd (.var "i") (.lit (.u64 1))))))))))
+                (.seq
+                  (.if_ (.ult (.var "s") (.stdVecLen "v")) (.skip) (.fail))
+                  (.seq
+                    (.if_
+                      (.ult
+                        (.usub (.var "hi") (.lit (.u64 1)))
+                        (.stdVecLen "v"))
+                      (.skip)
+                      (.fail))
+                    (.seq
+                      (.vecSet
+                        "v"
+                        (.usub (.var "hi") (.lit (.u64 1)))
+                        (.stdVecAt "v" (.var "s")))
+                      (.seq
+                        (.if_ (.ult (.var "s") (.stdVecLen "v")) (.skip) (.fail))
+                        (.seq
+                          (.vecSet "v" (.var "s") (.var "pivot"))
+                          (.seq
+                            (.callProg "v" "_Z13vec_quicksortRSt6vectorIiSaIiEEmm" ["v", "lo", "s"])
+                            (.seq
+                              (.let_
+                                "t2"
+                                (.u 64)
+                                (.uadd (.var "s") (.lit (.u64 1))))
+                              (.seq
+                                (.callProg "v" "_Z13vec_quicksortRSt6vectorIiSaIiEEmm" ["v", "t2", "hi"])
+                                (.return_ (.var "v")))))))))))))))))⟩ =>
+    -- Generic callProg-threading spelling (Step 1.7).
+    some .vecQuicksort
   | ⟨_, [⟨"m", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"vis", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
@@ -562,6 +1154,37 @@ def matchFragLen34 : Func → Option FragKind
     else none
   | ⟨_, [⟨"m", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
+        ⟨"vis", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"u", .u 64, .owned⟩], _,
+      .seq (.if_ (.ult (.var "u") (.stdVecLen "vis")) .skip .fail)
+      (.seq (.vecSet "vis" (.var "u") (.lit (.i32 one32)))
+      (.seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "v" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "v") (.stdVecLen "vis"))
+              (.if_ (.ult (.var "v") (.stdVecLen "m"))
+                  (.seq (.if_ (.une (.stdVecAt "m" (.var "v"))
+                                (.lit (.i32 mz)))
+                            .skip .skip)
+                    (.seq (.assign "t"
+                            (.tif (.une (.stdVecAt "m" (.var "v"))
+                                    (.lit (.i32 mz2)))
+                              (.add (.var "t") (.stdVecAt "vis" (.var "v")))
+                              (.var "t")))
+                      (.assign "v" (.uadd (.var "v") (.lit (.u64 one))))))
+                  .fail))
+            (.return_ (.var "t"))))))⟩ =>
+    -- Generic guard-splice + tif-union spelling (Step 1.7): seed
+    -- guard as `seq` prefix, the `m` range guard spliced around
+    -- the body (loud on the same short-`m` inputs the template's
+    -- evaluator read rejects), accumulate as `tif` assign.
+    if one32 == BitVec.ofNat 32 1 && t0 == BitVec.ofNat 32 0 &&
+        i0 == BitVec.ofNat 64 0 && mz == BitVec.ofNat 32 0 &&
+        mz2 == mz && one == BitVec.ofNat 64 1 then
+      some .vecMarkCount
+    else none
+  | ⟨_, [⟨"m", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
         ⟨"ncols", .u 64, .owned⟩,
         ⟨"i", .u 64, .owned⟩,
         ⟨"j", .u 64, .owned⟩], _,
@@ -571,6 +1194,17 @@ def matchFragLen34 : Func → Option FragKind
           (.uadd (.umul (.var "i") (.var "ncols")) (.var "j"))))
         .fail⟩ =>
     some .vecMatAt
+  | ⟨_, [⟨"m", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"ncols", .u 64, .owned⟩,
+        ⟨"i", .u 64, .owned⟩,
+        ⟨"j", .u 64, .owned⟩], _,
+      .seq (.let_ "t" (.u 64) (.umul (.var "i") (.var "ncols")))
+        (.seq (.if_ (.ult (.uadd (.var "t") (.var "j")) (.stdVecLen "m"))
+                  .skip .fail)
+          (.return_ (.stdVecAt "m" (.uadd (.var "t") (.var "j")))))⟩ =>
+    -- Generic ANF-temp + guard-if spelling (Step 1.7).
+    some .vecMatAt
   | ⟨_, [⟨"st", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .mutBorrow _⟩,
         ⟨"top", .u 64, .owned⟩,
@@ -579,6 +1213,15 @@ def matchFragLen34 : Func → Option FragKind
         (.seq (.vecSet "st" (.var "top") (.var "x"))
           (.return_ (.var "st")))
         .fail⟩ =>
+    some .vecStackPush
+  | ⟨_, [⟨"st", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .mutBorrow _⟩,
+        ⟨"top", .u 64, .owned⟩,
+        ⟨"x", .i 32, .owned⟩], _,
+      .seq (.if_ (.ult (.var "top") (.stdVecLen "st")) .skip .fail)
+        (.seq (.vecSet "st" (.var "top") (.var "x"))
+          (.return_ (.uadd (.var "top") (.lit (.u64 one)))))⟩ =>
+    -- Generic guard-if + advanced-cursor spelling (Step 1.7).
     some .vecStackPush
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"p", .u 64, .owned⟩,
          ⟨"v", .i 32, .owned⟩], _,
@@ -628,6 +1271,58 @@ def matchFragLen34 : Func → Option FragKind
     else none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
          ⟨"x", .i 32, .owned⟩], _,
+      .seq (.vgrowSet "t" (.vgrowLen "t")
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg1)))))
+      (.seq (.assign "t"
+              (.vgrowSetLen "t" (.uadd (.vgrowLen "t")
+                (.lit (.i32 one32)))))
+      (.seq (.let_ "t" (.u 64)
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg2)))))
+      (.seq (.let_ "t1" (.u 64)
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg1b)))))
+      (.seq (.callRet "s" "_ZSt13move_backwardIPiS0_ET0_T_S2_S1_"
+              ["pos", "t", "t1"])
+        (.return_ (.var "t"))))))⟩ =>
+    -- Generic spelling (Step 1.7): construct-at-finish spliced
+    -- (`callProg` inlined: placement + finish bump), `base`/
+    -- `deref` spliced to the offset var, `move_backward` callRet.
+    if neg1 == BitVec.ofNat 32 1 && neg2 == BitVec.ofNat 32 2 &&
+        neg1b == BitVec.ofNat 32 1 && one32 == BitVec.ofNat 32 1 then
+      some .vecInsertAux
+    else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
+         ⟨"x", .i 32, .owned⟩], _,
+      .seq (.let_ "t" (.u 64) (.vgrowLen "t"))
+      (.seq (.let_ "t1" (.u 64)
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg1)))))
+      (.seq (.callProg "t"
+              "_ZNSt16allocator_traitsISaIiEE9constructIiJiEEEvRS0_PT_DpOT0_"
+              ["t", "t", "t1"])
+      (.seq (.assign "t"
+              (.vgrowSetLen "t" (.uadd (.vgrowLen "t")
+                (.lit (.i32 one32)))))
+      (.seq (.callRet "s"
+              "_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEE4baseEv"
+              ["pos"])
+      (.seq (.let_ "t2" (.u 64)
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg2)))))
+      (.seq (.let_ "t3" (.u 64)
+              (.uadd (.vgrowLen "t") (.neg (.lit (.i32 neg1b)))))
+      (.seq (.callRet "s" "_ZSt13move_backwardIPiS0_ET0_T_S2_S1_"
+              ["s", "t2", "t3"])
+      (.seq (.callRet "s"
+              "_ZNK9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEdeEv"
+              ["pos"])
+      (.seq (.vgrowSet "t" (.var "pos") (.var "x"))
+        (.return_ (.var "t")))))))))))⟩ =>
+    -- Generic spelling (Step 1.7): construct-at-finish `callProg` +
+    -- finish bump + `base`/`move_backward`/`deref` callRet chain.
+    if neg1 == BitVec.ofNat 32 1 && neg2 == BitVec.ofNat 32 2 &&
+        neg1b == BitVec.ofNat 32 1 && one32 == BitVec.ofNat 32 1 then
+      some .vecInsertAux
+    else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
+         ⟨"x", .i 32, .owned⟩], _,
       .seq (.let_ "len" (.u 64) (.vgrowLen "t"))
       (.if_ (.ult (.var "len") (.vgrowCap "t"))
         (.if_ (.ueq (.var "pos") (.var "len"))
@@ -650,12 +1345,60 @@ def matchFragLen34 : Func → Option FragKind
     if one == BitVec.ofNat 64 1 then some .vecInsertRval else none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
          ⟨"x", .i 32, .owned⟩], _,
+      .seq (.let_ "t" .bool (.vgrowLen "t"))
+      (.seq (.let_ "t1" .bool (.vgrowCap "t"))
+      (.seq (.if_ (.une (.var "t") (.var "t1"))
+          (.seq (.let_ "t2" (.u 64) (.vgrowLen "t"))
+            (.seq (.callRet "s"
+                    "_ZN9__gnu_cxxeqIPKiSt6vectorIiSaIiEEEEbRKNS_17__normal_iteratorIT_T0_EESB_"
+                    ["pos", "t2"])
+              (.seq (.if_ (.var "s")
+                  (.seq (.vgrowSet "t" (.vgrowLen "t") (.var "x"))
+                    (.seq (.assign "t"
+                        (.vgrowSetLen "t" (.uadd (.vgrowLen "t")
+                          (.lit (.i32 one32)))))
+                      .skip))
+                  (.seq (.let_ "t3" (.u 64)
+                          (.uadd (.lit (.u64 zero))
+                            (.s64diff (.var "pos") (.lit (.u64 zero2)))))
+                    (.seq (.callProg "t"
+                            "_ZNSt6vectorIiSaIiEE13_M_insert_auxIiEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEOT_"
+                            ["t", "t3", "x"])
+                      .skip)))
+                .skip)))
+          (.seq (.let_ "t2" (.u 64)
+                  (.uadd (.lit (.u64 zero3))
+                    (.s64diff (.var "pos") (.lit (.u64 zero4)))))
+            (.seq (.callProg "t"
+                    "_ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_"
+                    ["t", "t2", "x"])
+              .skip)))
+        (.return_ (.s64diff (.var "pos") (.lit (.u64 zero5))))))⟩ =>
+    -- Generic spelling (Step 1.7): materialized len/cap temps,
+    -- `une` guard + `eq` callRet routing (construct-at-finish fast
+    -- arm, `_M_insert_aux` / `_M_realloc_insert` `callProg` arms).
+    if one32 == BitVec.ofNat 32 1 && zero == BitVec.ofNat 64 0 &&
+        zero2 == BitVec.ofNat 64 0 && zero3 == BitVec.ofNat 64 0 &&
+        zero4 == BitVec.ofNat 64 0 && zero5 == BitVec.ofNat 64 0 then
+      some .vecInsertRval
+    else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
+         ⟨"x", .i 32, .owned⟩], _,
       .seq (.callProg "t1"
               "_ZNSt6vectorIiSaIiEE14_M_insert_rvalEN9__gnu_cxx17__normal_iteratorIPKiS1_EEOi"
               ["t", "pos", "x"])
         (.return_ (.var "t1"))⟩ =>
     -- `insert` forwarder: single-`callProg` delegation into
     -- `_M_insert_rval` (`stdVecInsertFunc`).
+    some .vecInsert
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
+         ⟨"x", .i 32, .owned⟩], _,
+      .seq (.callRet "s"
+              "_ZNSt6vectorIiSaIiEE14_M_insert_rvalEN9__gnu_cxx17__normal_iteratorIPKiS1_EEOi"
+              ["t", "pos", "x"])
+        (.return_ (.var "s"))⟩ =>
+    -- Generic spelling (Step 1.7): `callRet` delegation into
+    -- `_M_insert_rval`.
     some .vecInsert
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"first", .u 64, .owned⟩,
          ⟨"last", .u 64, .owned⟩, ⟨"result", .u 64, .owned⟩], _,
@@ -672,6 +1415,85 @@ def matchFragLen34 : Func → Option FragKind
     if zero == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 then
       some .vecShiftDown
     else none
+  | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"first", .u 64, .owned⟩,
+         ⟨"last", .u 64, .owned⟩, ⟨"result", .u 64, .owned⟩], _, body⟩ =>
+    -- Generic spellings (Step 1.7): guarded-memmove leaf + the
+    -- `move_backward` delegation chain (callee-pinned).
+    match body with
+    | .seq (.if_ (.s64diff (.var "first") (.var "t"))
+          (.seq (.let_ "t" (.i 64) (.s64diff (.var "first") (.var "t")))
+            (.seq (.let_ "t1" (.i 64) (.s64diff (.var "first") (.var "t")))
+              (.seq (.let_ "t2" (.u 64) (.u64ofI64 (.var "t1")))
+                (.seq (.let_ "t3" (.u 64) (.var "t2"))
+                  (.while_ (.ult (.lit (.u64 zero)) (.var "t3"))
+                    (.seq (.assign "t3" (.usub (.var "t3")
+                            (.lit (.u64 one))))
+                      (.vgrowSet "t"
+                        (.uadd (.idx "last" (.neg (.var "t"))) (.var "t3"))
+                        (.vgrowAt "t" (.uadd (.var "t") (.var "t3"))))))))))
+          .skip)
+        (.seq (.let_ "t4" (.i 64) (.s64diff (.var "first") (.var "t")))
+          (.return_ (.idx "last" (.neg (.var "t4"))))) =>
+      if zero == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 then
+        some .vecShiftBack
+      else none
+    | .seq (.callRet "s"
+          "_ZSt22__copy_move_backward_aILb1EPiS0_ET1_T0_S2_S1_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftBack
+    | .seq (.callRet "s"
+          "_ZSt23__copy_move_backward_a1ILb1EPiS0_ET1_T0_S2_S1_"
+          ["t", "first", "last"])
+        (.return_ (.var "res")) =>
+      some .vecShiftBack
+    | .seq (.callRet "s"
+          "_ZSt23__copy_move_backward_a2ILb1EPiS0_ET1_T0_S2_S1_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftBack
+    | .seq (.callRet "s"
+          "_ZNSt20__copy_move_backwardILb1ELb1ESt26random_access_iterator_tagE13__copy_move_bIiEEPT_PKS3_S6_S4_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftBack
+    | .seq (.if_ (.s64diff (.var "first") (.var "t"))
+          (.seq (.let_ "t" (.i 64) (.s64diff (.var "first") (.var "t")))
+            (.seq (.let_ "t1" (.u 64) (.u64ofI64 (.var "t")))
+              (.seq (.let_ "t2" (.u 64) (.lit (.u64 zero)))
+                (.while_ (.ult (.var "t2") (.var "t1"))
+                  (.seq (.vgrowSet "t"
+                          (.uadd (.var "last") (.var "t2"))
+                          (.vgrowAt "t" (.uadd (.var "t") (.var "t2"))))
+                    (.assign "t2" (.uadd (.var "t2")
+                      (.lit (.u64 one)))))))))
+          .skip)
+        (.return_ (.idx "last" (.s64diff (.var "first") (.var "t")))) =>
+      if zero == BitVec.ofNat 64 0 && one == BitVec.ofNat 64 1 then
+        some .vecShiftDown
+      else none
+    | .seq (.callRet "s"
+          "_ZSt13__copy_move_aILb1EN9__gnu_cxx17__normal_iteratorIPiSt6vectorIiSaIiEEEES6_ET1_T0_S8_S7_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftDown
+    | .seq (.callRet "s"
+          "_ZSt14__copy_move_a1ILb1EPiS0_ET1_T0_S2_S1_"
+          ["t", "first", "last"])
+        (.return_ (.uadd (.var "last")
+          (.s64diff (.var "res") (.var "last")))) =>
+      some .vecShiftDown
+    | .seq (.callRet "s"
+          "_ZSt14__copy_move_a2ILb1EPiS0_ET1_T0_S2_S1_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftDown
+    | .seq (.callRet "s"
+          "_ZNSt11__copy_moveILb1ELb1ESt26random_access_iterator_tagE8__copy_mIiEEPT_PKS3_S6_S4_"
+          ["t", "first", "last"])
+        (.return_ (.var "s")) =>
+      some .vecShiftDown
+    | _ => none
   | ⟨_, [⟨"t", .vecBlock, .owned⟩, ⟨"pos", .u 64, .owned⟩,
          ⟨"x", .i 32, .owned⟩], _, body⟩ =>
     -- `_M_realloc_insert` composer: the 8-site growth composition
@@ -705,6 +1527,43 @@ def matchFragLen34 : Func → Option FragKind
               ["t", "capOld"])
             (.return_ (.vgrowSetLen "tC2" (.var "lenNew"))))))))))))))))) =>
       if one == BitVec.ofNat 64 1 && zero == BitVec.ofNat 64 0 then
+        some .vecGrowRealloc
+      else none
+    | .seq (.let_ "t" (.u 64) (.lit (.u64 one)))
+      (.seq (.callRet "s"
+              "_ZNKSt6vectorIiSaIiEE12_M_check_lenEmPKc" ["t", "t", ""])
+      (.seq (.let_ "t1" (.i 64)
+              (.s64diff (.var "pos") (.lit (.u64 zero))))
+      (.seq (.callRet "s" "_ZNSt12_Vector_baseIiSaIiEE11_M_allocateEm"
+              ["t", "s"])
+      (.seq (.vgrowSet "t"
+              (.idxu "s" (.u64ofI64 (.var "t1"))) (.var "x"))
+      (.seq (.let_ "t2" (.u 64) (.lit (.u64 zero2)))
+      (.seq (.callRet "s"
+              "_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_"
+              ["t2", "pos", "s", "t"])
+      (.seq (.let_ "t3" (.u 64) (.vgrowLen "t"))
+      (.seq (.let_ "t4" (.i 32)
+              (.idx "s" (.lit (.i32 one32))))
+      (.seq (.callRet "s"
+              "_ZNSt6vectorIiSaIiEE11_S_relocateEPiS2_S2_RS0_"
+              ["pos", "t3", "t4", "t"])
+      (.seq (.let_ "t5" (.u 64) (.lit (.u64 zero3)))
+      (.seq (.let_ "t6" (.u 64) (.vgrowCap "t"))
+      (.seq (.callProg "t"
+              "_ZNSt12_Vector_baseIiSaIiEE13_M_deallocateEPim"
+              ["t", "t5", "t6"])
+      (.seq (.assign "t" (.var "s"))
+      (.seq (.assign "t" (.vgrowSetLen "t" (.var "s")))
+      (.seq (.vgrowSet "t" (.vgrowCap "t")
+              (.idxu "s" (.var "s")))
+        (.return_ (.var "t"))))))))))))))))) =>
+      -- Generic spelling (Step 1.7): check_len/allocate callRet
+      -- chain, spliced construct placement, relocate callRets,
+      -- deallocate `callProg`, start/finish/capacity slot writes.
+      if one == BitVec.ofNat 64 1 && zero == BitVec.ofNat 64 0 &&
+          zero2 == BitVec.ofNat 64 0 && zero3 == BitVec.ofNat 64 0 &&
+          one32 == BitVec.ofNat 32 1 then
         some .vecGrowRealloc
       else none
     | _ => none

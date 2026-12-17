@@ -30,7 +30,7 @@ def checkAccPipeline : IO Nat := do
   let wantAdd ← IO.FS.readFile "tests/golden/AccAdd.lean"
   let wantGet ← IO.FS.readFile "tests/golden/AccGet.lean"
   let wantDtor ← IO.FS.readFile "tests/golden/AccDtor.lean"
-  match runModulePipeline text [accEntryFact] with
+  match runModulePipelineNew text [accEntryFact] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected acc_two: {msg}")
   | .ok [("_Z7acc_twoii", gotTwo), ("_ZN3AccC2Ev", gotCtor),
@@ -56,7 +56,7 @@ def checkAccPipeline : IO Nat := do
 def checkRejectAcc (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-acc: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -123,25 +123,25 @@ def main : IO Unit := do
   let c0 ← checkAccPipeline
   passed := passed + c0
   let c1 ← checkRejectAcc "noctor" advNoCtor .unknown
-    "out-of-subset" "cir.cleanup"
+    "outOfSubset" "calls unknown function"
   passed := passed + c1
   let c2 ← checkRejectAcc "ufoo" advUnknownAccCall .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "calls unknown function"
   passed := passed + c2
   let c3 ← checkRejectAcc "dstore" advDtorStore .unknown
-    "out-of-subset" "get_member"
+    "outOfSubset" "get_member"
   passed := passed + c3
   let c4 ← checkRejectAcc "awrap" advAddWrap .unknown
-    "out-of-subset" "nsw"
+    "outOfSubset" "nsw"
   passed := passed + c4
   let c5 ← checkRejectAcc "bacc" advBareAcc .unknown
-    "out-of-subset" "outside the admitted"
+    "outOfSubset" "outside the admitted"
   passed := passed + c5
   let c6 ← checkRejectAcc "tacc" advTryAcc .unknown
-    "out-of-subset" "cir.try"
+    "outOfSubset" "cir.try"
   passed := passed + c6
   let c7 ← checkRejectAcc "cone" advCtorOne .unknown
-    "out-of-subset" "get_member"
+    "outOfSubset" "get_member"
   passed := passed + c7
   IO.println s!"GOLDENACC-OK passed={passed}"
 

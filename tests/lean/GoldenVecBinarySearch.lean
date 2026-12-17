@@ -9,7 +9,7 @@
 --    `shift(right` + `add`, one `at()` read, `eq`/`lt` branches, miss
 --    returns `size()`; plus the `size` leaf + the fused `at()`
 --    composer + the fused `_M_range_check` guard + the call-free
---    `operator[]` leaf) validates via `runModulePipeline` with NO
+--    `operator[]` leaf) validates via `runModulePipelineNew` with NO
 --    oracle facts (uniqueness comes from the `nonnull +
 --    dereferenceable + noundef` attr triple, the M2a
 --    single-reference precedent) and emits byte-identical text to
@@ -41,7 +41,7 @@ def checkVecBinarySearchPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_binary_search: {msg}")
   | .ok [("_Z17vec_binary_searchRKSt6vectorIiSaIiEEi", gotEntry),
@@ -69,7 +69,7 @@ def checkVecBinarySearchPipeline : IO Nat := do
 def checkRejectVecBinarySearch (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecbinsearch: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -150,17 +150,17 @@ def main : IO Unit := do
   let c0 ← checkVecBinarySearchPipeline
   passed := passed + c0
   let r1 ← checkRejectVecBinarySearch "vdirectindex" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkAtSumNotBinSearch
   passed := passed + r2
   let r3 ← checkReadSumNotBinSearch
   passed := passed + r3
   let r4 ← checkRejectVecBinarySearch "vrec" advRecursive .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecBinarySearch "vbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECBINARYSEARCH-OK passed={passed}"
 

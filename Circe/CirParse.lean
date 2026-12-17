@@ -36,7 +36,7 @@ def opVocab : List String :=
    "cir.case", "cir.minus", "cir.div", "cir.break", "cir.trap",
    "cir.switch", "cir.and", "cir.derived_class_addr", "cir.dec",
    "cir.do", "cir.continue", "cir.cleanup.scope", "cir.libc.memmove",
-   "cir.try"]
+   "cir.try", "cir.not"]
 
 /-- Dotted CIR name (`cir.load`, `cir.cleanup.scope`). -/
 def isOpName (s : String) : Bool :=

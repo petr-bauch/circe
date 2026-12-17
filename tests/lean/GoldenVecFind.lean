@@ -17,7 +17,7 @@
 --    3 `cir.call @` (two `size` + one const `at()`), no `nsw` /
 --    `sub` / `mul` / `for` / `unreachable` / `switch` / `try` /
 --    `operator[]` / non-const `at()`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecFind.lean`
 --    (new entry; shared leaves — `size`, const `at()`,
 --    `_M_range_check`, const `operator[]` — reuse their existing
@@ -37,7 +37,7 @@ def checkFindPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_find: {msg}")
   | .ok [("_Z8vec_findRKSt6vectorIiSaIiEEi", gotEntry),

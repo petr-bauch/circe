@@ -24,7 +24,7 @@ def checkMethodPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/point_sum_ref.cir"
   let wantEntry ← IO.FS.readFile "tests/golden/PointSumRef.lean"
   let wantLeaf ← IO.FS.readFile "tests/golden/MethodSum.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected point_sum_ref: {msg}")
   | .ok [("_Z13point_sum_refRK5Point", gotEntry),
@@ -43,7 +43,7 @@ def checkMethodPipeline : IO Nat := do
 def checkRejectMethod (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-method: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -91,22 +91,22 @@ def main : IO Unit := do
   let c0 ← checkMethodPipeline
   passed := passed + c0
   let c1 ← checkRejectMethod "coerce" advCoerce .unknown
-    "out-of-subset" "coerce"
+    "outOfSubset" "coerce"
   passed := passed + c1
   let c2 ← checkRejectMethod "uref" advUnknownMethod .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + c2
   let c3 ← checkRejectMethod "mcall" advMethodCall .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + c3
   let c4 ← checkRejectMethod "mpret" advMethodPointRet .unknown
-    "out-of-subset" "outside the admitted `translate` shape"
+    "outOfSubset" "outside the admitted `translate` shape"
   passed := passed + c4
   let c5 ← checkRejectMethod "bptr" advBarePtr .unknown
-    "out-of-subset" "outside the admitted"
+    "outOfSubset" "outside the admitted"
   passed := passed + c5
   let c6 ← checkRejectMethod "dref" advDoubleCall .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "outside the admitted call shapes"
   passed := passed + c6
   IO.println s!"GOLDENMETHOD-OK passed={passed}"
 

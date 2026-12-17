@@ -19,7 +19,7 @@
 --    range-check/throw in leaves), 1 `cir.break`, 4 plain
 --    `cir.add`, no `nsw` / `sub` / `mul` / `for` / `unreachable` /
 --    `switch` / `try` / `operator[]` / `cast`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecSearch.lean`
 --    (new entry; shared leaves — `size`, const `at()`,
 --    `_M_range_check`, const `operator[]` — reuse their existing
@@ -41,7 +41,7 @@ def checkSearchPipeline : IO Nat := do
   let wantAt ← IO.FS.readFile "tests/golden/VecAt.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_search: {msg}")
   | .ok [("_Z10vec_searchRKSt6vectorIiSaIiEES3_", gotEntry),

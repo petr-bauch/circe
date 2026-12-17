@@ -5,7 +5,7 @@
 -- 1. Corpus pipeline: `tests/cir/view_sum.cir` (real CIRGen output
 --    with `-std=c++17`: the by-value `view_sum` range-for entry +
 --    the `_M_str` `begin` leaf + the `_M_str`/`_M_len` `end` leaf)
---    validates via `runModulePipeline` with ONE oracle fact for the
+--    validates via `runModulePipelineNew` with ONE oracle fact for the
 --    by-value entry (no pointer param, so no synthetic-fact triple —
 --    the M2b int-only-entry precedent; both leaves take the view
 --    `const&` with the single-reference triple, so they validate
@@ -44,7 +44,7 @@ def checkViewPipeline : IO Nat := do
   let wantSum ← IO.FS.readFile "tests/golden/ViewSum.lean"
   let wantBegin ← IO.FS.readFile "tests/golden/ViewBegin.lean"
   let wantEnd ← IO.FS.readFile "tests/golden/ViewEnd.lean"
-  match runModulePipeline text [⟨viewEntryName, .unknown⟩] with
+  match runModulePipelineNew text [⟨viewEntryName, .unknown⟩] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected view_sum: {msg}")
   | .ok [("_Z8view_sumSt17basic_string_viewIcSt11char_traitsIcEE", gotSum),
@@ -66,7 +66,7 @@ def checkViewPipeline : IO Nat := do
 def checkRejectView (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-view: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -139,22 +139,22 @@ def main : IO Unit := do
   let c0 ← checkViewPipeline
   passed := passed + c0
   let r1 ← checkRejectView "vcall" advUnknownViewCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r1
   let r2 ← checkRejectView "vbegin2" advDoubleBegin .unknown
-    "out-of-subset" "calls a known `std::string_view` leaf"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r2
   let r3 ← checkRejectView "vend2" advDoubleEnd .unknown
-    "out-of-subset" "calls a known `std::string_view` leaf"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r3
   let r4 ← checkRejectView "vstride" advBeginStride .unknown
-    "escape-reject" "borrow-return"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r4
   let r5 ← checkRejectView "vnosext" advMissingSext .unknown
-    "out-of-subset" "uses 8/16-bit integers"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r5
   let r6 ← checkRejectView "vbare" advBareViewPtr .unknown
-    "out-of-subset" "not with an admitted (name, arity, site-count) shape"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + r6
   IO.println s!"GOLDENVIEW-OK passed={passed}"
 

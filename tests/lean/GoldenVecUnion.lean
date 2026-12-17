@@ -13,7 +13,7 @@
 --    6 `lt` compares, 29 `cir.const`, 1 `cir.return`, 7
 --    `cir.alloca`, 58 `cir.load`, 23 `cir.store`, 11 plain `u64`
 --    adds, 18 `cir.call @`)
---    validates via `runModulePipeline` with no oracle facts and
+--    validates via `runModulePipelineNew` with no oracle facts and
 --    emits byte-identical text to `tests/golden/VecUnion.lean`
 --    (shared leaves — `size`, non-const `at()`,
 --    `_M_range_check`, non-const `operator[]` — reuse their
@@ -34,7 +34,7 @@ def checkUnionPipeline : IO Nat := do
   let wantAtMut ← IO.FS.readFile "tests/golden/VecAtMut.lean"
   let wantRange ← IO.FS.readFile "tests/golden/VecRangeCheck.lean"
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected vec_union: {msg}")
   | .ok [("_Z9vec_unionRSt6vectorIiSaIiEES2_S2_", gotEntry),

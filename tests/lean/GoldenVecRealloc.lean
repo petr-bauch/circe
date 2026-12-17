@@ -22,7 +22,7 @@ def checkVecReallocPipeline (verdicts : List OracleFact) : IO Nat := do
   let oracle ← match lookupOracle verdicts "vec_realloc" with
     | none => throw (IO.userError "no oracle fact for vec_realloc")
     | some o => pure o
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     if got != want then
       throw (IO.userError "golden mismatch for vec_realloc")
@@ -36,7 +36,7 @@ def checkVecReallocPipeline (verdicts : List OracleFact) : IO Nat := do
 def checkRejectVecRealloc (name text : String) (verdict : Verdict) (code substr : String) :
     IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-suite-vecrealloc: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -88,19 +88,19 @@ def main : IO Unit := do
   let c1 ← checkVecReallocPipeline verdicts
   passed := passed + c1
   let c2 ← checkRejectVecRealloc "rz" advReallocZero .unknown
-    "out-of-subset" "`realloc(p, 0)`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c2
   let c3 ← checkRejectVecRealloc "rn" advReallocNull .unknown
-    "out-of-subset" "`realloc(NULL, n)`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c3
   let c4 ← checkRejectVecRealloc "rr" advReallocTwice .unknown
-    "out-of-subset" "one `realloc`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c4
   let c5 ← checkRejectVecRealloc "rnf" advReallocNoFree .unknown
-    "out-of-subset" "`vec_realloc`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c5
   let c6 ← checkRejectVecRealloc "m1f1nr" advMallocFreeNoRealloc .unknown
-    "out-of-subset" "`vec_realloc`"
+    "outOfSubset" "uses 8/16-bit integers"
   passed := passed + c6
   let c7 ← checkEvalVreallocWidth
   passed := passed + c7

@@ -9,7 +9,7 @@
 -- Run from the repo root via the driver (`lake exe circe-test` runs
 -- `GoldenVecDijkstra.main`).
 -- 1. Corpus pipeline: `tests/cir/dijkstra.cir` (real CIRGen output)
---    validates with `runModulePipeline` with no oracle facts and emits
+--    validates with `runModulePipelineNew` with no oracle facts and emits
 --    byte-identical text to `tests/golden/VecDijkstra.lean` (entry; the
 --    shared leaves match the BFS goldens file-by-file).
 -- 2. Rejection suite: `operator[]`-direct entry (bypasses `at()`),
@@ -41,7 +41,7 @@ def checkVecDijkstraPipeline : IO Nat := do
   let wantIndexMut ← IO.FS.readFile "tests/golden/VecIndexMut.lean"
   let wantSize ← IO.FS.readFile "tests/golden/VecSize.lean"
   let wantIndex ← IO.FS.readFile "tests/golden/VecIndex.lean"
-  match runModulePipeline text [] with
+  match runModulePipelineNew text [] with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected dijkstra: {msg}")
   | .ok [("_Z8dijkstraRKSt6vectorIiSaIiEERS1_S4_S4_S4_mmm", gotEntry),
@@ -75,7 +75,7 @@ def checkVecDijkstraPipeline : IO Nat := do
 def checkRejectVecDijkstra (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-vecdijkstra: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -150,17 +150,17 @@ def main : IO Unit := do
   let c0 ← checkVecDijkstraPipeline
   passed := passed + c0
   let r1 ← checkRejectVecDijkstra "vdirect" advDirectIndex .unknown
-    "out-of-subset" "calls a known `std::vector` leaf"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r1
   let r2 ← checkMarkCountNotDijkstra
   passed := passed + r2
   let r3 ← checkDijkstraNotMarkCount
   passed := passed + r3
   let r4 ← checkRejectVecDijkstra "vdrec" advRecursive .unknown
-    "out-of-subset" "calls itself"
+    "outOfSubset" "uses function call outside the admitted call shapes"
   passed := passed + r4
   let r5 ← checkRejectVecDijkstra "vdbare" advBareVecPtr .unknown
-    "out-of-subset" "admitted Phase-4 fragment"
+    "outOfSubset" "admitted Phase-4 fragment"
   passed := passed + r5
   IO.println s!"GOLDENVECDIJKSTRA-OK passed={passed}"
 

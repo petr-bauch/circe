@@ -2,7 +2,7 @@
 --
 -- Run from the repo root: `lake env lean --run tests/lean/GoldenTadd.lean`
 -- 1. Corpus pipeline: `tests/cir/tadd.cir` (two instantiation leaves +
---    two resolving entries) validates via `runModulePipeline` with
+--    two resolving entries) validates via `runModulePipelineNew` with
 --    explicit `unknown` facts (int-only: pure, so the verdict is
 --    unchecked but the wiring entry is still required) and emits
 --    byte-identical text to
@@ -44,7 +44,7 @@ def checkTaddPipeline : IO Nat := do
   let wantU64 ← IO.FS.readFile "tests/golden/UseTadd64.lean"
   let facts ← lookupFacts ["_Z4taddIiET_S0_S0_", "_Z4taddIlET_S0_S0_",
     "_Z10use_tadd32ii", "_Z10use_tadd64ll"]
-  match runModulePipeline text facts with
+  match runModulePipelineNew text facts with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected tadd: {msg}")
   | .ok [("_Z4taddIiET_S0_S0_", got32), ("_Z4taddIlET_S0_S0_", got64),
@@ -67,7 +67,7 @@ def checkTaddPipeline : IO Nat := do
 def checkRejectTadd (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-tadd: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
@@ -124,19 +124,19 @@ def main : IO Unit := do
   let c0 ← checkTaddPipeline
   passed := passed + c0
   let r1 ← checkRejectTadd "tcall" advUnknownCallee .unknown
-    "out-of-subset" "outside the admitted call shapes"
+    "outOfSubset" "calls unknown function"
   passed := passed + r1
   let r2 ← checkRejectTadd "tbada" advWrongArity .unknown
-    "out-of-subset" "calls a known template-instantiation leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r2
   let r3 ← checkRejectTadd "tdouble" advDoubleCall .unknown
-    "out-of-subset" "calls a known template-instantiation leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r3
   let r4 ← checkRejectTadd "tarith" advLocalArith .unknown
-    "out-of-subset" "calls a known template-instantiation leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r4
   let r5 ← checkRejectTadd "twidth" advWrongWidth .unknown
-    "out-of-subset" "calls a known template-instantiation leaf"
+    "outOfSubset" "calls unknown function"
   passed := passed + r5
   IO.println s!"GOLDENTADD-OK passed={passed}"
 

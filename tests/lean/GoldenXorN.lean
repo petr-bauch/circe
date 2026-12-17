@@ -23,7 +23,7 @@ def xorNFact : OracleFact := ⟨"xor_n", .noalias⟩
 def checkXorNPipeline : IO Nat := do
   let text ← IO.FS.readFile "tests/cir/xor_n.cir"
   let want ← IO.FS.readFile "tests/golden/XorN.lean"
-  match runPipeline text xorNFact with
+  match runPipelineNew text xorNFact with
   | .error msg =>
     throw (IO.userError s!"pipeline unexpectedly rejected xor_n: {msg}")
   | .ok got =>
@@ -38,7 +38,7 @@ def checkXorNPipeline : IO Nat := do
 def checkRejectXorN (name text : String) (verdict : Verdict)
     (code substr : String) : IO Nat := do
   let oracle : OracleFact := ⟨name, verdict⟩
-  match runPipeline text oracle with
+  match runPipelineNew text oracle with
   | .ok got =>
     throw (IO.userError s!"reject-xorn: {name} unexpectedly accepted:\n{got}")
   | .error msg =>
