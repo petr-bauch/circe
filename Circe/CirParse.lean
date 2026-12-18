@@ -33,7 +33,7 @@ def opVocab : List String :=
    "cir.yield", "cir.ptr_stride", "cir.condition", "cir.shift",
    "cir.get_global", "cir.sub", "cir.ptr_diff", "cir.while", "cir.xor",
    "cir.inc", "cir.for", "cir.or", "cir.ternary", "cir.mul", "cir.copy",
-   "cir.case", "cir.minus", "cir.div", "cir.break", "cir.trap",
+   "cir.case", "cir.minus", "cir.div", "cir.rem", "cir.break", "cir.trap",
    "cir.switch", "cir.and", "cir.derived_class_addr", "cir.dec",
    "cir.do", "cir.continue", "cir.cleanup.scope", "cir.libc.memmove",
    "cir.try", "cir.not"]

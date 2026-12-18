@@ -25,6 +25,75 @@ def isAddFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+
+/-- `add_zero` (Phase 2.3): `(a + 0) + b` composition — two `cir.add`s
+    where canonicalisation (in `Lower`) strips the identity addend
+    and inlines the temp, landing on the canonical `add` body.
+    Admission is loose (fail-closed decomposition downstream);
+    the emitter never sees the composed spelling. -/
+def isAddZeroFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    f.countOp "cir.add" == 2 &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `max` (Phase 2.3): two `i32` params, `i32` return, a signed
+    comparison selecting one operand (ternary or if/else spelling;
+    both lower to the canonical `if_` body). -/
+def isMaxFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    f.allNames.contains "cir.cmp" &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.switch" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `abs_i32` (Phase 2.4): one `i32` param, `i32` return, signed
+    comparison + negation (`cir.minus`), no loops/pointers/calls. -/
+def isAbsFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x] =>
+    isI32 x.ctype && isI32 f.sig.ret &&
+    f.allNames.contains "cir.cmp" &&
+    f.allNames.contains "cir.minus" &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.switch" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `clamp` (Phase 2.4): three `i32` params, `i32` return, signed
+    comparisons selecting an operand, no loops/pointers/calls. -/
+def isClampFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x, lo, hi] =>
+    isI32 x.ctype && isI32 lo.ctype && isI32 hi.ctype &&
+    isI32 f.sig.ret &&
+    f.allNames.contains "cir.cmp" &&
+    noBCSwitchAST f && !hasNonHeapCallAST f &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.switch" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
 /-- `isIncrShape` over the AST (2.1 allowlist, `incr` family). -/
 def isIncrFrag (f : CirFunc) : Bool :=
   match f.sig.params with
@@ -151,6 +220,51 @@ def isSdivFrag (f : CirFunc) : Bool :=
     isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
     f.allNames.contains "cir.div" &&
     leafSkeleton f
+  | _ => false
+
+/-- `isSremShape` over the AST: two by-value `i32`s, signed
+    `cir.rem` (unsigned spellings stay out via the `i32` pin). -/
+def isSremFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    f.allNames.contains "cir.rem" &&
+    leafSkeleton f
+  | _ => false
+
+/-- `add_i8` (Phase 2.7): two `s8` params, `s8` return, single
+    `cir.add nsw` between the promotion casts. The canonical
+    model delivers sign-extended `i32` words (inputs are
+    contracted to the `s8` range) and wraps the sum back. -/
+def isAddI8Frag (f : CirFunc) : Bool :=
+  let isS8 : String → Bool := fun t =>
+    t == "!s8i" || t == "!cir.int<s, 8>" || t == "!cir.int<s,8>"
+  match f.sig.params with
+  | [a, b] =>
+    isS8 a.ctype && isS8 b.ctype && isS8 f.sig.ret &&
+    f.allNames.contains "cir.add" &&
+    leafSkeleton f
+  | _ => false
+
+/-- `gcd` (Phase 2.6b): two by-value `i32`s, `i32` return, signed
+    `cir.rem`, a `cir.ternary` test, and exactly one call — to
+    itself. The value-returning self-call threads as `callRet`;
+    `canonGcdBody` rewrites it to the canonical `callProg`. -/
+def isGcdFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, b] =>
+    isI32 a.ctype && isI32 b.ctype && isI32 f.sig.ret &&
+    f.allNames.contains "cir.rem" &&
+    f.allNames.contains "cir.ternary" &&
+    f.countOp "cir.call" == 1 &&
+    callsFuncAST f f.sig.name &&
+    f.callTargets.all (· == f.sig.name) &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.break" &&
+    !f.allNames.contains "cir.continue" &&
+    !f.allNames.contains "cir.switch"
   | _ => false
 
 /-- Shift direction of a `cir.shift` head (`(left,` / `(right,`),

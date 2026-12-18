@@ -157,6 +157,34 @@ def isXorNFrag (f : CirFunc) : Bool :=
   | _ => false
 
 
+/-- `scale` (Phase 2.2): `mutBorrow` u32 buffer + `u64` length +
+    `u32` factor, void return, single bounded `cir.for` with one
+    `cir.mul` + word-store per iteration, no nested return.
+    Looser than `isXorNFrag`'s exact counts (Phase 2 direction);
+    the emitter matcher still pins the canonical body. -/
+def isScaleFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n, fc] =>
+    noBCSwitchAST f &&
+    isU32PtrNoaliasAST a &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isU32 fc.ctype && !isPtrType fc.ctype &&
+    f.sig.ret == "" &&
+    !callsFuncAST f f.sig.name &&
+    !hasNonHeapCallAST f &&
+    !hasNestedReturnAST f &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.mul" == 1 &&
+    f.countOp "cir.ptr_stride" >= 1 &&
+    f.countOp "cir.cmp" == 1 &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.switch" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
 /-- The N9 `std::array<unsigned int, 4UL>` object type (mirrors
     `isStdArrayU4Type`; the `unsigned` pin keeps it disjoint from the
     N4d-i `int` monomorph). -/

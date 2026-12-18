@@ -126,6 +126,25 @@ theorem checkedDivI32_zero (a b : BitVec 32) (h : b.toInt = 0) :
     checkedDivI32 a b = .error .DivZero := by
   simp [checkedDivI32, h]
 
+/-- Checked signed-32 remainder (truncating, C `%`): zero divisor
+    is `DivZero`; the `INT_MIN % -1` overflow mirrors `sdiv`
+    (the quotient is unrepresentable; C calls it UB). -/
+def checkedRemI32 (a b : BitVec 32) : Result (BitVec 32) :=
+  if b.toInt == 0 then .error .DivZero
+  else if inInt32Range (a.toInt.tdiv b.toInt) then
+    .ok (BitVec.ofInt 32 (a.toInt.tmod b.toInt))
+  else .error .Overflow
+
+theorem checkedRemI32_zero (a b : BitVec 32) (h : b.toInt = 0) :
+    checkedRemI32 a b = .error .DivZero := by
+  simp [checkedRemI32, h]
+
+/-- Signed-8 wrap (Phase 2.7): interpret the low byte as an `s8`
+    and sign-extend back to a 32-bit word. The identity on
+    already-sign-extended `i8` inputs. -/
+def wrapI8 (x : BitVec 32) : BitVec 32 :=
+  BitVec.signExtend 32 (x.truncate 8)
+
 /-- Checked signed-32 increment: the `incr` fragment (`*p = *p + 1`). -/
 def checkedIncrI32 (a : BitVec 32) : Result (BitVec 32) :=
   checkedAddI32 a 1

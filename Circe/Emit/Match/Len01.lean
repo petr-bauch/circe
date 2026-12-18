@@ -11,6 +11,8 @@ dispatched by `matchFrag` in `Circe.Emit.Match`). -/
 import Circe.Emit.Fragment
 import Circe.Emit.Add
 import Circe.Emit.Choose
+import Circe.Emit.Abs
+import Circe.Emit.SwitchCalc
 import Circe.Emit.Sum
 import Circe.Emit.SumTwo
 import Circe.Emit.VecAt
@@ -111,6 +113,18 @@ group's arms can match it, in original relative order. -/
 def matchFragLen01 : Func → Option FragKind
   | ⟨_, [⟨"x", .i 32, .owned⟩], _,
       .return_ (.neg (.var "x"))⟩ => some .neg
+  | ⟨_, [⟨"x", .i 32, .owned⟩], _,
+      .if_ (.slt (.var "x") (.lit (.i32 z))) (.return_ (.neg (.var "x")))
+        (.return_ (.var "x"))⟩ =>
+    if z == 0 then some .absI32 else none
+  | ⟨_, [⟨"x", .i 32, .owned⟩], _,
+      .if_ (.ueq (.var "x") (.lit (.i32 z0)))
+        (.return_ (.lit (.i32 v0)))
+        (.if_ (.ueq (.var "x") (.lit (.i32 z1)))
+          (.return_ (.add (.var "x") (.lit (.i32 v1))))
+          (.return_ (.umul (.var "x") (.lit (.i32 v3)))))⟩ =>
+    if z0 == 0 && z1 == 1 && v0 == 10 && v1 == 1 && v3 == 3 then
+      some .switchCalc else none
   | ⟨_, [⟨"p", .i 32, .mutBorrow _⟩], _,
       .return_ (.add (.var "p") (.lit (.i32 one)))⟩ =>
     if one == 1 then some .incr else none

@@ -1,11 +1,26 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Phase 0 gated baseline (2026-12-18): accept 6/24, emit-reject 3, reject 15
+## Gated baseline: accept 25/35, emit-reject 1, reject 9
+
+(Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
+reject 7; widened by measured Phase 2 re-pins below to 20/30,
+then by Steps 2.6–2.8 to 25/35.)
+
+_Steps 2.1–2.5 (2026-12-18): `sum` canonicalisation, `count_eq`/
+`scale` fragments, `(a+0)+b` canonicalisation, `max`/`abs`/`clamp`
+fragments, general `switch_calc`, `sum_break` early exit, and the
+`sdiv` pin. See [PHASE2-INVENTORY.md](PHASE2-INVENTORY.md)._
+
+_Steps 2.6–2.8 (2026-12-18): the `srem` operator and `gcd` recursion
+fragment, `add_i8` small-width promotion, and the
+`sum_continue`/`find_first` loop fragments. `robust_do_while`
+(no `cir.do` lowering) and `robust_switch_fall` (fallthrough
+deliberately not lowered) pin as documented loud rejects._
 
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
-end-to-end), over a grown held-out corpus of 24 entries
+end-to-end), over a grown held-out corpus of 35 entries
 (`tests/robust/*.cir`; sources for the 12 new captures in
 `tests/robust/src/`, captured with the pinned CIR clang; mutant
 neutrality verified natively — base and mutant agree on every
@@ -16,7 +31,7 @@ CLI, counted as its own gap). Any outcome change in either
 direction fails the `robust-baseline` job; accepted variations must
 also emit byte-identically to their base modulo the function name,
 and double emission must be deterministic. The aggregate accept
-count is pinned in the harness (`pinnedAccepts = 6`).
+count is pinned in the harness (`pinnedAccepts = 25`).
 
 | File | Kind | Outcome (new pipeline) |
 |---|---|---|
@@ -24,43 +39,52 @@ count is pinned in the harness (`pinnedAccepts = 6`).
 | `robust_add_comment.cir` | variation (comments) | ACCEPT (= `add`) |
 | `robust_add_dead.cir` | variation (dead alloca) | ACCEPT (= `add`) |
 | `robust_add_temp.cir` | variation (spilled temp) | ACCEPT (= `add`) |
-| `robust_add_zero.cir` | variation (`(a+0)+b`) | REJECT `outOfSubset` (2-op leaf) |
+| `robust_add_zero.cir` | variation (`(a+0)+b`) | ACCEPT (= `add`, Step 2.3) |
 | `robust_sum_while.cir` | variation (`cir.while`) | ACCEPT (= `sum_array`) |
 | `robust_sum_extratemp.cir` | variation (dead const) | ACCEPT (= `sum_array`) |
-| `robust_sum_spill.cir` | variation (hoisted temp) | EMIT-REJECT |
-| `robust_sum_rename.cir` | variation (renamed locals) | EMIT-REJECT |
-| `robust_sum_dead.cir` | variation (dead local) | EMIT-REJECT |
-| `robust_sum_while_bodyinc.cir` | variation (while + in-body `i++`) | REJECT `oobPossible` |
+| `robust_sum_spill.cir` | variation (hoisted temp) | ACCEPT (= `sum_array`, Step 2.1) |
+| `robust_sum_rename.cir` | variation (renamed locals) | ACCEPT (= `sum_array`, Step 2.1) |
+| `robust_sum_dead.cir` | variation (dead local) | ACCEPT (= `sum_array`, Step 2.1) |
+| `robust_sum_step2.cir` | unseen negative (stride 2) | EMIT-REJECT |
+| `robust_sum_while_bodyinc.cir` | variation (while + in-body `i++`) | ACCEPT (= `sum_array`, Step 2.2) |
 | `robust_struct_triple.cir` | unseen (3-field struct) | REJECT `outOfSubset` |
-| `robust_max_ternary.cir` | unseen (ternary max) | REJECT `outOfSubset` |
-| `robust_max_if.cir` | unseen (if/else max) | REJECT `outOfSubset` |
-| `robust_abs.cir` | unseen (ternary abs) | REJECT `outOfSubset` |
-| `robust_count_eq.cir` | unseen (count loop + branch) | REJECT `oobPossible` |
-| `robust_scale.cir` | unseen (writer loop) | REJECT `oobPossible` |
-| `robust_clamp.cir` | unseen (nested ternary) | REJECT `outOfSubset` |
+| `robust_max_ternary.cir` | unseen (ternary max) | ACCEPT (= `max`, Step 2.3) |
+| `robust_max_if.cir` | unseen (if/else max) | ACCEPT (= `max`, Step 2.3) |
+| `robust_abs.cir` | unseen (ternary abs) | ACCEPT (= `abs_i32`, Step 2.4) |
+| `robust_count_eq.cir` | unseen (count loop + branch) | ACCEPT (Step 2.2 fragment) |
+| `robust_scale.cir` | unseen (writer loop) | ACCEPT (Step 2.2 fragment) |
+| `robust_clamp.cir` | unseen (nested ternary) | ACCEPT (= `clamp`, Step 2.4) |
 | `robust_vec_range_sum.cir` | unseen (range-for over `vector`) | REJECT `outOfSubset` |
+| `robust_switch_calc.cir` | unseen (computed-case switch) | ACCEPT (= `switch_calc`, Step 2.5) |
+| `robust_sum_break.cir` | unseen (sentinel early break) | ACCEPT (Step 2.3 fragment) |
+| `robust_div_i32.cir` | unseen (signed division) | ACCEPT (= `sdiv`) |
+| `robust_gcd.cir` | unseen (tail recursion + `%`) | ACCEPT (= `gcd`, Step 2.6b) |
+| `robust_add_i8.cir` | unseen (i8 promotion) | ACCEPT (= `add_i8`, Step 2.7) |
+| `robust_rem_i32.cir` | unseen (signed remainder) | ACCEPT (= `srem`, Step 2.6a) |
+| `robust_sum_continue.cir` | unseen (continue-skip sum) | ACCEPT (Step 2.8 fragment) |
+| `robust_find_first.cir` | unseen (first-nonzero index) | ACCEPT (Step 2.8 fragment) |
+| `robust_do_while.cir` | unseen (do-while loop) | REJECT `oobPossible` (residual: no `cir.do` lowering) |
+| `robust_switch_fall.cir` | unseen (fallthrough switch) | REJECT `outOfSubset` (fallthrough not lowered; loud by design) |
 | `robust_caller_unknown.cir` | negative | REJECT `outOfSubset` |
 | `robust_escape.cir` | negative | REJECT `escapeReject` |
 | `robust_float.cir` | negative | REJECT `outOfSubset` |
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=6/24 checks=37`
-(24 outcome pins + determinism/base-identity checks on the 6
-accepts + order-pair). The definition-order pair still emits
-byte-identical per-function text under reorder.
+Suite verdict: `ROBUSTBASELINE-OK accept=25/35 checks=84`
+(35 outcome pins + determinism checks on every accept +
+base-identity checks + order-pair). The definition-order pair
+still emits byte-identical per-function text under reorder.
 
-Reading of the number: every variation *inside* the old fused
-shapes' neighbourhood now admits (6/11 variations end-to-end,
-incl. 3 that the Step 0 gate rejected or never had). The binding
-constraint has moved downstream of lowering: `robust_sum_spill` /
-`_rename` / `_dead` lower through the generic slot machine but the
-emitter's `sum` matcher still pins the canonical CoreIR body
-(variable names `a`/`n`/`s`/`i`, exact body shape), so they
-emit-reject loudly. That matcher generality — not admission counts
-alone — is what Phase 2 must retire next, family by family.
-Unseen programs still all reject (0/8): no held-out acceptance
-beyond mutant neighbourhoods yet. The Step 0 numbers below
+Reading of the number: variations admit 11/11 end-to-end;
+unseen programs admit 14/19 (outright rejects: the two Phase 3
+walls — 3-field struct aggregate and the range-for iterator
+walk — plus `do_while`, whose `cir.do` form has no lowering,
+and `switch_fall`, whose fallthrough switch is deliberately
+not lowered through the if-chain machinery (admitting it
+there would silently mis-model the fallthrough); the
+stride-2 entry emit-rejects by design). Every scalar/control held-out shape now has a
+fragment, canonicalisation, or a loud named reject. The Step 0 numbers below
 (4/12 old-gate) and the R-F1 spike (3/8) are superseded by this
 table and by `Phase1Mutants` (5/5 Dijkstra mutants, checks=19).
 

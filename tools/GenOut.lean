@@ -8,6 +8,7 @@
 -- from `Circe.Emit.emitFunc` / `Circe.Emit.emitSpec` (single source of truth;
 -- `tests/golden/*.lean` pins the forward bytes).
 import Circe.Emit
+import Circe.Emit.Gcd
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
 import Circe.Emit.VecMarkCount
@@ -103,6 +104,12 @@ def main : IO Unit := do
   let sum ← emitOrDie sumFunc
   let sumNr ← emitOrDie { sumFunc with name := "sum_norestrict" }
   let sumTwo ← emitOrDie sumTwoFunc
+  let countEq ← emitOrDie countEqFunc
+  let maxE ← emitOrDie maxFunc
+  let absE ← emitOrDie absFunc
+  let clampE ← emitOrDie clampFunc
+  let switchE ← emitOrDie switchCalcFunc
+  let sumBreak ← emitOrDie sumBreakFunc
   let vec ← emitOrDie vecFunc
   let vec64 ← emitOrDie vec64Func
   let vec2 ← emitOrDie vec2Func
@@ -130,12 +137,18 @@ def main : IO Unit := do
   let addu64 ← emitOrDie addu64Func
   let neg ← emitOrDie negFunc
   let sdiv ← emitOrDie sdivFunc
+  let srem ← emitOrDie sremFunc
+  let gcd ← emitOrDie gcdFunc
+  let addI8 ← emitOrDie addI8Func
+  let sumContinue ← emitOrDie sumContinueFunc
+  let findFirst ← emitOrDie findFirstFunc
   let xorU32 ← emitOrDie xorU32Func
   let andU32 ← emitOrDie andU32Func
   let orU32 ← emitOrDie orU32Func
   let shlU32 ← emitOrDie shlU32Func
   let shrU32 ← emitOrDie shrU32Func
   let xorN ← emitOrDie xorNFunc
+  let scaleE ← emitOrDie scaleFunc
   let chacha ← emitOrDie chachaBlockFunc
   let chacha20 ← emitOrDie chacha20EncryptFunc
   let sha256 ← emitOrDie sha256Func
@@ -295,6 +308,12 @@ def main : IO Unit := do
   IO.FS.writeFile "out/SumArray.lean" (emitFileText (.ok sum))
   IO.FS.writeFile "out/SumNorestrict.lean" (emitFileText (.ok sumNr))
   IO.FS.writeFile "out/SumTwo.lean" (emitFileText (.ok sumTwo))
+  IO.FS.writeFile "out/CountEq.lean" (emitFileText (.ok countEq))
+  IO.FS.writeFile "out/Max.lean" (emitFileText (.ok maxE))
+  IO.FS.writeFile "out/AbsI32.lean" (emitFileText (.ok absE))
+  IO.FS.writeFile "out/Clamp.lean" (emitFileText (.ok clampE))
+  IO.FS.writeFile "out/SwitchCalc.lean" (emitFileText (.ok switchE))
+  IO.FS.writeFile "out/SumBreak.lean" (emitFileText (.ok sumBreak))
   IO.FS.writeFile "out/VecAlloc.lean" (emitFileText (.ok vec))
   IO.FS.writeFile "out/VecAllocU64.lean" (emitFileText (.ok vec64))
   IO.FS.writeFile "out/VecCopySum.lean" (emitFileText (.ok vec2))
@@ -322,12 +341,18 @@ def main : IO Unit := do
   IO.FS.writeFile "out/Addu64.lean" (emitFileText (.ok addu64))
   IO.FS.writeFile "out/Neg.lean" (emitFileText (.ok neg))
   IO.FS.writeFile "out/Sdiv.lean" (emitFileText (.ok sdiv))
+  IO.FS.writeFile "out/Srem.lean" (emitFileText (.ok srem))
+  IO.FS.writeFile "out/Gcd.lean" (emitFileText (.ok gcd))
+  IO.FS.writeFile "out/AddI8.lean" (emitFileText (.ok addI8))
+  IO.FS.writeFile "out/SumContinue.lean" (emitFileText (.ok sumContinue))
+  IO.FS.writeFile "out/FindFirst.lean" (emitFileText (.ok findFirst))
   IO.FS.writeFile "out/XorU32.lean" (emitFileText (.ok xorU32))
   IO.FS.writeFile "out/AndU32.lean" (emitFileText (.ok andU32))
   IO.FS.writeFile "out/OrU32.lean" (emitFileText (.ok orU32))
   IO.FS.writeFile "out/ShlU32.lean" (emitFileText (.ok shlU32))
   IO.FS.writeFile "out/ShrU32.lean" (emitFileText (.ok shrU32))
   IO.FS.writeFile "out/XorN.lean" (emitFileText (.ok xorN))
+  IO.FS.writeFile "out/Scale.lean" (emitFileText (.ok scaleE))
   IO.FS.writeFile "out/ChachaBlock.lean" (emitFileText (.ok chacha))
   IO.FS.writeFile "out/Chacha20Encrypt.lean" (emitFileText (.ok chacha20))
   IO.FS.writeFile "out/Sha256Compress.lean" (emitFileText (.ok sha256))
@@ -487,6 +512,12 @@ def main : IO Unit := do
   let sumSpec ← specOrDie sumFunc
   let sumNrSpec ← specOrDie { sumFunc with name := "sum_norestrict" }
   let sumTwoSpec ← specOrDie sumTwoFunc
+  let countEqSpec ← specOrDie countEqFunc
+  let maxSpec ← specOrDie maxFunc
+  let absSpec ← specOrDie absFunc
+  let clampSpec ← specOrDie clampFunc
+  let switchSpec ← specOrDie switchCalcFunc
+  let sumBreakSpec ← specOrDie sumBreakFunc
   let vecSpec ← specOrDie vecFunc
   let vec64Spec ← specOrDie vec64Func
   let vec2Spec ← specOrDie vec2Func
@@ -514,12 +545,18 @@ def main : IO Unit := do
   let addu64Spec ← specOrDie addu64Func
   let negSpec ← specOrDie negFunc
   let sdivSpec ← specOrDie sdivFunc
+  let sremSpec ← specOrDie sremFunc
+  let gcdSpec ← specOrDie gcdFunc
+  let addI8Spec ← specOrDie addI8Func
+  let sumContinueSpec ← specOrDie sumContinueFunc
+  let findFirstSpec ← specOrDie findFirstFunc
   let xorU32Spec ← specOrDie xorU32Func
   let andU32Spec ← specOrDie andU32Func
   let orU32Spec ← specOrDie orU32Func
   let shlU32Spec ← specOrDie shlU32Func
   let shrU32Spec ← specOrDie shrU32Func
   let xorNSpec ← specOrDie xorNFunc
+  let scaleSpec ← specOrDie scaleFunc
   let chachaSpec ← specOrDie chachaBlockFunc
   let chacha20Spec ← specOrDie chacha20EncryptFunc
   let sha256Spec ← specOrDie sha256Func
@@ -679,6 +716,12 @@ def main : IO Unit := do
   IO.FS.writeFile "out/SumArray_Spec.lean" sumSpec
   IO.FS.writeFile "out/SumNorestrict_Spec.lean" sumNrSpec
   IO.FS.writeFile "out/SumTwo_Spec.lean" sumTwoSpec
+  IO.FS.writeFile "out/CountEq_Spec.lean" countEqSpec
+  IO.FS.writeFile "out/Max_Spec.lean" maxSpec
+  IO.FS.writeFile "out/AbsI32_Spec.lean" absSpec
+  IO.FS.writeFile "out/Clamp_Spec.lean" clampSpec
+  IO.FS.writeFile "out/SwitchCalc_Spec.lean" switchSpec
+  IO.FS.writeFile "out/SumBreak_Spec.lean" sumBreakSpec
   IO.FS.writeFile "out/VecAlloc_Spec.lean" vecSpec
   IO.FS.writeFile "out/VecAllocU64_Spec.lean" vec64Spec
   IO.FS.writeFile "out/VecCopySum_Spec.lean" vec2Spec
@@ -706,12 +749,18 @@ def main : IO Unit := do
   IO.FS.writeFile "out/Addu64_Spec.lean" addu64Spec
   IO.FS.writeFile "out/Neg_Spec.lean" negSpec
   IO.FS.writeFile "out/Sdiv_Spec.lean" sdivSpec
+  IO.FS.writeFile "out/Srem_Spec.lean" sremSpec
+  IO.FS.writeFile "out/Gcd_Spec.lean" gcdSpec
+  IO.FS.writeFile "out/AddI8_Spec.lean" addI8Spec
+  IO.FS.writeFile "out/SumContinue_Spec.lean" sumContinueSpec
+  IO.FS.writeFile "out/FindFirst_Spec.lean" findFirstSpec
   IO.FS.writeFile "out/XorU32_Spec.lean" xorU32Spec
   IO.FS.writeFile "out/AndU32_Spec.lean" andU32Spec
   IO.FS.writeFile "out/OrU32_Spec.lean" orU32Spec
   IO.FS.writeFile "out/ShlU32_Spec.lean" shlU32Spec
   IO.FS.writeFile "out/ShrU32_Spec.lean" shrU32Spec
   IO.FS.writeFile "out/XorN_Spec.lean" xorNSpec
+  IO.FS.writeFile "out/Scale_Spec.lean" scaleSpec
   IO.FS.writeFile "out/ChachaBlock_Spec.lean" chachaSpec
   IO.FS.writeFile "out/Chacha20Encrypt_Spec.lean" chacha20Spec
   IO.FS.writeFile "out/Sha256Compress_Spec.lean" sha256Spec
@@ -919,6 +968,16 @@ def main : IO Unit := do
     throw (IO.userError "neg must not have a backward definition")
   if sdiv.backward.isSome then
     throw (IO.userError "sdiv must not have a backward definition")
+  if srem.backward.isSome then
+    throw (IO.userError "srem must not have a backward definition")
+  if gcd.backward.isSome then
+    throw (IO.userError "gcd must not have a backward definition")
+  if addI8.backward.isSome then
+    throw (IO.userError "addI8 must not have a backward definition")
+  if sumContinue.backward.isSome then
+    throw (IO.userError "sumContinue must not have a backward definition")
+  if findFirst.backward.isSome then
+    throw (IO.userError "findFirst must not have a backward definition")
   if xorU32.backward.isSome then
     throw (IO.userError "xorU32 must not have a backward definition")
   if andU32.backward.isSome then
@@ -931,8 +990,22 @@ def main : IO Unit := do
     throw (IO.userError "shrU32 must not have a backward definition")
   if xorN.backward.isSome then
     throw (IO.userError "xorN must not have a backward definition")
+  if scaleE.backward.isSome then
+    throw (IO.userError "scale must not have a backward definition")
   if sumTwo.backward.isSome then
     throw (IO.userError "sumTwo must not have a backward definition")
+  if countEq.backward.isSome then
+    throw (IO.userError "countEq must not have a backward definition")
+  if maxE.backward.isSome then
+    throw (IO.userError "max must not have a backward definition")
+  if absE.backward.isSome then
+    throw (IO.userError "absI32 must not have a backward definition")
+  if clampE.backward.isSome then
+    throw (IO.userError "clamp must not have a backward definition")
+  if switchE.backward.isSome then
+    throw (IO.userError "switchCalc must not have a backward definition")
+  if sumBreak.backward.isSome then
+    throw (IO.userError "sumBreak must not have a backward definition")
   if chacha.backward.isSome then
     throw (IO.userError "chacha20_block must not have a backward definition")
   if chacha20.backward.isSome then
@@ -1003,4 +1076,4 @@ def main : IO Unit := do
     throw (IO.userError "vecGrowPushBack must not have a backward definition")
   if vecGrowEntry.backward.isSome then
     throw (IO.userError "vecGrowEntry must not have a backward definition")
-  IO.println "wrote out/Add.lean out/Incr.lean out/Choose.lean out/SumArray.lean out/SumNorestrict.lean out/SumTwo.lean out/VecAlloc.lean out/VecAllocU64.lean out/VecCopySum.lean out/VecRealloc.lean out/AddCaller.lean out/SumCaller.lean out/StructByValue.lean out/MethodSum.lean out/PointSumRef.lean out/AccCtor.lean out/AccAdd.lean out/AccGet.lean out/AccDtor.lean out/AccTwo.lean out/BoxThrough.lean out/NestedSum.lean out/SkipSum.lean out/FindEq.lean out/Cls.lean out/ClsFall.lean out/ClsDense.lean out/ClsBreak.lean out/ClsAdd.lean out/Add64.lean out/Addu64.lean out/OverloadAdd.lean out/Add3.lean out/UseAdd.lean out/NsAdd.lean out/UseNsAdd.lean out/MoveInt.lean out/MoveCtor.lean out/MoveAcc.lean out/ScopeEarly.lean out/Tadd32.lean out/Tadd64.lean out/UseTadd32.lean out/UseTadd64.lean out/ArrayRef.lean out/ArrayAt.lean out/ArraySum.lean out/ArrayRefU32.lean out/ArrayAtU32.lean out/InsertionSort.lean out/ArraySortSum.lean out/ArrayRefU328.lean out/ArrayAtU328.lean out/InsertionSort8.lean out/ArraySortSum8.lean out/OptHas.lean out/OptHasValue.lean out/OptGet.lean out/OptImplGet.lean out/OptDerefOp.lean out/OptDeref.lean out/OptValueOp.lean out/OptThrow.lean out/OptValue.lean out/SpanExtent.lean out/SpanSize.lean out/SpanIndex.lean out/SpanSum.lean out/ViewBegin.lean out/ViewEnd.lean out/ViewSize.lean out/ViewAt.lean out/IniLookup.lean out/IniLookupOr.lean out/IniLookupGet2.lean out/ViewSum.lean out/VecSize.lean out/VecIndex.lean out/VecReadSum.lean out/VecGrowEmptyCtor.lean out/VecGrowUnit.lean out/VecGrowDtor.lean out/VecGrowDestroyNoop.lean out/VecGrowDestroyPtr.lean out/VecGrowGetTp.lean out/VecGrowDiffMax.lean out/VecGrowMax.lean out/VecGrowMin.lean out/VecGrowCheckLen.lean out/VecGrowBegin.lean out/VecGrowEnd.lean out/VecGrowBack.lean out/VecGrowIterId.lean out/VecGrowMinusEl.lean out/VecGrowMinus.lean out/VecGrowAlloc.lean out/VecGrowDealloc.lean out/VecGrowDeallocGuard.lean out/VecGrowConstruct.lean out/VecGrowReloc.lean out/VecGrowComposerRealloc.lean out/VecGrowComposerEmplace.lean out/VecGrowComposerPushBack.lean out/VecGrowComposerEntry.lean out/VecGrowCapacity.lean out/VecGrowComposerReserve.lean out/VecGrowComposerReserveEntry.lean out/XorU32.lean out/AndU32.lean out/OrU32.lean out/ShlU32.lean out/ShrU32.lean out/XorN.lean out/ChachaBlock.lean out/Sha256Compress.lean + 137 *_Spec.lean stubs"
+  IO.println "wrote out/Add.lean out/Incr.lean out/Choose.lean out/SumArray.lean out/SumNorestrict.lean out/SumTwo.lean out/VecAlloc.lean out/VecAllocU64.lean out/VecCopySum.lean out/VecRealloc.lean out/AddCaller.lean out/SumCaller.lean out/StructByValue.lean out/MethodSum.lean out/PointSumRef.lean out/AccCtor.lean out/AccAdd.lean out/AccGet.lean out/AccDtor.lean out/AccTwo.lean out/BoxThrough.lean out/NestedSum.lean out/SkipSum.lean out/FindEq.lean out/Cls.lean out/ClsFall.lean out/ClsDense.lean out/ClsBreak.lean out/ClsAdd.lean out/Add64.lean out/Addu64.lean out/OverloadAdd.lean out/Add3.lean out/UseAdd.lean out/NsAdd.lean out/UseNsAdd.lean out/MoveInt.lean out/MoveCtor.lean out/MoveAcc.lean out/ScopeEarly.lean out/Tadd32.lean out/Tadd64.lean out/UseTadd32.lean out/UseTadd64.lean out/ArrayRef.lean out/ArrayAt.lean out/ArraySum.lean out/ArrayRefU32.lean out/ArrayAtU32.lean out/InsertionSort.lean out/ArraySortSum.lean out/ArrayRefU328.lean out/ArrayAtU328.lean out/InsertionSort8.lean out/ArraySortSum8.lean out/OptHas.lean out/OptHasValue.lean out/OptGet.lean out/OptImplGet.lean out/OptDerefOp.lean out/OptDeref.lean out/OptValueOp.lean out/OptThrow.lean out/OptValue.lean out/SpanExtent.lean out/SpanSize.lean out/SpanIndex.lean out/SpanSum.lean out/ViewBegin.lean out/ViewEnd.lean out/ViewSize.lean out/ViewAt.lean out/IniLookup.lean out/IniLookupOr.lean out/IniLookupGet2.lean out/ViewSum.lean out/VecSize.lean out/VecIndex.lean out/VecReadSum.lean out/VecGrowEmptyCtor.lean out/VecGrowUnit.lean out/VecGrowDtor.lean out/VecGrowDestroyNoop.lean out/VecGrowDestroyPtr.lean out/VecGrowGetTp.lean out/VecGrowDiffMax.lean out/VecGrowMax.lean out/VecGrowMin.lean out/VecGrowCheckLen.lean out/VecGrowBegin.lean out/VecGrowEnd.lean out/VecGrowBack.lean out/VecGrowIterId.lean out/VecGrowMinusEl.lean out/VecGrowMinus.lean out/VecGrowAlloc.lean out/VecGrowDealloc.lean out/VecGrowDeallocGuard.lean out/VecGrowConstruct.lean out/VecGrowReloc.lean out/VecGrowComposerRealloc.lean out/VecGrowComposerEmplace.lean out/VecGrowComposerPushBack.lean out/VecGrowComposerEntry.lean out/VecGrowCapacity.lean out/VecGrowComposerReserve.lean out/VecGrowComposerReserveEntry.lean out/XorU32.lean out/AndU32.lean out/OrU32.lean out/ShlU32.lean out/ShrU32.lean out/XorN.lean out/ChachaBlock.lean out/Sha256Compress.lean + 143 *_Spec.lean stubs"

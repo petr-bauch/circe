@@ -7,6 +7,7 @@ import Circe.Lower.Sig
 import Circe.Lower.Shape
 import Circe.Lower.Frag
 import Circe.Lower.Body.Snapshot
+import Circe.Lower.Body.Const
 import Circe.CirParse
 
 namespace Lower
@@ -171,74 +172,6 @@ def bindTemp (st : LowerSt) (ty : CType) (e : CExpr) : LowerSt × CExpr :=
     let (st', name) := freshTemp st
     ({ st' with stmts := st'.stmts ++ [.let_ name ty e] }, .var name)
 
-/-- All tokens of a head, dict contents flattened in order. -/
-def flatHeadToks : List HeadClause → List CirTok
-  | [] => []
-  | .tok t :: rest => t :: flatHeadToks rest
-  | .dict es :: rest => (es.flatMap id) ++ flatHeadToks rest
-
-/-- Every `#cir.int < n >` literal value in a token list, in order. -/
-def constIntVals : List CirTok → Option (List Nat)
-  | [] => some []
-  | .hash "cir.int" :: .openA :: .word n :: .closeA :: rest =>
-    match n.toNat? with
-    | some v => (constIntVals rest).map (v :: ·)
-    | none => none
-  | _ :: rest => constIntVals rest
-
-/-- `(element type text, length)` from an `!cir.array < !T x N >`
-    token pattern, if present. -/
-def constArrayShape : List CirTok → Option (String × Nat)
-  | .bang "cir.array" :: .openA :: .bang t :: .word "x" :: .word n ::
-      .closeA :: _ =>
-    (n.toNat?).map (fun m => (t, m))
-  | _ :: rest => constArrayShape rest
-  | [] => none
-
-/-- `cir.const` head to literal: integer widths, booleans, and
-    u32 `std::array` const records. Other aggregates fail closed. -/
-def lowerConst (h : List HeadClause) : Option CExpr :=
-  let arrBody : Option CExpr :=
-    let toks := flatHeadToks h
-    match constArrayShape toks, constIntVals toks with
-    | some ("u32i", n), some vs =>
-      let padded := if toks.any (· == .word "trailing_zeros") then
-        vs ++ List.replicate (n - vs.length) 0
-      else vs
-      if padded.length == n then
-        some (.lit (.arr32 (padded.map (BitVec.ofNat 32))))
-      else none
-    | _, _ => none
-  match h with
-  | .tok (.hash "cir.ptr") :: .tok .openA :: .tok (.word "null") :: _ =>
-    some (.lit .nullptr)
-  | .tok (.hash "false") :: _ => some (.lit (.b false))
-  | .tok (.hash "true") :: _ => some (.lit (.b true))
-  | .tok (.hash "cir.const_record") :: _ => arrBody
-  | .tok (.hash "cir.const_array") :: _ => arrBody
-  | .tok (.hash w) :: .tok .openA :: rest =>
-    if w == "cir.int" then
-      match rest with
-      | .tok (.word n) :: _ =>
-        let neg := n.toList.head? == some '-'
-        let digits := if neg then String.ofList n.toList.tail else n
-        match digits.toNat?, headSigToks h with
-        | some v, some ty =>
-          let rt := renderToks ty
-          let mk (w : Nat) : BitVec w :=
-            if neg then -(BitVec.ofNat w v) else BitVec.ofNat w v
-          if isI32 rt then some (.lit (.i32 (mk 32)))
-          else if isU32 rt then some (.lit (.u32 (mk 32)))
-          else if isI64 rt then some (.lit (.i64 (mk 64)))
-          else if isU64 rt then some (.lit (.u64 (mk 64)))
-          -- Step 1.7: `!s8i` char constants reify as sign-extended
-          -- i32 words (`vector<char>` precedent: the seed `1`).
-          else if rt == "!s8i" then some (.lit (.i32 (mk 32)))
-          else none
-        | _, _ => none
-      | _ => none
-    else none
-  | _ => none
 
 /-- Canonical param name for a slot var (identity when unrenamed). -/
 def renameOf (ctx : LowerCtx) (name : String) : String :=
@@ -328,6 +261,9 @@ def exprTyOf (ctx : LowerCtx) (st : LowerSt) : CExpr → Option CType
   | .add a _ => exprTyOf ctx st a
   | .tif _ a _ => exprTyOf ctx st a
   | .neg a => exprTyOf ctx st a
+  | .sdiv a _ => exprTyOf ctx st a
+  | .srem a _ => exprTyOf ctx st a
+  | .i8wrap a => exprTyOf ctx st a
   | .ult _ _ => some .bool
   | .ueq _ _ => some .bool
   | .une _ _ => some .bool
@@ -603,6 +539,8 @@ def substChase (src dst : CExpr) : CExpr → CExpr
   | .umul a b => .umul (substChase src dst a) (substChase src dst b)
   | .neg a => .neg (substChase src dst a)
   | .sdiv a b => .sdiv (substChase src dst a) (substChase src dst b)
+  | .srem a b => .srem (substChase src dst a) (substChase src dst b)
+  | .i8wrap a => .i8wrap (substChase src dst a)
   | .bxor a b => .bxor (substChase src dst a) (substChase src dst b)
   | .band a b => .band (substChase src dst a) (substChase src dst b)
   | .bor a b => .bor (substChase src dst a) (substChase src dst b)
@@ -992,6 +930,8 @@ def varsOfEFull : CExpr → List String
   | .umul a b => varsOfEFull a ++ varsOfEFull b
   | .neg a => varsOfEFull a
   | .sdiv a b => varsOfEFull a ++ varsOfEFull b
+  | .srem a b => varsOfEFull a ++ varsOfEFull b
+  | .i8wrap a => varsOfEFull a
   | .bxor a b => varsOfEFull a ++ varsOfEFull b
   | .band a b => varsOfEFull a ++ varsOfEFull b
   | .bor a b => varsOfEFull a ++ varsOfEFull b
@@ -1120,6 +1060,8 @@ def subEInE (tgt : CExpr) : CExpr → Bool
   | .umul a b => decide (tgt = .umul a b) || subEInE tgt a || subEInE tgt b
   | .neg a => decide (tgt = .neg a) || subEInE tgt a
   | .sdiv a b => decide (tgt = .sdiv a b) || subEInE tgt a || subEInE tgt b
+  | .srem a b => decide (tgt = .srem a b) || subEInE tgt a || subEInE tgt b
+  | .i8wrap a => decide (tgt = .i8wrap a) || subEInE tgt a
   | .bxor a b => decide (tgt = .bxor a b) || subEInE tgt a || subEInE tgt b
   | .band a b => decide (tgt = .band a b) || subEInE tgt a || subEInE tgt b
   | .bor a b => decide (tgt = .bor a b) || subEInE tgt a || subEInE tgt b
@@ -1785,6 +1727,12 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
             | _, _ => none
           else none
         | _, _ => none
+      | "cir.rem" =>
+        match headPctToks op.head, headSigToks op.head with
+        | [a, b], some ty =>
+          if isI32 (renderToks ty) then arith2b st ctx res a b (fun x y => .srem x y) (.i 32)
+          else none
+        | _, _ => none
       | "cir.xor" =>
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
@@ -2221,11 +2169,12 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
           else none
         | _, _ => none
       | "cir.mul" =>
-        -- Phase 1.1: unsigned wrapping multiplication only.
+        -- Wrapping mul, unsigned + signed `i32` (bit-identical).
         match headPctToks op.head, headSigToks op.head with
         | [a, b], some ty =>
           let rt := renderToks ty
           if isU32 rt then arith2b st ctx res a b (fun x y => .umul x y) (.u 32)
+          else if isI32 rt then arith2b st ctx res a b (fun x y => .umul x y) (.i 32)
           else if isU64 rt then arith2b st ctx res a b (fun x y => .umul x y) (.u 64)
           else none
         | _, _ => none
@@ -2362,6 +2311,21 @@ def lowerPureOp : Nat → LowerSt → LowerCtx → CirOp →
                         (fun p => match p.2 with | .i 32 => true | _ => false)
                     | _ => false) then
                 some ({ st with vals := (res, x) :: st.vals }, some x)
+              -- Phase 2.7: remaining `!s8i -> !s32i` (param-var /
+              -- composite) and `!s32i -> !s8i` truncation both
+              -- reinterpret the low byte as a true `s8` word.
+              else if (containsSubstr hs "-> !s32i" &&
+                  containsSubstr hs "!s8i") ||
+                  (containsSubstr hs "-> !s8i" &&
+                    containsSubstr hs "!s32i") then
+                match x with
+                | .var _ =>
+                  let e := .i8wrap x
+                  some ({ st with vals := (res, e) :: st.vals }, some e)
+                | _ =>
+                  let (st', x') := bindTemp st (.i 32) x
+                  let e := .i8wrap x'
+                  some ({ st' with vals := (res, e) :: st'.vals }, some e)
               else none
           | _ => none
         else none

@@ -10,8 +10,14 @@ shape) with one `rfl` linkage theorem per shape. `emitFunc`/`emitSpec`
 dispatched by `matchFrag` in `Circe.Emit.Match`). -/
 import Circe.Emit.Fragment
 import Circe.Emit.Add
+import Circe.Emit.Max
 import Circe.Emit.Choose
 import Circe.Emit.Sum
+import Circe.Emit.SumBreak
+import Circe.Emit.SumContinue
+import Circe.Emit.FindFirst
+import Circe.Emit.Gcd
+import Circe.Emit.AddI8
 import Circe.Emit.SumTwo
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
@@ -111,12 +117,26 @@ group's arms can match it, in original relative order. -/
 def matchFragLen2 : Func → Option FragKind
   | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
       .return_ (.add (.var "a") (.var "b"))⟩ => some .add
+  | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
+      .if_ (.slt (.var "a") (.var "b")) (.return_ (.var "b"))
+        (.return_ (.var "a"))⟩ => some .maxI32
   | ⟨_, [⟨"a", .i 64, .owned⟩, ⟨"b", .i 64, .owned⟩], _,
       .return_ (.add (.var "a") (.var "b"))⟩ => some .add64
   | ⟨_, [⟨"a", .u 64, .owned⟩, ⟨"b", .u 64, .owned⟩], _,
       .return_ (.uadd (.var "a") (.var "b"))⟩ => some .addu64
   | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
       .return_ (.sdiv (.var "a") (.var "b"))⟩ => some .sdiv
+  | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
+      .return_ (.srem (.var "a") (.var "b"))⟩ => some .srem
+  | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
+      .if_ (.ueq (.var "b") (.lit (.i32 z)))
+        (.return_ (.var "a"))
+        (.seq (.let_ "t" _ (.srem (.var "a") (.var "b")))
+              (.seq (.callProg "s" "gcd" ["b", "t"])
+                    (.return_ (.var "s"))))⟩ =>
+    if z == 0 then some .gcd else none
+  | ⟨_, [⟨"a", .i 32, .owned⟩, ⟨"b", .i 32, .owned⟩], _,
+      .return_ (.i8wrap (.add (.var "a") (.var "b")))⟩ => some .addI8
   | ⟨_, [⟨"a", .u 32, .owned⟩, ⟨"b", .u 32, .owned⟩], _,
       .return_ (.bxor (.var "a") (.var "b"))⟩ => some .xorU32
   | ⟨_, [⟨"a", .u 32, .owned⟩, ⟨"b", .u 32, .owned⟩], _,
@@ -164,6 +184,39 @@ def matchFragLen2 : Func → Option FragKind
                     (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
             (.return_ (.var "s"))))⟩ =>
     if s0 == 0 && i0 == 0 && one == 1 then some .sum else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
+         ⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.if_ (.ueq (.idx "a" (.var "i")) (.lit (.u32 z0)))
+                      .break_ .skip)
+                    (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+                          (.assign "i" (.uadd (.var "i") (.lit (.u32 one)))))))
+            (.return_ (.var "s"))))⟩ =>
+    if s0 == 0 && i0 == 0 && one == 1 && z0 == 0 then some .sumBreak else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
+         ⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.if_ (.ueq (.idx "a" (.var "i")) (.lit (.u32 z0)))
+                      (.seq (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))
+                            .continue_)
+                      .skip)
+                    (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+                          (.assign "i" (.uadd (.var "i") (.lit (.u32 one2)))))))
+            (.return_ (.var "s"))))⟩ =>
+    if s0 == 0 && i0 == 0 && one == 1 && one2 == 1 && z0 == 0 then some .sumContinue else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
+         ⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.if_ (.une (.idx "a" (.var "i")) (.lit (.u32 z0)))
+                      (.return_ (.var "i")) .skip)
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
+            (.return_ (.var "n")))⟩ =>
+    if i0 == 0 && one == 1 && z0 == 0 then some .findFirst else none
   | ⟨_, [⟨"x", .i 32, .owned⟩, ⟨"y", .i 32, .owned⟩], _, body⟩ =>
     -- Mangled callees: body matched separately (cf. `addCall` note).
     match body with

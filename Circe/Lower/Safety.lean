@@ -187,13 +187,11 @@ def arithRejectWhyAST (f : CirFunc) : String :=
       tys.any (fun ty => containsSubstr line ty))
   let unsignedTys := ["!u32i", "!u64i", "<u, 32>", "<u,32>", "<u, 64>", "<u,64>"]
   if 2 ≤ arithOpCountAST f then
-    s!"combines {arithOpCountAST f} arithmetic ops in one function — single-op leaves admit exactly one (`add`/`incr`/`add64`/`addu64`/`neg`/`sdiv`/`xor_u32`/`and_u32`/`or_u32`/`shl_u32`/`shr_u32`)"
+    s!"combines {arithOpCountAST f} arithmetic ops in one function — single-op leaves admit exactly one (`add`/`incr`/`add64`/`addu64`/`neg`/`sdiv`/`srem`/`xor_u32`/`and_u32`/`or_u32`/`shl_u32`/`shr_u32`)"
   else if hasTyped "cir.div " unsignedTys then
     "unsigned division (`cir.div` on unsigned) is not admitted — only signed `sdiv` on `!s32i`"
   else if hasTyped "cir.rem " unsignedTys then
     "unsigned remainder (`cir.rem` on unsigned) is not admitted"
-  else if hasOp "cir.rem " then
-    "signed remainder (`cir.rem`) is not admitted — only `sdiv`"
   else if hasOp "cir.sub " then
     "subtraction (`cir.sub`) is not admitted — neither the `nsw` signed nor the wrapping unsigned spelling has a leaf"
   else if hasOp "cir.mul " then
@@ -327,7 +325,7 @@ def forbiddenOpAST (f : CirFunc) : Option String :=
     -- noreturn throw call (the old gate's `isOptValueExemptText`
     -- pin; the fused body models the disengaged arm as `.fail`).
     match (if isAccTwoFrag f || isScopeEarlyFrag f || isMoveAccFrag f ||
-        isClsFrag f || isClsFallFrag f || isClsDenseFrag f ||
+        isClsFrag f || isClsFallFrag f || isClsDenseFrag f || isSwitchCalcFrag f ||
         isClsAddFrag f || isClsBreakFrag f || isBoxThroughFrag f ||
         isOptValueOpFrag f || isStdVecDtorFrag f || isStdVecUnitFrag f ||
         isVecPushSumEntryFrag f || isVecReserveSumEntryFrag f ||
@@ -464,7 +462,7 @@ def lowerSafety (f : CirFunc) (o : OracleFact) : Except Rejection Unit :=
           !isStdVecIndexFrag f && !isCharVecIndexFrag f &&
           !isCharVecRangeCheckFrag f &&
           !isCharVecAtFrag f && !isCharVecAtMutFrag f &&
-          !isCharMarkCountFrag f then
+          !isCharMarkCountFrag f && !isAddI8Frag f then
         let msg :=
           s!"out-of-subset: function '{f.sig.name}' uses 8/16-bit integers (CIRGen promotes them to `i32` via `cir.cast`: no native small-width arithmetic to model; S3b admits 64-bit loop-free widths only, see docs/SUBSET.md)"
         rejectAt f.sig.name RejectCode.outOfSubset msg

@@ -413,6 +413,36 @@ theorem sdiv_correct_overflow (a b : BitVec 32)
     sdivFwd a b = .error .Overflow := by
   simp only [sdivFwd, h] <;> cir_simp
 
+/-- `srem` success delivers the truncating remainder. -/
+theorem srem_correct_ok (a b r : BitVec 32)
+    (h : checkedRemI32 a b = .ok r) :
+    sremFwd a b = .ok (.i32 r) := by
+  simp only [sremFwd, h] <;> cir_simp
+
+/-- `srem` by zero reports `DivZero`. -/
+theorem srem_correct_zero (a b : BitVec 32)
+    (h : checkedRemI32 a b = .error .DivZero) :
+    sremFwd a b = .error .DivZero := by
+  simp only [sremFwd, h] <;> cir_simp
+
+/-- `INT_MIN % -1` reports `Overflow` (mirrors `sdiv`). -/
+theorem srem_correct_overflow (a b : BitVec 32)
+    (h : checkedRemI32 a b = .error .Overflow) :
+    sremFwd a b = .error .Overflow := by
+  simp only [sremFwd, h] <;> cir_simp
+
+/-- `add_i8` success deliveres the wrapped sum. -/
+theorem addI8_correct_ok (a b r : BitVec 32)
+    (h : (checkedAddI32 a b).map wrapI8 = .ok r) :
+    addI8Fwd a b = .ok (.i32 r) := by
+  simp only [addI8Fwd, h] <;> cir_simp
+
+/-- `add_i8` overflow reports `Overflow`. -/
+theorem addI8_correct_overflow (a b : BitVec 32)
+    (h : checkedAddI32 a b = .error .Overflow) :
+    addI8Fwd a b = .error .Overflow := by
+  simp only [addI8Fwd, h] <;> cir_simp
+
 /-! ## `xor_u32` / `and_u32` / `or_u32` / `shl_u32` / `shr_u32`:
     total `u32` bitwise + checked shifts (K1) -/
 

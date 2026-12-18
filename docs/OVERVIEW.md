@@ -6,7 +6,7 @@ Lean 4 via a verified emitter, with functional-correctness proofs
 as pure equations. The user-facing front end is now the
 compositional lowering (`Lower.lowerModule`, Steps 0–2.40 +
 cutover); the original `validateModule` gate remains as the
-dual-run test oracle. Gate green at 708/708 jobs, 192 spec stubs.
+dual-run test oracle. Gate green at 759/759 jobs, 204 spec stubs.
 
 No memory model, no separation logic in the common case. Out-of-subset
 input rejects loudly, never silently models memory. The admitted
@@ -114,7 +114,7 @@ caller golden `diff`s → `lake env lean` typecheck → native caller
 drivers → `DiffCalls` fuzz vs native → `GoldenCalls` pipeline +
 rejection suite → struct, control-flow, and 64-bit stages (same shape:
 golden `diff` → native driver → `Diff*` fuzz → rejection suite →
-emitted-body correspondence) → spec-stub regeneration (192/192 typecheck,
+emitted-body correspondence) → spec-stub regeneration (197/197 typecheck,
 `cir_simp` coverage greps, 192/192 `_check` entries `true`) → S5 helper
 presence + adoption greps → M1 heap stages (two-block, `u64`,
 grown-block, leak discipline) → M2 C++ stages (setup gates,

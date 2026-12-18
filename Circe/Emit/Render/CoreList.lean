@@ -196,6 +196,33 @@ def emitSdivText (name : String) : String :=
   ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
   ++ "  checkedDivI32 a b\n"
 
+/-- Render the `srem` forward definition (`srem_fwd`: signed-32
+    remainder, `DivZero` + `INT_MIN % -1` overflow). -/
+def emitSremText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}`: values in, value out (no memory). -/\n"
+  ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  checkedRemI32 a b\n"
+
+/-- Render the `gcd` forward definition (`gcd_fwd`: tail-recursive
+    signed gcd at the default fuel). -/
+def emitGcdText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Gcd\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed gcd by remainder (tail recursion). -/\n"
+  ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  gcdFwd a b\n"
+
+/-- Render the `add_i8` forward definition (`add_i8_fwd`:
+    checked `i32` add of sign-extended inputs, wrapped to `s8`). -/
+def emitAddI8Text (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}`: values in, value out (no memory). -/\n"
+  ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  (checkedAddI32 a b).map wrapI8\n"
+
 /-- Render the `xor_u32` forward (`xor_u32_fwd`, K1: total `u32` xor). -/
 def emitXorU32Text (name : String) : String :=
   emitHeader
@@ -248,6 +275,17 @@ def emitXorNText (name : String) : String :=
   ++ s!"def {name}_fwd (o a b : List (BitVec 32)) (n : BitVec 64) : Result (List (BitVec 32)) :=\n"
   ++ "  if n.toNat ≤ o.length ∧ n.toNat ≤ a.length ∧ n.toNat ≤ b.length then\n"
   ++ "    .ok (xorNList o a b n.toNat)\n"
+  ++ "  else .error .OOB\n"
+
+/-- Render the `scale` forward definition (`scale_fwd`): in-place
+    prefix scaling. -/
+def emitScaleText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Scale\n\n"
+  ++ s!"/-- Pure translation of `{name}`: buffer in, scaled buffer out. -/\n"
+  ++ s!"def {name}_fwd (o : List (BitVec 32)) (f : BitVec 32) (n : BitVec 64) : Result (List (BitVec 32)) :=\n"
+  ++ "  if n.toNat ≤ o.length then\n"
+  ++ "    .ok (scaleList o f n.toNat)\n"
   ++ "  else .error .OOB\n"
 
 /-- Render the ChaCha20 block forward definition (`chacha20_block_fwd`:
@@ -321,6 +359,83 @@ def emitSumTwoText (name : String) : String :=
   ++ "  if n.toNat ≤ a.length ∧ n.toNat ≤ b.length then\n"
   ++ "    .ok (pairSum a b n.toNat)\n"
   ++ "  else .error .OOB\n"
+
+/-- Render the `switch_calc` forward definition (`switch_calc_fwd`). -/
+def emitSwitchCalcText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SwitchCalc\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed switch, computed cases. -/\n"
+  ++ s!"def {name}_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (switchCalcFwd x)\n"
+
+/-- Render the `sum_break` forward definition (`sum_break_fwd`):
+    the verified `sumBreakList` fold behind the length guard. -/
+def emitSumBreakText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumBreak\n\n"
+  ++ s!"/-- Pure translation of `{name}`: bounded `u32` prefix sum stopping at the first zero (wrapping). -/\n"
+  ++ s!"def {name}_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  if n.toNat ≤ a.length then\n"
+  ++ "    .ok (sumBreakList a n.toNat)\n"
+  ++ "  else .error .OOB\n"
+
+/-- Render the `sum_continue` forward definition (`sum_continue_fwd`):
+    the verified `sumSkipList` fold behind the length guard. -/
+def emitSumContinueText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumContinue\n\n"
+  ++ s!"/-- Pure translation of `{name}`: bounded `u32` prefix sum skipping zeros (wrapping). -/\n"
+  ++ s!"def {name}_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  if n.toNat ≤ a.length then\n"
+  ++ "    .ok (sumSkipList a n.toNat)\n"
+  ++ "  else .error .OOB\n"
+
+/-- Render the `find_first` forward definition (`find_first_fwd`):
+    the verified `findFirstIdx` scan behind the reachability
+    guard. -/
+def emitFindFirstText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.FindFirst\n\n"
+  ++ s!"/-- Pure translation of `{name}`: index of the first nonzero element among the first `n`, or `n` when none. -/\n"
+  ++ s!"def {name}_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result Value :=\n"
+  ++ "  let k := findFirstIdx a n.toNat 0\n"
+  ++ "  if k < a.length ∨ n.toNat ≤ a.length then\n"
+  ++ "    .ok (.u32 (BitVec.ofNat 32 k))\n"
+  ++ "  else .error .OOB\n"
+
+/-- Render the `clamp` forward definition (`clamp_fwd`). -/
+def emitClampText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Clamp\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed clamp into `[lo, hi]`. -/\n"
+  ++ s!"def {name}_fwd (x lo hi : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (clampFwd x lo hi)\n"
+
+/-- Render the `abs_i32` forward definition (`abs_i32_fwd`). -/
+def emitAbsText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Abs\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed absolute value (`INT_MIN` overflows-checked). -/\n"
+  ++ s!"def {name}_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  absFwd x\n"
+
+/-- Render the `max` forward definition (`max_fwd`). -/
+def emitMaxText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Max\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed maximum of two `i32` values. -/\n"
+  ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (maxFwd a b)\n"
+
+/-- Render the `count_eq` forward definition (`count_eq_fwd`): the
+    length hypothesis travels in the type (`BoundedList`), needle
+    alongside; the body is the verified `countEqList` fold. -/
+def emitCountEqText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CountEq\n\n"
+  ++ s!"/-- Pure translation of `{name}` (bounded `u32` needle count). -/\n"
+  ++ "def " ++ name ++ "_fwd {n : Nat} (a : BoundedList (BitVec 32) n) (needle : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (countEqList a.val needle a.val.length)\n"
 
 /-- Render the `vec_alloc` forward definition (`vec_alloc_fwd`): the
     length comes in as a word, so the body is the verified

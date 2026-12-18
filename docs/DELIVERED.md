@@ -4196,3 +4196,130 @@ rejecting.
   lower-level admits (9) are pinned in `LowerParity`'s precision
   sweep (`knownAdmits`). No pipeline behavior changed in this
   phase; full gate green (708/708, TEST-OK).
+
+## Phase 2 Steps 2.0–2.1 — inventory + sum canonicalisation (2026-12-18)
+
+- Step 2.0: [PHASE2-INVENTORY.md](PHASE2-INVENTORY.md) — pins in
+  matcher/Frag/Safety classified semantic vs spelling; baseline
+  6/24 at inventory.
+- Step 2.1: `canonSumBody` in `Circe/Lower.lean` (scoped to
+  `isSumFrag`, fail-closed, canonical fixed point): positional
+  renaming, dead literal `let_` drop, single-use `let_` inline in
+  the loop body. Lowerer-side canonicalisation chosen over
+  matcher generalisation (Phase 1 architecture; `emit_correct_sum`
+  unchanged). `robust_sum_spill`/`_rename`/`_dead` now ACCEPT with
+  emission byte-identical to `sum_array`; new negative
+  `robust_sum_step2` EMIT-REJECTs (stride ≠ 1 bails, loud).
+  Baseline re-pinned `accept=9/25 checks=44` (`pinnedAccepts = 9`;
+  step2 pinned in the `LowerParity` sweep).
+
+## Phase 2 Step 2.2 — loop-bound generality (2026-12-18)
+
+- `robust_sum_while_bodyinc` ACCEPT (= `sum_array`): two-region
+  `while` form admitted in `hasSumLoopFormAST`; `canonSumBody`
+  value-verifies the `u64:1` in-body increment.
+- New `count_eq` fragment: `Circe/Emit/CountEq.lean` (proof
+  adapted from `Sum`), Mem transfer in `Transfer/Core.lean`,
+  matcher arm + render/spec/link, `isCountEqFrag` (disjoint from
+  `find_eq` by nested-return), corpus `tests/cir/count_eq.cir`,
+  `GoldenCountEq`/`DiffCountEq` suites (1000-trial native legs).
+- New `scale` fragment: `Circe/Emit/Scale.lean` (adapted from
+  `XorBuf`; in-place `arrSet`+`umul`), `isScaleFrag`, matcher/
+  render/spec/link, corpus `tests/cir/scale.cir`,
+  `GoldenScale`/`DiffScale` suites.
+- Negative pins: `ne` predicate emit-rejects; add-spelling of
+  `scale` rejects `oobPossible` at admission. Baseline re-pinned
+  `accept=12/25 emit-reject=1 reject=12 checks=48`; spec stubs
+  192 → 194, gate jobs 708 → 717.
+
+## Phase 2 Steps 2.3–2.4 — scalar fragments (2026-12-18)
+
+- `robust_add_zero` ACCEPT: `canonAddZeroBody` in `Lower`
+  (identity-addend strip, fail-closed) + `isAddZeroFrag`.
+- New `max` fragment (`Emit/Max.lean`, `slt` selection; both
+  spellings share the body), `robust_max_ternary.cir`
+  recaptured from pinned CIRGen, corpus `tests/cir/max.cir`,
+  `GoldenMax`/`DiffMax` (sgt-spelling negative).
+- New `abs_i32` fragment (`Emit/Abs.lean`; checked negation,
+  `INT_MIN` → `.Overflow`), corpus + `GoldenAbs`/`DiffAbs`.
+- New `clamp` fragment (`Emit/Clamp.lean`), corpus +
+  `GoldenClamp`/`DiffClamp`.
+- Baseline re-pinned `accept=17/25 emit-reject=1 reject=7
+  checks=58` (variations 11/11, unseen 6/9); spec stubs
+  192 → 197.
+
+## Phase 2 Steps 2.5 + early-exit — switch, sum_break, parser vocab (2026-12-18)
+
+- `switch_calc` fragment (`Emit/SwitchCalc.lean`, Step 2.5):
+  general signed switch with computed case bodies; case
+  literals tagged by scrutinee type (`switchLitCtor`, now in
+  `Lower/Shape.lean`). Corpus (`tests/c/switch_calc.c` +
+  capture), `GoldenSwitchCalc` (wrong-constant negative) +
+  `DiffSwitchCalc`. `robust_switch_calc` ACCEPT (= base).
+- `sum_break` fragment (`Emit/SumBreak.lean`): bounded prefix
+  sum with zero-sentinel `break`; existential exit-index
+  invariant, over-long-no-sentinel is loud `OOB`. Lowerer:
+  `isSumBreakFrag` + `canonSumBreakBody` (disjoint from
+  `isSumFrag` by the required `cir.break`). Corpus + capture,
+  `GoldenSumBreak` (`cir.break`→`cir.continue` negative) +
+  `DiffSumBreak`. `robust_sum_break` ACCEPT.
+- `robust_div_i32` ACCEPT via the existing `sdiv` fragment
+  (pinned in baseline + `knownAdmits`; no new fragment).
+- Parser completeness fix: `cir.rem` added to
+  `CirParse.opVocab`. Without it, a ternary branch containing
+  `cir.rem` failed region parsing and was silently treated as
+  an attribute dict (ops dropped from the AST — caught by
+  `CirParity` on the new `robust_gcd` capture). `GoldenRejectCatalog`'s
+  `srm` case re-pinned from parse-failed to the precise
+  `outOfSubset` "signed remainder" Safety rejection (loud either
+  way; `cir.rem` still has no lowerer arm).
+- Measured residuals (pinned rejects, core-model slices):
+  `robust_gcd` needs a new `srem` constructor (CoreIR/Eval/Mem)
+  + value-call self-threading + a well-founded signed-gcd proof;
+  `robust_add_i8` needs i8 `CLit`/`Value` constructors + a
+  promotion/truncation model.
+- Baseline re-pinned `accept=20/30 emit-reject=1 reject=9
+  checks=69` (variations 11/11, unseen 9/14); spec stubs
+  197 → 199; gate 738/738 TEST-OK (line-budget held by relocating
+  `switchLitCtor` out of `Lower/Body.lean`).
+
+## Phase 2 Steps 2.6–2.9 — srem, gcd, add_i8, loop fragments, baseline re-pin (2026-12-18)
+
+- `srem` operator (2.6a): new `.srem` CExpr constructor across
+  CoreIR/Eval/Mem with checked-remainder semantics
+  (`checkedRemI32`: divide-by-zero and `INT_MIN % -1` overflow
+  are loud errors, mirroring `sdiv`). Corpus (`tests/c/srem.c`
+  + capture), fragment in `Emit/Add.lean`,
+  `GoldenSrem` + `DiffSrem`. `robust_rem_i32` ACCEPT (= `srem`).
+- `gcd` recursion fragment (2.6b, `Emit/Gcd.lean`): the
+  tail-recursive signed gcd lowers to a Prog-level `callProg`
+  self-call (a leaf `callRet` self-call is loud by design) and
+  is proved by a fuel induction mirroring gcd's fuel
+  accounting. Lowerer: `isGcdFrag` + `canonGcdBody`. Corpus +
+  capture, `GoldenGcd` + `DiffGcd`. `robust_gcd` ACCEPT
+  (= `gcd`).
+- `add_i8` small-width promotion (2.7, `Emit/AddI8.lean`): new
+  `.i8wrap` constructor — sign-extend of the truncated 8-bit
+  word — for both the `sext` and `trunc` cast directions;
+  fragment inputs are contracted sign-extended `s8`-range
+  words, where the inner wraps are identity. Corpus + capture,
+  `GoldenAddI8` + `DiffAddI8`. `robust_add_i8` ACCEPT
+  (= `add_i8`).
+- Loop fragments (2.8): `sum_continue` (`Emit/SumContinue.lean`,
+  skip-zero prefix sum; step-then-`continue` branch) and
+  `find_first` (`Emit/FindFirst.lean`, first-nonzero index via
+  a nested early `return`, disjoint from the sum family by the
+  required nested return). Corpora + captures,
+  `GoldenSumContinue`/`DiffSumContinue` and
+  `GoldenFindFirst`/`DiffFindFirst` (break-spelling negative).
+  `robust_sum_continue`, `robust_find_first` ACCEPT.
+- Measured residuals stay loud rejects: `robust_do_while`
+  (`oobPossible`, no `cir.do` lowering) and
+  `robust_switch_fall` (`outOfSubset`; fallthrough lowering is
+  absent and the existing path silently mis-models, so it is
+  never admitted).
+- Baseline re-pinned `accept=25/35 emit-reject=1 reject=9
+  checks=84` (variations 11/11, unseen 14/19); spec stubs
+  199 → 204; gate 759/759 TEST-OK (line budget held by
+  relocating the `cir.const` cluster from
+  `Lower/Body/Inline.lean` to `Lower/Body/Const.lean`).

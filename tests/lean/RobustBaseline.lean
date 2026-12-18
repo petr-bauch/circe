@@ -62,11 +62,14 @@ structure Entry where
   baseFunc : String := ""
   baseVerdict : Verdict := .unknown
 
-/-- Pinned end-to-end accept count over `corpus` (Phase 0 baseline,
-    2026-12-18: 6/24 — see docs/ROBUSTNESS.md). The per-entry pins
-    imply this; the aggregate is the ROADMAP Phase-0 floor made
-    explicit so a future corpus edit cannot silently lower it. -/
-def pinnedAccepts : Nat := 6
+/-- Pinned end-to-end accept count over `corpus` (Phase 0 baseline
+    17/25, widened by measured Phase 2 re-pins to 20/30, then to
+    25/35 by the Phase 2.6–2.8 slices: `srem`, `gcd`, `add_i8`,
+    `sum_continue`, `find_first` — see docs/ROBUSTNESS.md). The
+    per-entry pins imply this; the aggregate is the ROADMAP floor
+    made explicit so a future corpus edit cannot silently lower
+    it. -/
+def pinnedAccepts : Nat := 25
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -74,22 +77,33 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_add_comment.cir", "robust_add_comment", .unknown, .accept, .variation, "tests/cir/add.cir", "add", .unknown⟩
   , ⟨"tests/robust/robust_add_dead.cir", "robust_add_dead", .unknown, .accept, .variation, "tests/cir/add.cir", "add", .unknown⟩
   , ⟨"tests/robust/robust_add_temp.cir", "robust_add_temp", .unknown, .accept, .variation, "tests/cir/add.cir", "add", .unknown⟩
-  , ⟨"tests/robust/robust_add_zero.cir", "robust_add_zero", .unknown, .reject, .variation, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_add_zero.cir", "robust_add_zero", .unknown, .accept, .variation, "tests/cir/add.cir", "add", .unknown⟩
   , ⟨"tests/robust/robust_sum_while.cir", "robust_sum_while", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
   , ⟨"tests/robust/robust_sum_extratemp.cir", "robust_sum_extratemp", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
-  , ⟨"tests/robust/robust_sum_spill.cir", "robust_sum_spill", .noalias, .emitReject, .variation, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_sum_rename.cir", "robust_sum_rename", .noalias, .emitReject, .variation, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_sum_dead.cir", "robust_sum_dead", .noalias, .emitReject, .variation, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_sum_while_bodyinc.cir", "robust_sum_while_bodyinc", .noalias, .reject, .variation, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_sum_spill.cir", "robust_sum_spill", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
+  , ⟨"tests/robust/robust_sum_rename.cir", "robust_sum_rename", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
+  , ⟨"tests/robust/robust_sum_dead.cir", "robust_sum_dead", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
+  , ⟨"tests/robust/robust_sum_step2.cir", "robust_sum_step2", .noalias, .emitReject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_sum_while_bodyinc.cir", "robust_sum_while_bodyinc", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
     -- Unseen reasonable programs (no admitted base).
   , ⟨"tests/robust/robust_struct_triple.cir", "robust_struct_triple", .unknown, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_max_ternary.cir", "robust_max", .unknown, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_max_if.cir", "robust_max_if", .unknown, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_abs.cir", "robust_abs", .unknown, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_count_eq.cir", "robust_count_eq", .noalias, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_scale.cir", "robust_scale", .noalias, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_clamp.cir", "robust_clamp", .unknown, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_max_ternary.cir", "robust_max", .unknown, .accept, .unseen, "tests/cir/max.cir", "max", .unknown⟩
+  , ⟨"tests/robust/robust_max_if.cir", "robust_max_if", .unknown, .accept, .unseen, "tests/cir/max.cir", "max", .unknown⟩
+  , ⟨"tests/robust/robust_abs.cir", "robust_abs", .unknown, .accept, .unseen, "tests/cir/abs_i32.cir", "abs_i32", .unknown⟩
+  , ⟨"tests/robust/robust_count_eq.cir", "robust_count_eq", .noalias, .accept, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_scale.cir", "robust_scale", .noalias, .accept, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_clamp.cir", "robust_clamp", .unknown, .accept, .unseen, "tests/cir/clamp.cir", "clamp", .unknown⟩
   , ⟨"tests/robust/robust_vec_range_sum.cir", "_Z20robust_vec_range_sumRKSt6vectorIiSaIiEE", .unknown, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_switch_calc.cir", "robust_switch_calc", .unknown, .accept, .unseen, "tests/cir/switch_calc.cir", "switch_calc", .unknown⟩
+  , ⟨"tests/robust/robust_sum_break.cir", "robust_sum_break", .noalias, .accept, .unseen, "tests/cir/sum_break.cir", "sum_break", .noalias⟩
+  , ⟨"tests/robust/robust_div_i32.cir", "robust_div_i32", .unknown, .accept, .unseen, "tests/cir/sdiv.cir", "sdiv", .unknown⟩
+  , ⟨"tests/robust/robust_gcd.cir", "robust_gcd", .unknown, .accept, .unseen, "tests/cir/gcd.cir", "gcd", .unknown⟩
+  , ⟨"tests/robust/robust_add_i8.cir", "robust_add_i8", .unknown, .accept, .unseen, "tests/cir/add_i8.cir", "add_i8", .unknown⟩
+  , ⟨"tests/robust/robust_rem_i32.cir", "robust_rem_i32", .unknown, .accept, .unseen, "tests/cir/srem.cir", "srem", .unknown⟩
+  , ⟨"tests/robust/robust_sum_continue.cir", "robust_sum_continue", .noalias, .accept, .unseen, "tests/cir/sum_continue.cir", "sum_continue", .noalias⟩
+  , ⟨"tests/robust/robust_find_first.cir", "robust_find_first", .noalias, .accept, .unseen, "tests/cir/find_first.cir", "find_first", .noalias⟩
+  , ⟨"tests/robust/robust_do_while.cir", "robust_do_while", .noalias, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_switch_fall.cir", "robust_switch_fall", .unknown, .reject, .unseen, "", "", .unknown⟩
     -- Negatives: defined pipeline behavior is rejection.
   , ⟨"tests/robust/robust_caller_unknown.cir", "robust_caller", .unknown, .reject, .negative, "", "", .unknown⟩
   , ⟨"tests/robust/robust_escape.cir", "robust_escape", .unknown, .reject, .negative, "", "", .unknown⟩

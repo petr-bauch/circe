@@ -68,6 +68,19 @@ def headSigToks : List HeadClause → Option (List CirTok)
   | .tok _ :: rest => headSigToks rest
   | .dict _ :: _ => none
 
+/-- Case-literal constructor for a `cir.switch` scrutinee, tagged
+    by head-sig type (prefix match: sigs carry a trailing `)`). -/
+def switchLitCtor (op : CirOp) : Nat → CLit :=
+  let rt := (headSigToks op.head).map renderToks |>.getD ""
+  let has : String → Bool := fun p => rt.startsWith p
+  if has "!s32i" || has "!cir.int<s, 32" || has "!cir.int<s,32" then
+    fun k => .i32 (BitVec.ofNat 32 k)
+  else if has "!u64i" || has "!cir.int<u, 64" || has "!cir.int<u,64" then
+    fun k => .u64 (BitVec.ofNat 64 k)
+  else if has "!s64i" || has "!cir.int<s, 64" || has "!cir.int<s,64" then
+    fun k => .i64 (BitVec.ofNat 64 k)
+  else fun k => .u32 (BitVec.ofNat 32 k)
+
 /-- First string literal in a head (alloca slot names). -/
 def headFirstStr : List HeadClause → Option String
   | [] => none

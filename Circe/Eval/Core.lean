@@ -419,6 +419,7 @@ def evalExpr : CExpr → Env → Result Value
   | .umul a b, ρ =>
     match evalExpr a ρ, evalExpr b ρ with
     | .ok (.u32 x), .ok (.u32 y) => .ok (.u32 (x * y))
+    | .ok (.i32 x), .ok (.i32 y) => .ok (.i32 (x * y))
     | .ok (.u64 x), .ok (.u64 y) => .ok (.u64 (x * y))
     | .ok _, .ok _ => .error .AssertFail
     | .error e, _ => .error e
@@ -434,6 +435,17 @@ def evalExpr : CExpr → Env → Result Value
     | .ok _, .ok _ => .error .AssertFail
     | .error e, _ => .error e
     | _, .error e => .error e
+  | .srem a b, ρ =>
+    match evalExpr a ρ, evalExpr b ρ with
+    | .ok (.i32 x), .ok (.i32 y) => (checkedRemI32 x y).map .i32
+    | .ok _, .ok _ => .error .AssertFail
+    | .error e, _ => .error e
+    | _, .error e => .error e
+  | .i8wrap a, ρ =>
+    match evalExpr a ρ with
+    | .ok (.i32 x) => .ok (.i32 (wrapI8 x))
+    | .ok _ => .error .AssertFail
+    | .error e => .error e
   | .bxor a b, ρ =>
     match evalExpr a ρ, evalExpr b ρ with
     | .ok (.u32 x), .ok (.u32 y) => .ok (.u32 (x ^^^ y))

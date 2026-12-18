@@ -182,6 +182,8 @@ inductive CExpr : Type
   | umul : CExpr → CExpr → CExpr
   | neg : CExpr → CExpr
   | sdiv : CExpr → CExpr → CExpr
+  | srem : CExpr → CExpr → CExpr
+  | i8wrap : CExpr → CExpr
   | bxor : CExpr → CExpr → CExpr
   | band : CExpr → CExpr → CExpr
   | bor : CExpr → CExpr → CExpr

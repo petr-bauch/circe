@@ -8,6 +8,7 @@ import Circe.Mem
 import Circe.Derived
 import Circe.Emit.Sum
 import Circe.Emit.SumTwo
+import Circe.Emit.CountEq
 import Circe.Emit.Vec
 import Circe.Emit.Add
 import Circe.Emit.Choose
@@ -328,6 +329,366 @@ theorem memTransfer_sum_oob (F : Nat) (l : List (BitVec 32))
       evalFuncFuel F sumFunc [.arr32 l, .u32 nv] := by
   rw [memEvalFuncFuel_sum_oob F l nv hlt hlen32 hF,
     evalFuncFuel_sum_oob F l nv hlt hlen32 hF]
+
+/-! ## `count_eq` transfer -/
+
+/-- `sum` binding: the array lifts into a fresh block holding its words
+    (tag creation at bind); the bound is scalar. -/
+theorem bindMemArgs_countEq (l : List (BitVec 32)) (nv nd : BitVec 32) :
+    bindMemArgs
+      [{ name := "a", ty := .array (.u 32) 4096, role := .sharedBorrow },
+       { name := "n", ty := .u 32, role := .owned },
+       { name := "needle", ty := .u 32, role := .owned }]
+      [.arr32 l, .u32 nv, .u32 nd] emptyMem =
+      some ([("a", .arr32 l), ("n", .u32 nv), ("needle", .u32 nd)],
+        ⟨1, [(0, ⟨0, true, l⟩)], []⟩, [("a", 0, 0)]) := by
+  rfl
+
+/-- `sum` entry footprints are a singleton (trivially disjoint). -/
+theorem oracleNoalias_countEq (l : List (BitVec 32)) (nv nd : BitVec 32) :
+    oracleNoalias countEqFunc [.arr32 l, .u32 nv, .u32 nd] := by
+  have hb : bindMemArgs countEqFunc.args [.arr32 l, .u32 nv, .u32 nd] emptyMem =
+      some ([("a", .arr32 l), ("n", .u32 nv), ("needle", .u32 nd)],
+        ⟨1, [(0, ⟨0, true, l⟩)], []⟩, [("a", 0, 0)]) := by
+    show bindMemArgs
+      [{ name := "a", ty := .array (.u 32) 4096, role := .sharedBorrow },
+       { name := "n", ty := .u 32, role := .owned },
+       { name := "needle", ty := .u 32, role := .owned }]
+      [.arr32 l, .u32 nv, .u32 nd] emptyMem = _
+    exact bindMemArgs_countEq l nv nd
+  have hn : LayoutNoAlias [("a", 0, 0)] := by simp [LayoutNoAlias, layoutAddrs]
+  exact ⟨_, _, _, hb, hn⟩
+
+/-- One memory body step advances index and accumulator (any fuel:
+    loop-free), with `Mem`/`Layout` untouched (reads only). -/
+theorem memCountEqBody_eval (F : Nat) (l : List (BitVec 32)) (nv nd : BitVec 32)
+    (k : Nat) (acc : BitVec 32) (m : Mem) (π : Layout)
+    (hklen : k < l.length) (hk32 : k < 2 ^ 32)
+    (hlay : layoutLookup π "a" = some (0, 0))
+    (hmem : memFind m 0 = some ⟨0, true, l⟩) :
+    memEvalStmtFuel F countEqBody (mkCountEqEnv l nv nd k acc) m π =
+      .ok (((mkCountEqEnv l nv nd (k + 1) (acc + countStep l[k] nd), m, π)), .fellThrough) := by
+  have hkk : (BitVec.ofNat 32 k).toNat = k := ofNat32_toNat k hk32
+  have hget : l[k]? = some l[k] := List.getElem?_eq_getElem hklen
+  have ha := mkCountEqEnv_a l nv nd k acc
+  have hii : envLookup (mkCountEqEnv l nv nd k acc) "i" =
+      some (.u32 (BitVec.ofNat 32 k)) := mkCountEqEnv_i l nv nd k acc
+  have hload : memLoad m 0 0 (BitVec.ofNat 32 k).toNat = .ok l[k] := by
+    rw [hkk]
+    exact memLoad_hit m 0 0 k ⟨0, true, l⟩ l[k] hmem rfl rfl hget
+  have hget' : l[(BitVec.ofNat 32 k).toNat]? = some l[k] := by
+    rw [hkk]; exact hget
+  have hs : memEvalExpr (.tif (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (.uadd (.var "c") (.lit (.u32 1#32))) (.var "c"))
+        (mkCountEqEnv l nv nd k acc) m π =
+      .ok (.u32 (acc + countStep l[k] nd)) := by
+    have h1 := mkCountEqEnv_c l nv nd k acc
+    have hnd := mkCountEqEnv_needle l nv nd k acc
+    have hload' : memLoad m 0 0 k = .ok l[k] := by
+      simpa [hkk] using hload
+    have hcond : memEvalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (mkCountEqEnv l nv nd k acc) m π = .ok (.b (l[k] == nd)) := by
+      simp only [memEvalExpr, hlay, ha, hii, hnd, hkk, hload', hget, beq_self_eq_true, ↓reduceIte]
+    have hcondE : evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (mkCountEqEnv l nv nd k acc) = .ok (.b (l[k] == nd)) := by
+      simp only [evalExpr, ha, hii, hnd, hkk, hget]
+    have hca : memEvalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+          (mkCountEqEnv l nv nd k acc) m π =
+        evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+          (mkCountEqEnv l nv nd k acc) := by rw [hcond, hcondE]
+    cases hb : (l[k] == nd) with
+    | true =>
+      have ht : memEvalExpr (.uadd (.var "c") (.lit (.u32 1#32)))
+            (mkCountEqEnv l nv nd k acc) m π =
+          evalExpr (.uadd (.var "c") (.lit (.u32 1#32)))
+            (mkCountEqEnv l nv nd k acc) := by
+        simp only [memEvalExpr, evalExpr, h1, litVal]
+      rw [memEvalExpr_tif_true _ _ _ _ _ _ hca
+        (show evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+          (mkCountEqEnv l nv nd k acc) = .ok (.b true) by rw [hcondE, hb]) ht,
+        evalExpr_tif_true _ _ _ _
+          (show evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+            (mkCountEqEnv l nv nd k acc) = .ok (.b true) by rw [hcondE, hb])]
+      simp [evalExpr, litVal, h1, countStep, hb]
+    | false =>
+      have he : memEvalExpr (.var "c") (mkCountEqEnv l nv nd k acc) m π =
+          evalExpr (.var "c") (mkCountEqEnv l nv nd k acc) := by
+        simp only [memEvalExpr, evalExpr, h1]
+      rw [memEvalExpr_tif_false _ _ _ _ _ _ hca
+        (show evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+          (mkCountEqEnv l nv nd k acc) = .ok (.b false) by rw [hcondE, hb]) he,
+        evalExpr_tif_false _ _ _ _
+          (show evalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+            (mkCountEqEnv l nv nd k acc) = .ok (.b false) by rw [hcondE, hb])]
+      simp [evalExpr, h1, countStep, hb]
+  have hi2 : memEvalExpr (.uadd (.var "i") (.lit (.u32 1#32)))
+        (mkCountEqEnv l nv nd k (acc + countStep l[k] nd)) m π =
+        .ok (.u32 (BitVec.ofNat 32 (k + 1))) := by
+    have h1 := mkCountEqEnv_i l nv nd k (acc + countStep l[k] nd)
+    simp only [memEvalExpr, litVal, h1, ofNat32_add_one]
+  have up1 := countEqEnv_update_c l nv nd k acc (acc + countStep l[k] nd)
+  have up2 := countEqEnv_update_i l nv nd k (k + 1) (acc + countStep l[k] nd)
+  cases F <;>
+    simp only [countEqBody, memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+      hs, hi2, up1, up2]
+
+/-- The memory OOB step: at `k = length` the memory read fails loudly
+    too (block data = value words, so bounds fail on both sides). -/
+theorem memCountEqBody_oob (F : Nat) (l : List (BitVec 32)) (nv nd : BitVec 32)
+    (acc : BitVec 32) (m : Mem) (π : Layout)
+    (h32 : l.length < 2 ^ 32)
+    (hlay : layoutLookup π "a" = some (0, 0))
+    (hmem : memFind m 0 = some ⟨0, true, l⟩) :
+    memEvalStmtFuel F countEqBody (mkCountEqEnv l nv nd l.length acc) m π =
+      .error .OOB := by
+  have hkk : (BitVec.ofNat 32 l.length).toNat = l.length :=
+    ofNat32_toNat _ h32
+  have hget : l[l.length]? = none :=
+    List.getElem?_eq_none (Nat.le_refl _)
+  have ha := mkCountEqEnv_a l nv nd l.length acc
+  have hii : envLookup (mkCountEqEnv l nv nd l.length acc) "i" =
+      some (.u32 (BitVec.ofNat 32 l.length)) :=
+    mkCountEqEnv_i l nv nd l.length acc
+  have hload : memLoad m 0 0 (BitVec.ofNat 32 l.length).toNat =
+      .error .OOB := by
+    rw [hkk]
+    simp [memLoad, hmem]
+  have hs : memEvalExpr (.tif (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (.uadd (.var "c") (.lit (.u32 1#32))) (.var "c"))
+        (mkCountEqEnv l nv nd l.length acc) m π = .error .OOB := by
+    have hnd := mkCountEqEnv_needle l nv nd l.length acc
+    have hload' : memLoad m 0 0 l.length = .error .OOB := by
+      simpa [hkk] using hload
+    have hcond : memEvalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (mkCountEqEnv l nv nd l.length acc) m π = .error .OOB := by
+      simp only [memEvalExpr, hlay, ha, hii, hnd, hkk, hload', hget]
+    show (match memEvalExpr (.ueq (.idx "a" (.var "i")) (.var "needle"))
+        (mkCountEqEnv l nv nd l.length acc) m π with
+      | .error err => .error err
+      | .ok (.b true) =>
+          memEvalExpr (.uadd (.var "c") (.lit (.u32 1#32)))
+            (mkCountEqEnv l nv nd l.length acc) m π
+      | .ok (.b false) =>
+          memEvalExpr (.var "c") (mkCountEqEnv l nv nd l.length acc) m π
+      | .ok _ => .error .AssertFail : Except Panic Value) = .error .OOB
+    rw [hcond]
+  cases F <;>
+    simp [countEqBody, memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith, hs]
+
+/-- The memory loop condition reads the index against the bound
+    (memory untouched — the condition is pure). -/
+theorem memCountEqCond_eval (l : List (BitVec 32)) (nv nd : BitVec 32) (k : Nat)
+    (acc : BitVec 32) (m : Mem) (π : Layout) (h : k < 2 ^ 32) :
+    memEvalExpr (.ult (.var "i") (.var "n")) (mkCountEqEnv l nv nd k acc) m π =
+      .ok (.b (decide (k < nv.toNat))) := by
+  have hi := mkCountEqEnv_i l nv nd k acc
+  have hn := mkCountEqEnv_n l nv nd k acc
+  simp only [memEvalExpr, hi, hn, ofNat32_ult k nv h]
+
+/-- Memory loop correctness, in-range: the memory loop folds the
+    remaining suffix, leaving `Mem`/`Layout` untouched. -/
+theorem memCountEqWhile_correct (l : List (BitVec 32)) (nv nd : BitVec 32)
+    (F k : Nat) (acc : BitVec 32) (m : Mem) (π : Layout)
+    (hk : k ≤ nv.toNat)
+    (hlen : nv.toNat ≤ l.length)
+    (h32 : nv.toNat < 2 ^ 32)
+    (hlay : layoutLookup π "a" = some (0, 0))
+    (hmem : memFind m 0 = some ⟨0, true, l⟩)
+    (hF : nv.toNat - k ≤ F) :
+    memEvalStmtFuel F countEqWhile (mkCountEqEnv l nv nd k acc) m π =
+      .ok (((mkCountEqEnv l nv nd nv.toNat
+        (acc + countEqList (l.drop k) nd (nv.toNat - k)), m, π)),
+        .fellThrough) := by
+  induction F generalizing k acc with
+  | zero =>
+    have hkk : k = nv.toNat := by omega
+    subst hkk
+    have hcond : memEvalExpr (.ult (.var "i") (.var "n"))
+        (mkCountEqEnv l nv nd nv.toNat acc) m π = .ok (.b false) := by
+      simpa using (memCountEqCond_eval l nv nd nv.toNat acc m π h32)
+    have hsub : nv.toNat - nv.toNat = 0 := Nat.sub_self _
+    have hpre : countEqList (l.drop nv.toNat) nd 0 = 0 := countEqList_zero _ nd
+    simp [countEqWhile, memEvalStmtFuel, memEvalStmtZero,
+      memEvalStmtZeroHandler, memEvalStmtWith, hcond, hsub, hpre]
+  | succ F ih =>
+    by_cases hlt : k < nv.toNat
+    · have hk32 : k < 2 ^ 32 := by omega
+      have hklen : k < l.length := by omega
+      have hcond : memEvalExpr (.ult (.var "i") (.var "n"))
+          (mkCountEqEnv l nv nd k acc) m π = .ok (.b true) := by
+        simpa [hlt] using (memCountEqCond_eval l nv nd k acc m π hk32)
+      have hbody := memCountEqBody_eval F l nv nd k acc m π hklen hk32 hlay hmem
+      have hstep : memEvalStmtFuel (F + 1) countEqWhile (mkCountEqEnv l nv nd k acc)
+            m π
+          = memEvalStmtFuel F countEqWhile (mkCountEqEnv l nv nd (k + 1) (acc + countStep l[k] nd))
+            m π := by
+        simp [countEqWhile, memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith,
+          hcond, hbody]
+      rw [hstep]
+      have hrec := ih (k + 1) (acc + countStep l[k] nd) (by omega) (by omega)
+      rw [hrec]
+      have hkk1 : nv.toNat - k = (nv.toNat - (k + 1)) + 1 := by omega
+      have hdrop : l.drop k = l[k] :: l.drop (k + 1) :=
+        drop_cons_getElem l k hklen
+      have hacc : (acc + countStep l[k] nd) +
+            countEqList (l.drop (k + 1)) nd (nv.toNat - (k + 1))
+          = acc + countEqList (l.drop k) nd (nv.toNat - k) := by
+        rw [hkk1, hdrop, countEqList_cons]
+        exact BitVec.add_assoc _ _ _
+      rw [hacc]
+    · have hkk : k = nv.toNat := by omega
+      subst hkk
+      have hcond : memEvalExpr (.ult (.var "i") (.var "n"))
+          (mkCountEqEnv l nv nd nv.toNat acc) m π = .ok (.b false) := by
+        simpa using (memCountEqCond_eval l nv nd nv.toNat acc m π h32)
+      have hsub : nv.toNat - nv.toNat = 0 := Nat.sub_self _
+      have hpre : countEqList (l.drop nv.toNat) nd 0 = 0 := countEqList_zero _ nd
+      simp [countEqWhile, memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith,
+        hcond, hsub, hpre]
+
+/-- Memory loop correctness, out-of-range: the memory loop reports
+    `OOB` at the end (same path as `Eval`). -/
+theorem memCountEqWhile_oob (l : List (BitVec 32)) (nv nd : BitVec 32)
+    (F k : Nat) (acc : BitVec 32) (m : Mem) (π : Layout)
+    (hk : k ≤ l.length)
+    (hlt : l.length < nv.toNat)
+    (hlen32 : l.length < 2 ^ 32)
+    (hlay : layoutLookup π "a" = some (0, 0))
+    (hmem : memFind m 0 = some ⟨0, true, l⟩)
+    (hF : l.length - k + 1 ≤ F) :
+    memEvalStmtFuel F countEqWhile (mkCountEqEnv l nv nd k acc) m π =
+      .error .OOB := by
+  induction F generalizing k acc with
+  | zero => omega
+  | succ F ih =>
+    by_cases hlt2 : k < l.length
+    · have hk32 : k < 2 ^ 32 := by omega
+      have hcond : memEvalExpr (.ult (.var "i") (.var "n"))
+          (mkCountEqEnv l nv nd k acc) m π = .ok (.b true) := by
+        have hkn : k < nv.toNat := by omega
+        simpa [hkn] using (memCountEqCond_eval l nv nd k acc m π hk32)
+      have hbody := memCountEqBody_eval F l nv nd k acc m π hlt2 hk32 hlay hmem
+      have hstep : memEvalStmtFuel (F + 1) countEqWhile (mkCountEqEnv l nv nd k acc)
+            m π
+          = memEvalStmtFuel F countEqWhile (mkCountEqEnv l nv nd (k + 1) (acc + countStep l[k] nd))
+            m π := by
+        simp [countEqWhile, memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith,
+          hcond, hbody]
+      rw [hstep]
+      exact ih (k + 1) (acc + countStep l[k] nd) (by omega) (by omega)
+    · have hkk : k = l.length := by omega
+      subst hkk
+      have hcond : memEvalExpr (.ult (.var "i") (.var "n"))
+          (mkCountEqEnv l nv nd l.length acc) m π = .ok (.b true) := by
+        simpa [hlt] using
+          (memCountEqCond_eval l nv nd l.length acc m π hlen32)
+      have hbody := memCountEqBody_oob F l nv nd acc m π hlen32 hlay hmem
+      simp [countEqWhile, memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith,
+        hcond, hbody]
+
+/-! ### Whole-function correctness (fuel-generalized, then transfer) -/
+
+/-- `memEval` for `sum` at any fuel covering `n` (mirrors
+    `evalFuncFuel_countEq`; memory rides alongside, untouched). -/
+theorem memEvalFuncFuel_countEq (F : Nat) (l : List (BitVec 32))
+    (nv nd : BitVec 32)
+    (hle : nv.toNat ≤ l.length) (h32 : nv.toNat < 2 ^ 32)
+    (hF : nv.toNat ≤ F) :
+    memEvalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] = countEqFwd l nv nd := by
+  have hb := bindMemArgs_countEq l nv nd
+  have hlay : layoutLookup [("a", 0, 0)] "a" = some (0, 0) := by
+    simp [layoutLookup]
+  have hmem : memFind ⟨1, [(0, ⟨0, true, l⟩)], []⟩ 0 =
+      some ⟨0, true, l⟩ := by
+    simp [memFind]
+  have henv : [("i", .u32 (BitVec.ofNat 32 0)),
+        ("c", .u32 (BitVec.ofNat 32 0)),
+        ("a", .arr32 l), ("n", .u32 nv), ("needle", .u32 nd)]
+      = mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0) := rfl
+  have hret := mkCountEqEnv_c l nv nd nv.toNat (countEqList l nd nv.toNat)
+  cases F with
+  | zero =>
+    have hloopH0 : memEvalStmtWith memEvalStmtZeroHandler
+          countEqWhile (mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0))
+          ⟨1, [(0, ⟨0, true, l⟩)], []⟩ [("a", 0, 0)]
+        = .ok (((mkCountEqEnv l nv nd nv.toNat
+            (BitVec.ofNat 32 0 + countEqList (l.drop 0) nd (nv.toNat - 0)),
+            ⟨1, [(0, ⟨0, true, l⟩)], []⟩, [("a", 0, 0)])),
+            .fellThrough) :=
+      memCountEqWhile_correct l nv nd 0 0 (BitVec.ofNat 32 0) _ _
+        (Nat.zero_le _) hle h32 hlay hmem (by cir_fuel)
+    simp [memEvalFuncFuel, countEqFunc, memEvalStmtFuel,
+      memEvalStmtZero, memEvalStmtWith, memEvalExpr, litVal,
+      countEqFwd, hb, henv, hloopH0, hret, hle]
+  | succ F =>
+    have hloopS : memEvalStmtWith (memEvalSuccHandler (memEvalStmtFuel F))
+          countEqWhile (mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0))
+          ⟨1, [(0, ⟨0, true, l⟩)], []⟩ [("a", 0, 0)]
+        = .ok (((mkCountEqEnv l nv nd nv.toNat
+            (BitVec.ofNat 32 0 + countEqList (l.drop 0) nd (nv.toNat - 0)),
+            ⟨1, [(0, ⟨0, true, l⟩)], []⟩, [("a", 0, 0)])),
+            .fellThrough) :=
+      memCountEqWhile_correct l nv nd (F + 1) 0 (BitVec.ofNat 32 0) _ _
+        (Nat.zero_le _) hle h32 hlay hmem (by cir_fuel)
+    simp [memEvalFuncFuel, countEqFunc, memEvalStmtFuel,
+      memEvalStmtWith, memEvalExpr, litVal, countEqFwd, hb, henv,
+      hloopS, hret, hle]
+
+/-- OOB corollary at any fuel (mirrors `evalFuncFuel_countEq_oob`). -/
+theorem memEvalFuncFuel_countEq_oob (F : Nat) (l : List (BitVec 32))
+    (nv nd : BitVec 32)
+    (hlt : l.length < nv.toNat) (hlen32 : l.length < 2 ^ 32)
+    (hF : l.length + 1 ≤ F) :
+    memEvalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] = .error .OOB := by
+  have hb := bindMemArgs_countEq l nv nd
+  have hlay : layoutLookup [("a", 0, 0)] "a" = some (0, 0) := by
+    simp [layoutLookup]
+  have hmem : memFind ⟨1, [(0, ⟨0, true, l⟩)], []⟩ 0 =
+      some ⟨0, true, l⟩ := by
+    simp [memFind]
+  have henv : [("i", .u32 (BitVec.ofNat 32 0)),
+        ("c", .u32 (BitVec.ofNat 32 0)),
+        ("a", .arr32 l), ("n", .u32 nv), ("needle", .u32 nd)]
+      = mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0) := rfl
+  cases F with
+  | zero =>
+    have hloopH0 : memEvalStmtWith memEvalStmtZeroHandler
+          countEqWhile (mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0))
+          ⟨1, [(0, ⟨0, true, l⟩)], []⟩ [("a", 0, 0)] = .error .OOB :=
+      memCountEqWhile_oob l nv nd 0 0 (BitVec.ofNat 32 0) _ _
+        (Nat.zero_le _) hlt hlen32 hlay hmem (by cir_fuel)
+    simp [memEvalFuncFuel, countEqFunc, memEvalStmtFuel,
+      memEvalStmtZero, memEvalStmtWith, memEvalExpr, litVal,
+      henv, hb, hloopH0]
+  | succ F =>
+    have hloopS : memEvalStmtWith (memEvalSuccHandler (memEvalStmtFuel F))
+          countEqWhile (mkCountEqEnv l nv nd 0 (BitVec.ofNat 32 0))
+          ⟨1, [(0, ⟨0, true, l⟩)], []⟩ [("a", 0, 0)] = .error .OOB :=
+      memCountEqWhile_oob l nv nd (F + 1) 0 (BitVec.ofNat 32 0) _ _
+        (Nat.zero_le _) hlt hlen32 hlay hmem (by cir_fuel)
+    simp [memEvalFuncFuel, countEqFunc, memEvalStmtFuel,
+      memEvalStmtWith, memEvalExpr, litVal, henv, hb, hloopS]
+
+/-- Transfer for `sum` (in-range): both sides equal `countEqFwd`. -/
+theorem memTransfer_countEq (F : Nat) (l : List (BitVec 32)) (nv nd : BitVec 32)
+    (hle : nv.toNat ≤ l.length) (h32 : nv.toNat < 2 ^ 32)
+    (hF : nv.toNat ≤ F)
+    (_h : oracleNoalias countEqFunc [.arr32 l, .u32 nv, .u32 nd]) :
+    memEvalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] =
+      evalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] := by
+  rw [memEvalFuncFuel_countEq F l nv nd hle h32 hF,
+    evalFuncFuel_countEq F l nv nd hle h32 hF]
+
+/-- Transfer for `sum` (OOB): both sides fail loudly. -/
+theorem memTransfer_countEq_oob (F : Nat) (l : List (BitVec 32))
+    (nv nd : BitVec 32)
+    (hlt : l.length < nv.toNat) (hlen32 : l.length < 2 ^ 32)
+    (hF : l.length + 1 ≤ F)
+    (_h : oracleNoalias countEqFunc [.arr32 l, .u32 nv, .u32 nd]) :
+    memEvalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] =
+      evalFuncFuel F countEqFunc [.arr32 l, .u32 nv, .u32 nd] := by
+  rw [memEvalFuncFuel_countEq_oob F l nv nd hlt hlen32 hF,
+    evalFuncFuel_countEq_oob F l nv nd hlt hlen32 hF]
 
 /-! ## `sum_two` transfer (two readers, N2a discipline) -/
 

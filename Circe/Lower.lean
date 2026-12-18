@@ -65,22 +65,22 @@ def genericFallback (name : String) : Rejection :=
     extending the chain. (The M2b leaves are fused separately in
     `lowerFunc`, not threaded through the machine.) -/
 def lowerableLeafTable : List (CirFunc → Bool) := [
-  isAddFrag, isIncrFrag, isChooseFrag,
+  isAddFrag, isAddZeroFrag, isMaxFrag, isAbsFrag, isClampFrag, isIncrFrag, isChooseFrag,
   isMethodSumFrag, isPointSumRefFrag, isTranslateFrag,
   isWrPairFrag, isCondPairFrag,
   isAdd64Frag, isAddu64Frag,
-  isNegFrag, isSdivFrag,
+  isNegFrag, isSdivFrag, isSremFrag, isGcdFrag, isAddI8Frag,
   isBitwiseFrag "cir.xor", isBitwiseFrag "cir.and",
   isBitwiseFrag "cir.or", isShlFrag, isShrFrag,
   isAddCallerFrag, isAdd3Frag,
   isReborrowFrag, isReborrow34Frag,
   isAccTwoFrag, isScopeEarlyFrag, isMoveAccFrag,
-  isClsFrag, isClsFallFrag, isClsDenseFrag, isClsAddFrag,
+  isClsFrag, isSwitchCalcFrag, isClsFallFrag, isClsDenseFrag, isClsAddFrag,
   isClsBreakFrag, isBoxThroughFrag,
-  isSumFrag, isSumTwoFrag, isSumCallerFrag,
+  isSumFrag, isSumBreakFrag, isSumContinueFrag, isFindFirstFrag, isCountEqFrag, isSumTwoFrag, isSumCallerFrag,
   isNestedFrag, isSkipFrag, isFindEqFrag,
   isArrayRefFrag, isArrayAtFrag, isArraySumFrag,
-  isXorNFrag,
+  isXorNFrag, isScaleFrag,
   isArrayAtU32_8Frag, isInsertionSort8Frag, isArraySortSum8Frag,
   isArrayRefU32Frag, isArrayAtU32Frag, isInsertionSortFrag,
   isArraySortSumFrag,
@@ -148,6 +148,394 @@ def isAccLeaf (f : CirFunc) : Bool :=
   isAccCtorFrag f || isAccAddFrag f || isAccGetFrag f || isAccDtorFrag f ||
   isAccMoveCtorFrag f
 
+/-! ## Phase 2.1: `sum` canonicalisation
+
+The generic slot machine lowers spelling variants of `sum_array`
+(rename locals/params, a dead literal local, a hoisted element
+temporary) to alpha/let variants of the canonical body, which the
+emitter's exact `sum` matcher refuses. These helpers canonicalise
+a lowered `sum` body back to the canonical shape (positional
+renaming, dead literal `let_` drop, single-use `let_` inline in
+the loop body), fail-closed: any shape the decomposition does not
+recognise exactly is left unchanged (and still emit-rejects
+loudly). Scoped to `isSumFrag` functions in `lowerBodyNames`; the
+canonical body is a fixed point, so tuned goldens do not move. -/
+
+/-- Leading `let_` chain of a `seq` nest, plus the remaining stmt. -/
+def sumSeqLets : CStmt → List (String × CType × CExpr) × CStmt
+  | .seq (.let_ n ty e) rest =>
+      let (ls, s) := sumSeqLets rest
+      ((n, ty, e) :: ls, s)
+  | s => ([], s)
+
+/-- Flatten a `seq` nest into statements. -/
+def sumSeqStmts : CStmt → List CStmt
+  | .seq a b => sumSeqStmts a ++ sumSeqStmts b
+  | s => [s]
+
+/-- Variable occurrences in the small expression fragment the
+    canonicaliser rewrites; `none` outside it (fail-closed). -/
+def sumVars : CExpr → Option (List String)
+  | .var v => some [v]
+  | .lit _ => some []
+  | .uadd a b => do let xs ← sumVars a; let ys ← sumVars b; pure (xs ++ ys)
+  | .add a b => do let xs ← sumVars a; let ys ← sumVars b; pure (xs ++ ys)
+  | .ult a b => do let xs ← sumVars a; let ys ← sumVars b; pure (xs ++ ys)
+  | .ueq a b => do let xs ← sumVars a; let ys ← sumVars b; pure (xs ++ ys)
+  | .une a b => do let xs ← sumVars a; let ys ← sumVars b; pure (xs ++ ys)
+  | .idx _ i => sumVars i
+  | .tif c t e => do
+      let xs ← sumVars c; let ys ← sumVars t; let zs ← sumVars e
+      pure (xs ++ ys ++ zs)
+  | _ => none
+
+/-- Substitute a variable in the small fragment; `none` outside it. -/
+def sumSubst : CExpr → String → CExpr → Option CExpr
+  | .var v, x, e => some (if v == x then e else .var v)
+  | .lit l, _, _ => some (.lit l)
+  | .uadd a b, x, e => do
+      let a' ← sumSubst a x e; let b' ← sumSubst b x e; pure (.uadd a' b')
+  | .add a b, x, e => do
+      let a' ← sumSubst a x e; let b' ← sumSubst b x e; pure (.add a' b')
+  | .ult a b, x, e => do
+      let a' ← sumSubst a x e; let b' ← sumSubst b x e; pure (.ult a' b')
+  | .ueq a b, x, e => do
+      let a' ← sumSubst a x e; let b' ← sumSubst b x e; pure (.ueq a' b')
+  | .une a b, x, e => do
+      let a' ← sumSubst a x e; let b' ← sumSubst b x e; pure (.une a' b')
+  | .idx a i, x, e =>
+      if a == x then none
+      else do let i' ← sumSubst i x e; pure (.idx a i')
+  | .tif c t f, x, e => do
+      let c' ← sumSubst c x e; let t' ← sumSubst t x e; let f' ← sumSubst f x e
+      pure (.tif c' t' f')
+  | _, _, _ => none
+
+/-- Process loop-body leading `let_`s: drop unused literal lets,
+    inline single-use lets, fail otherwise. `roles` are the names
+    a loop-body let may not shadow. -/
+def canonLoopLets (roles : List String) :
+    List (String × CType × CExpr) → CExpr → CExpr → Option (CExpr × CExpr)
+  | [], ae, ie => some (ae, ie)
+  | (v, _, e) :: rest, ae, ie =>
+    if roles.contains v then none
+    else do
+      let xs ← sumVars ae
+      let ys ← sumVars ie
+      let uses := (xs ++ ys).count v
+      if uses == 0 then
+        match e with
+        | .lit _ => canonLoopLets roles rest ae ie
+        | _ => none
+      else if uses == 1 then do
+        let ae' ← sumSubst ae v e
+        let ie' ← sumSubst ie v e
+        canonLoopLets roles rest ae' ie'
+      else none
+
+/-- Pairwise-distinct variable names. -/
+def sumNodup : List String → Bool
+  | [] => true
+  | x :: xs => !(xs.contains x) && sumNodup xs
+
+/-- Canonicalise a lowered `sum` body; `none` = leave unchanged. -/
+def canonSumBody (body : CStmt) : Option CStmt := do
+  let (lets, rest) := sumSeqLets body
+  let (cond, loopBody, acc) ← match rest with
+    | .seq (.while_ c b) (.return_ (.var a)) => some (c, b, a)
+    | _ => none
+  let (idxv, lenv) ← match cond with
+    | .ult (.var i) (.var n) => some (i, n)
+    | _ => none
+  let (loopLets, loopRest) := sumSeqLets loopBody
+  let (accT, accE0, idxT, idxE0) ← match sumSeqStmts loopRest with
+    | [.assign aT ae, .assign iT ie] => some (aT, ae, iT, ie)
+    | _ => none
+  if !(accT == acc && idxT == idxv) then none else pure ()
+  let (accE, idxE) ← canonLoopLets [acc, idxv, lenv] loopLets accE0 idxE0
+  let arr ← match accE with
+    | .uadd (.var a1) (.idx arrN (.var i1)) =>
+        if a1 == acc && i1 == idxv then some arrN else none
+    | _ => none
+  if !sumNodup [acc, idxv, lenv, arr] then none else pure ()
+  let (one, tyAcc, s0) ← match idxE, lets.find? (fun l => l.1 == acc) with
+    | .uadd (.var i1) (.lit (.u32 n1)), some (_, ty, .lit (.u32 n0)) =>
+        if i1 == idxv then some (n1, ty, n0) else none
+    | .uadd (.var i1) (.lit (.u64 n1)), some (_, ty, .lit (.u32 n0)) =>
+        -- Phase 2.2: in-body `i = i + 1` on the `size_t` slot
+        -- lowers with a `u64` literal against the narrowed `u32`
+        -- slot; value-verified 1, rebuilt as the canonical `u32`.
+        if i1 == idxv && n1.toNat == 1 then
+          some (BitVec.ofNat 32 1, ty, n0) else none
+    | _, _ => none
+  let (tyIdx, i0) ← match lets.find? (fun l => l.1 == idxv) with
+    | some (_, ty, .lit (.u32 n0)) => some (ty, n0)
+    | _ => none
+  if one.toNat != 1 || s0.toNat != 0 || i0.toNat != 0 then none else pure ()
+  if !sumNodup (lets.map (·.1)) then none else pure ()
+  if lets.any (fun l => !(l.1 == acc || l.1 == idxv ||
+      (match l.2.2 with | .lit _ => !(l.1 == lenv || l.1 == arr) | _ => false)))
+    then none else pure ()
+  pure (.seq (.let_ "s" tyAcc (.lit (.u32 s0)))
+    (.seq (.let_ "i" tyIdx (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+        (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+          (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
+        (.return_ (.var "s")))))
+
+
+/-- Loop-body leading `let_`s for the three-expression break-loop
+    shape (`canonSumBreakBody`): like `canonLoopLets`, with the
+    sentinel condition substituted too. -/
+def canonBreakLoopLets (roles : List String) :
+    List (String × CType × CExpr) → CExpr → CExpr → CExpr →
+      Option (CExpr × CExpr × CExpr)
+  | [], se, ae, ie => some (se, ae, ie)
+  | (v, _, e) :: rest, se, ae, ie =>
+    if roles.contains v then none
+    else do
+      let xs ← sumVars se
+      let ys ← sumVars ae
+      let zs ← sumVars ie
+      let uses := (xs ++ ys ++ zs).count v
+      if uses == 0 then
+        match e with
+        | .lit _ => canonBreakLoopLets roles rest se ae ie
+        | _ => none
+      else if uses == 1 then do
+        let se' ← sumSubst se v e
+        let ae' ← sumSubst ae v e
+        let ie' ← sumSubst ie v e
+        canonBreakLoopLets roles rest se' ae' ie'
+      else none
+
+/-- Canonicalise a lowered `sum_break` body; `none` = leave
+    unchanged. Mirrors `canonSumBody` with the sentinel
+    `if (a[i] == 0) break;` statement pinned (zero verified). -/
+def canonSumBreakBody (body : CStmt) : Option CStmt := do
+  let (lets, rest) := sumSeqLets body
+  let (cond, loopBody, acc) ← match rest with
+    | .seq (.while_ c b) (.return_ (.var a)) => some (c, b, a)
+    | _ => none
+  let (idxv, lenv) ← match cond with
+    | .ult (.var i) (.var n) => some (i, n)
+    | _ => none
+  let (loopLets, loopRest) := sumSeqLets loopBody
+  let (sentE0, accT, accE0, idxT, idxE0) ← match sumSeqStmts loopRest with
+    | [.if_ se .break_ .skip, .assign aT ae, .assign iT ie] =>
+        some (se, aT, ae, iT, ie)
+    | _ => none
+  if !(accT == acc && idxT == idxv) then none else pure ()
+  let (sentE, accE, idxE) ←
+    canonBreakLoopLets [acc, idxv, lenv] loopLets sentE0 accE0 idxE0
+  let (arrS, z) ← match sentE with
+    | .ueq (.idx arrN (.var i1)) (.lit (.u32 z0)) =>
+        if i1 == idxv then some (arrN, z0) else none
+    | _ => none
+  if z.toNat != 0 then none else pure ()
+  let arr ← match accE with
+    | .uadd (.var a1) (.idx arrN (.var i1)) =>
+        if a1 == acc && i1 == idxv && arrN == arrS then some arrN else none
+    | _ => none
+  if !sumNodup [acc, idxv, lenv, arr] then none else pure ()
+  let (one, tyAcc, s0) ← match idxE, lets.find? (fun l => l.1 == acc) with
+    | .uadd (.var i1) (.lit (.u32 n1)), some (_, ty, .lit (.u32 n0)) =>
+        if i1 == idxv then some (n1, ty, n0) else none
+    | .uadd (.var i1) (.lit (.u64 n1)), some (_, ty, .lit (.u32 n0)) =>
+        if i1 == idxv && n1.toNat == 1 then
+          some (BitVec.ofNat 32 1, ty, n0) else none
+    | _, _ => none
+  let (tyIdx, i0) ← match lets.find? (fun l => l.1 == idxv) with
+    | some (_, ty, .lit (.u32 n0)) => some (ty, n0)
+    | _ => none
+  if one.toNat != 1 || s0.toNat != 0 || i0.toNat != 0 then none else pure ()
+  if !sumNodup (lets.map (·.1)) then none else pure ()
+  if lets.any (fun l => !(l.1 == acc || l.1 == idxv ||
+      (match l.2.2 with | .lit _ => !(l.1 == lenv || l.1 == arr) | _ => false)))
+    then none else pure ()
+  pure (.seq (.let_ "s" tyAcc (.lit (.u32 s0)))
+    (.seq (.let_ "i" tyIdx (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+        (.seq (.if_ (.ueq (.idx "a" (.var "i")) (.lit (.u32 z)))
+                .break_ .skip)
+          (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+                (.assign "i" (.uadd (.var "i") (.lit (.u32 one)))))))
+        (.return_ (.var "s")))))
+
+
+/-- Canonicalise a lowered `gcd` body (ternary statement-form
+    artifact + value `callRet` self-call) to the canonical
+    `callProg` shape; `none` = leave unchanged. Zero literals
+    are value-verified; applied only under `isGcdFrag`. -/
+def canonGcdBody (body : CStmt) : Option CStmt := do
+  let (av, bv, tv, dv) ← match body with
+    | .seq (.if_ (.ueq (.var b1) (.lit (.i32 z))) .skip
+            (.seq (.let_ tv _ (.srem (.var a1) (.var b2)))
+                  (.callRet dv _ [b3, t3])))
+        (.if_ (.ueq (.var b4) (.lit (.i32 z2))) (.return_ (.var a2))
+              (.return_ (.var d2))) =>
+        if b2 == b1 && b3 == b1 && t3 == tv && b4 == b1 && z.toNat == 0 &&
+            z2.toNat == 0 && a2 == a1 && d2 == dv && a1 != b1
+        then some (a1, b1, tv, dv) else none
+    | _ => none
+  pure (.if_ (.ueq (.var "b") (.lit (.i32 0#32))) (.return_ (.var "a"))
+    (.seq (.let_ "t" (.i 32) (.srem (.var "a") (.var "b")))
+          (.seq (.callProg "s" "gcd" ["b", "t"]) (.return_ (.var "s")))))
+
+
+/-- Canonicalise a lowered `sum_continue` body; mirrors
+    `canonSumBreakBody` with the continue branch (step, then
+    `continue`) pinned. -/
+def canonSumContinueBody (body : CStmt) : Option CStmt := do
+  let (lets, rest) := sumSeqLets body
+  let (cond, loopBody, acc) ← match rest with
+    | .seq (.while_ c b) (.return_ (.var a)) => some (c, b, a)
+    | _ => none
+  let (idxv, lenv) ← match cond with
+    | .ult (.var i) (.var n) => some (i, n)
+    | _ => none
+  let (loopLets, loopRest) := sumSeqLets loopBody
+  let (sentE0, accT, accE0, idxT, idxE0, idxT2, idxE2) ←
+    match sumSeqStmts loopRest with
+    | [.if_ se (.seq (.assign iT ie) .continue_) .skip,
+       .assign aT ae, .assign iT2 ie2] =>
+        some (se, aT, ae, iT, ie, iT2, ie2)
+    | _ => none
+  if !(accT == acc && idxT == idxv && idxT2 == idxv && idxE0 == idxE2)
+    then none else pure ()
+  let (sentE, accE, idxE) ←
+    canonBreakLoopLets [acc, idxv, lenv] loopLets sentE0 accE0 idxE0
+  let (arrS, z) ← match sentE with
+    | .ueq (.idx arrN (.var i1)) (.lit (.u32 z0)) =>
+        if i1 == idxv then some (arrN, z0) else none
+    | _ => none
+  if z.toNat != 0 then none else pure ()
+  let arr ← match accE with
+    | .uadd (.var a1) (.idx arrN (.var i1)) =>
+        if a1 == acc && i1 == idxv && arrN == arrS then some arrN else none
+    | _ => none
+  if !sumNodup [acc, idxv, lenv, arr] then none else pure ()
+  let (one, tyAcc, s0) ← match idxE, lets.find? (fun l => l.1 == acc) with
+    | .uadd (.var i1) (.lit (.u32 n1)), some (_, ty, .lit (.u32 n0)) =>
+        if i1 == idxv then some (n1, ty, n0) else none
+    | .uadd (.var i1) (.lit (.u64 n1)), some (_, ty, .lit (.u32 n0)) =>
+        if i1 == idxv && n1.toNat == 1 then
+          some (BitVec.ofNat 32 1, ty, n0) else none
+    | _, _ => none
+  let (tyIdx, i0) ← match lets.find? (fun l => l.1 == idxv) with
+    | some (_, ty, .lit (.u32 n0)) => some (ty, n0)
+    | _ => none
+  if one.toNat != 1 || s0.toNat != 0 || i0.toNat != 0 then none else pure ()
+  if !sumNodup (lets.map (·.1)) then none else pure ()
+  if lets.any (fun l => !(l.1 == acc || l.1 == idxv ||
+      (match l.2.2 with | .lit _ => !(l.1 == lenv || l.1 == arr) | _ => false)))
+    then none else pure ()
+  pure (.seq (.let_ "s" tyAcc (.lit (.u32 s0)))
+    (.seq (.let_ "i" tyIdx (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+        (.seq (.if_ (.ueq (.idx "a" (.var "i")) (.lit (.u32 z)))
+                (.seq (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))
+                      .continue_)
+                .skip)
+          (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+                (.assign "i" (.uadd (.var "i") (.lit (.u32 one)))))))
+        (.return_ (.var "s")))))
+
+
+/-- Canonicalise a lowered `find_first` body; mirrors
+    `canonSumContinueBody` with the early-return sentinel pinned
+    (return the index at the first nonzero, else step; tail
+    return is the bound). -/
+def canonFindFirstBody (body : CStmt) : Option CStmt := do
+  let (lets, rest) := sumSeqLets body
+  let (cond, loopBody, retv) ← match rest with
+    | .seq (.while_ c b) (.return_ (.var r)) => some (c, b, r)
+    | _ => none
+  let (idxv, lenv) ← match cond with
+    | .ult (.var i) (.var n) => some (i, n)
+    | _ => none
+  if !(retv == lenv) then none else pure ()
+  let (loopLets, loopRest) := sumSeqLets loopBody
+  let (sentE0, retE0, idxT, idxE0) ←
+    match sumSeqStmts loopRest with
+    | [.if_ se (.return_ re) .skip, .assign iT ie] =>
+        some (se, re, iT, ie)
+    | _ => none
+  if !(idxT == idxv) then none else pure ()
+  let (sentE, retE, idxE) ←
+    canonBreakLoopLets [idxv, lenv] loopLets sentE0 retE0 idxE0
+  let (arr, z) ← match sentE with
+    | .une (.idx arrN (.var i1)) (.lit (.u32 z0)) =>
+        if i1 == idxv then some (arrN, z0) else none
+    | _ => none
+  match retE with
+    | .var r1 => if !(r1 == idxv) then none else pure ()
+    | _ => none
+  if z.toNat != 0 then none else pure ()
+  if !sumNodup [idxv, lenv, arr] then none else pure ()
+  let one ← match idxE with
+    | .uadd (.var i1) (.lit (.u32 n1)) =>
+        if i1 == idxv then some n1 else none
+    | .uadd (.var i1) (.lit (.u64 n1)) =>
+        if i1 == idxv && n1.toNat == 1 then
+          some (BitVec.ofNat 32 1) else none
+    | _ => none
+  let (tyIdx, i0) ← match lets.find? (fun l => l.1 == idxv) with
+    | some (_, ty, .lit (.u32 n0)) => some (ty, n0)
+    | _ => none
+  if one.toNat != 1 || i0.toNat != 0 then none else pure ()
+  if !sumNodup (lets.map (·.1)) then none else pure ()
+  if lets.any (fun l => !(l.1 == idxv ||
+      (match l.2.2 with | .lit _ => !(l.1 == lenv || l.1 == arr) | _ => false)))
+    then none else pure ()
+  pure (.seq (.let_ "i" tyIdx (.lit (.u32 i0)))
+    (.seq (.while_ (.ult (.var "i") (.var "n"))
+      (.seq (.if_ (.une (.idx "a" (.var "i")) (.lit (.u32 z)))
+              (.return_ (.var "i")) .skip)
+        (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
+      (.return_ (.var "n"))))
+
+
+/-- Canonicalise a lowered `add_i8` body (cast temps + truncation
+    wrap) to the canonical wrapped-add shape; `none` = leave
+    unchanged. The inner wraps are dropped: fragment inputs are
+    contracted sign-extended `s8` words, where wrap is identity. -/
+def canonAddI8Body (body : CStmt) : Option CStmt := do
+  let _ ← match body with
+    | .seq (.let_ t1 _ (.i8wrap (.var a1)))
+        (.seq (.let_ t2 _ (.i8wrap (.var b1)))
+          (.seq (.let_ t3 _ (.add (.var x1) (.var x2)))
+            (.return_ (.i8wrap (.var x3))))) =>
+        if x1 == t1 && x2 == t2 && x3 == t3 && a1 != b1
+        then some () else none
+    | _ => none
+  pure (.return_ (.i8wrap (.add (.var "a") (.var "b"))))
+
+
+/-- Phase 2.3: canonicalise `(a + 0) + b` to the canonical `add`
+    body: inline the temp `let_`, strip the identity addend
+    (value-verified `0`). Fail-closed: any other shape is left
+    unchanged (and emit-rejects loudly downstream). -/
+def canonAddZeroBody (body : CStmt) : Option CStmt := do
+  let stripZero : CExpr → Option String := fun e =>
+    match e with
+    | .add (.var x) (.lit (.i32 n)) => if n.toNat == 0 then some x else none
+    | .add (.lit (.i32 n)) (.var x) => if n.toNat == 0 then some x else none
+    | _ => none
+  match body with
+  | .seq (.let_ t _ inner) (.return_ (.add (.var u) (.var v))) =>
+      if u == t then do
+        let x ← stripZero inner
+        pure (.return_ (.add (.var x) (.var v)))
+      else if v == t then do
+        let x ← stripZero inner
+        pure (.return_ (.add (.var x) (.var u)))
+      else none
+  | .return_ (.add inner (.var y)) => do
+      let x ← stripZero inner
+      pure (.return_ (.add (.var x) (.var y)))
+  | _ => none
+
 set_option maxRecDepth 8192 in
 /-- Lower one body, naming params via slots (raw names as fallback).
     Returns param names, the returned statement, and its type. -/
@@ -159,7 +547,18 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
   -- leak spelling has no allocas, so no slot would supply it.
   -- Same for the N4d-i leaves (slots are `__t`/`__n`/`this`,
   -- canonicals use `t`/`n` and `a`/`n`).
-  let names := if isBoxThroughFrag f then ["x"]
+  let names := if isFindFirstFrag f then ["a", "n"]
+    else if isSumContinueFrag f then ["a", "n"]
+    else if isSumBreakFrag f then ["a", "n"]
+    else if isSumFrag f then ["a", "n"]
+    else if isAddZeroFrag f then ["a", "b"]
+    else if isMaxFrag f then ["a", "b"]
+    else if isAbsFrag f then ["x"]
+    else if isClampFrag f then ["x", "lo", "hi"]
+    else if isSwitchCalcFrag f then ["x"]
+    else if isCountEqFrag f then ["a", "n", "needle"]
+    else if isScaleFrag f then ["a", "n", "f"]
+    else if isBoxThroughFrag f then ["x"]
     else if isArrayRefFrag f then ["t", "n"]
     else if isArrayAtFrag f then ["a", "n"]
     else if isArrayRefU32Frag f then ["t", "n"]
@@ -321,7 +720,18 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     | _, _ => none
   match lowerBody f (params.map fun p => (p.ty, p.role)) ret renames inlineBodies with
   | none => none
-  | some (body, ty) => some (names, body, ty)
+  | some (body, ty) =>
+    -- Phase 2.1: canonicalise `sum` spelling variants (rename /
+    -- dead literal / spilled temp) to the canonical body the
+    -- emitter matcher recognises; fail-closed (unchanged on miss).
+    let body := if isFindFirstFrag f then (canonFindFirstBody body).getD body
+      else if isSumContinueFrag f then (canonSumContinueBody body).getD body
+      else if isAddI8Frag f then (canonAddI8Body body).getD body
+      else if isGcdFrag f then (canonGcdBody body).getD body
+      else if isSumBreakFrag f then (canonSumBreakBody body).getD body
+      else if isSumFrag f then (canonSumBody body).getD body
+      else if isAddZeroFrag f then (canonAddZeroBody body).getD body else body
+    some (names, body, ty)
 
 /-- Lower a signature for the fixed-sig families: sum/find_eq
     (array reader → 4096-bound `sharedBorrow` array, length narrowed
@@ -368,12 +778,23 @@ def lowerSigSum (f : CirFunc) :
   let pinCell : CType × BorrowRole := ((.i 32), .pinnedCell)
   let ownBool : CType × BorrowRole := ((.bool), .owned)
   let sigArms : List (CirFunc → Option (List (CType × BorrowRole) × Option CType)) := [
+    fun f => if isFindFirstFrag f then some ([arr, len], some (.u 32)) else none,
     fun f => if isSumFrag f || isSumCallerFrag f then some ([arr, len], some (.u 32)) else none,
+    fun f => if isSumBreakFrag f then some ([arr, len], some (.u 32)) else none,
+    fun f => if isSumContinueFrag f then some ([arr, len], some (.u 32)) else none,
+    fun f => if isCountEqFrag f then some ([arr, len, len], some (.u 32)) else none,
+    fun f => if isMaxFrag f then some ([i32own, i32own], some (.i 32)) else none,
+    fun f => if isAbsFrag f then some ([i32own], some (.i 32)) else none,
+    fun f => if isSwitchCalcFrag f then some ([i32own], some (.i 32)) else none,
+    fun f => if isClampFrag f then some ([i32own, i32own, i32own], some (.i 32)) else none,
+    fun f => if isGcdFrag f then some ([i32own, i32own], some (.i 32)) else none,
+    fun f => if isAddI8Frag f then some ([i32own, i32own], some (.i 32)) else none,
     fun f => if isSumTwoFrag f then some ([arr, arr, len], some (.u 32)) else none,
     fun f => if isFindEqFrag f then some ([arr, len, len], some (.u 32)) else none,
     fun f => if isArrayRefFrag f || isArrayAtFrag f then some ([iarr, u64len], some (.i 32)) else none,
     fun f => if isArraySumFrag f then some ([iarr], some (.i 32)) else none,
     fun f => if isXorNFrag f then some ([marr32, arr32, arr32, u64len], some (.array (.u 32) 4096)) else none,
+    fun f => if isScaleFrag f then some ([marr32, u64len, len], some (.array (.u 32) 4096)) else none,
     fun f => if isArrayRefU32Frag f then some ([uarr4, u64len], some (.u 32)) else none,
     fun f => if isArrayAtU32Frag f || isArrayAtU32_8Frag f then some ([muarr4, u64len], some (.u 32)) else none,
     fun f => if isInsertionSort8Frag f then some ([muarr8], some (.array (.u 32) 8)) else none,

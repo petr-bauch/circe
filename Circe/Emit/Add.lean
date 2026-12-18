@@ -347,6 +347,17 @@ def negFwd (x : BitVec 32) : Result Value := .i32 <$> checkedNegI32 x
 /-- Verified forward function for `sdiv` (cf. rendered `sdiv_fwd`). -/
 def sdivFwd (a b : BitVec 32) : Result Value := .i32 <$> checkedDivI32 a b
 
+/-- Canonical CoreIR for `tests/c/srem.c`
+    (`int32_t srem(int32_t a, int32_t b) { return a % b; }`): `cir.rem`
+    on `!s32i` (signedness from the type, no flag). -/
+def sremFunc : Func :=
+  ⟨"srem", [{ name := "a", ty := .i 32, role := .owned },
+            { name := "b", ty := .i 32, role := .owned }],
+   .i 32, .return_ (.srem (.var "a") (.var "b"))⟩
+
+/-- Verified forward function for `srem` (cf. rendered `srem_fwd`). -/
+def sremFwd (a b : BitVec 32) : Result Value := .i32 <$> checkedRemI32 a b
+
 /-- Env fact for the `neg` shape. -/
 theorem envLookup_neg_x (x : BitVec 32) :
     envLookup [("x", .i32 x)] "x" = some (.i32 x) := by
@@ -411,5 +422,32 @@ theorem emit_correct_sdiv_ok (a b r : BitVec 32)
     evalFunc sdivFunc [.i32 a, .i32 b] = .ok (.i32 r) := by
   rw [emit_correct_sdiv]
   unfold sdivFwd
+  rw [h]
+  exact i32_map_ok r
+
+/-- Emitter correctness, `srem` (all inputs, ok and error paths). -/
+theorem emit_correct_srem (a b : BitVec 32) :
+    evalFunc sremFunc [.i32 a, .i32 b] = sremFwd a b := by
+  have ha := envLookup_sdiv_a a b
+  have hb := envLookup_sdiv_b a b
+  simp only [evalFunc, evalFuncFuel, sremFunc, bindArgs, evalStmtFuel,
+    evalStmtWith, EVAL_FUEL, evalExpr, sremFwd, ha, hb]
+  cases checkedRemI32 a b <;> rfl
+
+/-- Corollary: `srem` errors are preserved exactly. -/
+theorem emit_correct_srem_err (a b : BitVec 32) (e : Panic)
+    (h : checkedRemI32 a b = .error e) :
+    evalFunc sremFunc [.i32 a, .i32 b] = .error e := by
+  rw [emit_correct_srem]
+  unfold sremFwd
+  rw [h]
+  exact i32_map_error e
+
+/-- Corollary: `srem` successes deliver the remainder word as a value. -/
+theorem emit_correct_srem_ok (a b r : BitVec 32)
+    (h : checkedRemI32 a b = .ok r) :
+    evalFunc sremFunc [.i32 a, .i32 b] = .ok (.i32 r) := by
+  rw [emit_correct_srem]
+  unfold sremFwd
   rw [h]
   exact i32_map_ok r

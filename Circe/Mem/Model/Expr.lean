@@ -61,6 +61,7 @@ def memEvalExpr : CExpr → Env → Mem → Layout → Result Value
   | .umul a b, ρ, m, π =>
     match memEvalExpr a ρ m π, memEvalExpr b ρ m π with
     | .ok (.u32 x), .ok (.u32 y) => .ok (.u32 (x * y))
+    | .ok (.i32 x), .ok (.i32 y) => .ok (.i32 (x * y))
     | .ok (.u64 x), .ok (.u64 y) => .ok (.u64 (x * y))
     | .ok _, .ok _ => .error .AssertFail
     | .error e, _ => .error e
@@ -76,6 +77,17 @@ def memEvalExpr : CExpr → Env → Mem → Layout → Result Value
     | .ok _, .ok _ => .error .AssertFail
     | .error e, _ => .error e
     | _, .error e => .error e
+  | .srem a b, ρ, m, π =>
+    match memEvalExpr a ρ m π, memEvalExpr b ρ m π with
+    | .ok (.i32 x), .ok (.i32 y) => (checkedRemI32 x y).map .i32
+    | .ok _, .ok _ => .error .AssertFail
+    | .error e, _ => .error e
+    | _, .error e => .error e
+  | .i8wrap a, ρ, m, π =>
+    match memEvalExpr a ρ m π with
+    | .ok (.i32 x) => .ok (.i32 (wrapI8 x))
+    | .ok _ => .error .AssertFail
+    | .error e => .error e
   | .bxor a b, ρ, m, π =>
     match memEvalExpr a ρ m π, memEvalExpr b ρ m π with
     | .ok (.u32 x), .ok (.u32 y) => .ok (.u32 (x ^^^ y))

@@ -76,6 +76,162 @@ def emitSumTwoSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun ⟨⟨a, b, n⟩, want⟩ =>\n"
   ++ s!"    (repr ({name}_spec_fwd a b n)).pretty == (repr want).pretty\n"
 
+/-- Spec stub for the `switch_calc` shape (forward + edges). -/
+def emitSwitchCalcSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SwitchCalc\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t x)` (signed switch: 0 \u2192 10, 1 \u2192 x+1, default x\u00d73).\n"
+  ++ s!"    Body reference: `switchCalcFwd` (cf. emitted `{name}_fwd`, `emit_correct_switchCalc`). -/\n"
+  ++ s!"def {name}_spec_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (switchCalcFwd x)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: each case, negatives into default, extremes. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 \u00d7 BitVec 32) :=\n"
+  ++ "  [(0, 10), (1, 2), (2, 6), (0xFFFFFFFF, 0xFFFFFFFD), (0x80000000, 0x80000000)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with the dispatch on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8x, want\u27e9 => switchCalcFwd x == want\n"
+
+/-- Spec stub for the `sum_break` shape (forward + edges). -/
+def emitSumBreakSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumBreak\n\n"
+  ++ s!"/-- C signature: `uint32_t {name}(uint32_t *a, size_t n)` (bounded prefix sum, stops at the first zero; wrapping).\n"
+  ++ s!"    Body reference: the `sumBreakList` fold (cf. emitted `{name}_fwd`, `emit_correct_sumBreak`). -/\n"
+  ++ s!"def {name}_spec_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  if n.toNat ≤ a.length then\n"
+  ++ "    .ok (sumBreakList a n.toNat)\n"
+  ++ "  else .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, sentinel first, sentinel mid-array, no sentinel, zero bound, `OOB` past the end with no sentinel. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 32) × Result (BitVec 32)) :=\n"
+  ++ "  [(([], 0), .ok 0), (([0], 1), .ok 0), (([5, 0, 7], 3), .ok 5),\n"
+  ++ "   (([5, 7], 2), .ok 12), (([5, 7], 0), .ok 0), (([5, 7], 3), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun ⟨⟨a, n⟩, want⟩ =>\n"
+  ++ s!"    (repr ({name}_spec_fwd a n)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `sum_continue` shape (forward + edges). -/
+def emitSumContinueSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumContinue\n\n"
+  ++ s!"/-- C signature: `uint32_t {name}(uint32_t *a, size_t n)` (bounded prefix sum skipping zeros; wrapping).\n"
+  ++ s!"    Body reference: the `sumSkipList` fold (cf. emitted `{name}_fwd`, `emit_correct_sumContinue`). -/\n"
+  ++ s!"def {name}_spec_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  if n.toNat ≤ a.length then\n"
+  ++ "    .ok (sumSkipList a n.toNat)\n"
+  ++ "  else .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, leading zero skipped, no zeros, zero bound, `OOB` past the end. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 32) × Result (BitVec 32)) :=\n"
+  ++ "  [(([], 0), .ok 0), (([0, 5], 2), .ok 5), (([5, 7], 2), .ok 12),\n"
+  ++ "   (([5, 7], 0), .ok 0), (([5, 7], 3), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun ⟨⟨a, n⟩, want⟩ =>\n"
+  ++ s!"    (repr ({name}_spec_fwd a n)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `find_first` shape (forward + edges). -/
+def emitFindFirstSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.FindFirst\n\n"
+  ++ s!"/-- C signature: `uint32_t {name}(uint32_t *a, size_t n)` (index of first nonzero among the first `n`, or `n` when none).\n"
+  ++ s!"    Body reference: the `findFirstIdx` scan (cf. emitted `{name}_fwd`, `emit_correct_findFirst`). -/\n"
+  ++ s!"def {name}_spec_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result Value :=\n"
+  ++ "  let k := findFirstIdx a n.toNat 0\n"
+  ++ "  if k < a.length ∨ n.toNat ≤ a.length then\n"
+  ++ "    .ok (.u32 (BitVec.ofNat 32 k))\n"
+  ++ "  else .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, all-zero prefix, leading zero then nonzero, nonzero first, zero bound, early hit past the bound, walk-off-the-end `OOB`. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 32) × Result Value) :=\n"
+  ++ "  [(([], 0), .ok (.u32 0)), (([0], 1), .ok (.u32 1)), (([0, 5], 2), .ok (.u32 1)),\n"
+  ++ "   (([5, 7], 2), .ok (.u32 0)), (([5, 7], 0), .ok (.u32 0)), (([5, 7], 3), .ok (.u32 0)),\n"
+  ++ "   (([0, 0], 3), .error .OOB), (([0], 2), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun ⟨⟨a, n⟩, want⟩ =>\n"
+  ++ s!"    (repr ({name}_spec_fwd a n)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `clamp` shape (forward + edges). -/
+def emitClampSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Clamp\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t x, int32_t lo, int32_t hi)` (signed clamp).\n"
+  ++ s!"    Body reference: `clampFwd` (cf. emitted `{name}_fwd`, `emit_correct_clamp`). -/\n"
+  ++ s!"def {name}_spec_fwd (x lo hi : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (clampFwd x lo hi)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: below, inside, above, at bounds, inverted-looking extremes. -/\n"
+  ++ s!"def {name}_spec_edges : List ((BitVec 32 \u00d7 BitVec 32 \u00d7 BitVec 32) \u00d7 BitVec 32) :=\n"
+  ++ "  [((0, 1, 10), 1), ((5, 1, 10), 5), ((20, 1, 10), 10), ((10, 1, 10), 10),\n"
+  ++ "   ((0xFFFFFFFF, 0, 10), 0), ((0x80000000, 0x80000000, 0x7FFFFFFF), 0x80000000)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with signed clamp on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8\u27e8x, lo, hi\u27e9, want\u27e9 => clampFwd x lo hi == want\n"
+
+/-- Spec stub for the `abs_i32` shape (forward + edges). -/
+def emitAbsSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Abs\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t x)` (signed abs; `INT_MIN` is UB in C, checked-overflow in the model).\n"
+  ++ s!"    Body reference: `absFwd` (cf. emitted `{name}_fwd`, `emit_correct_abs`). -/\n"
+  ++ s!"def {name}_spec_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  absFwd x\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: zero, signs, extremes (`INT_MIN` overflow-checked). -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 \u00d7 Result (BitVec 32)) :=\n"
+  ++ "  [(0, .ok 0), (5, .ok 5), (0xFFFFFFFF, .ok 1), (0x7FFFFFFF, .ok 0x7FFFFFFF),\n"
+  ++ "   (0x80000000, .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with signed abs on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8x, want\u27e9 => (repr (absFwd x)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `max` shape (forward + edges). -/
+def emitMaxSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Max\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t a, int32_t b)` (signed max).\n"
+  ++ s!"    Body reference: `maxFwd` (cf. emitted `{name}_fwd`, `emit_correct_max`). -/\n"
+  ++ s!"def {name}_spec_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (maxFwd a b)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: orderings, equality, signed extremes. -/\n"
+  ++ s!"def {name}_spec_edges : List ((BitVec 32 \u00d7 BitVec 32) \u00d7 BitVec 32) :=\n"
+  ++ "  [((3, 7), 7), ((7, 3), 7), ((5, 5), 5), ((0x80000000, 0x7FFFFFFF), 0x7FFFFFFF),\n"
+  ++ "   ((0xFFFFFFFF, 0), 0), ((0x80000000, 0x80000000), 0x80000000)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with the signed max on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8\u27e8a, b\u27e9, want\u27e9 => maxFwd a b == want\n"
+
+/-- Spec stub for the `count_eq` shape (forward + edges). -/
+def emitCountEqSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CountEq\n\n"
+  ++ s!"/-- C signature: `uint32_t {name}(const uint32_t *a, size_t n, uint32_t needle)` (length-paired reader, bounded count).\n"
+  ++ s!"    Body reference: the `countEqList` fold (cf. emitted `{name}_fwd`, `emit_correct_countEq`). -/\n"
+  ++ s!"def {name}_spec_fwd " ++ "{n : Nat} (a : BoundedList (BitVec 32) n) (needle : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (countEqList a.val needle a.val.length)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, no hits, all hits, needle at the bound. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 32)) :=\n"
+  ++ "  [[], [0], [1], [1, 2, 3, 2], [0xFFFFFFFF, 1]]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with the list count on every edge\n"
+  ++ "    (this one is already the spec — see `emit_correct_countEq`; copy into\n"
+  ++ "    `Circe.Specs` to build on it). -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun l =>\n"
+  ++ "    countEqList l 2 l.length == BitVec.ofNat 32 ((l.take l.length).countP (· == 2))\n"
+
 /-- Spec stub for the `vec_alloc` shape. -/
 def emitVecSpecText (name : String) : String :=
   emitSpecHeader

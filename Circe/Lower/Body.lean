@@ -1749,11 +1749,11 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
           let cases := r.ops.filter (fun o => o.name == "cir.case")
           let rest := r.ops.filter (fun o => o.name != "cir.case")
           if !(rest.all isBareYield) then none
-          else match lowerSwitchCases f st ctx sv cases with
+          else match lowerSwitchCases f st ctx sv (switchLitCtor op) cases with
           | some (st', body) => some ({ st' with doneBody := some body }, none)
           | none =>
             -- Step 1.7: statement-position switch (tif-wrap).
-            match lowerSwitchStmtCases f st ctx sv cases with
+            match lowerSwitchStmtCases f st ctx sv (switchLitCtor op) cases with
             | some st' => some (st', none)
             | none => none
       | _, _ => none
@@ -1948,15 +1948,15 @@ termination_by f _ _ _ => f
     cases inherit the next case's ops. The last case must be the
     default (no condition). -/
 def lowerSwitchCases : Nat → LowerSt → LowerCtx →
-    CExpr → List CirOp → Option (LowerSt × CStmt)
-  | 0, _, _, _, _ => none
-  | f + 1, st, ctx, sv, cases =>
+    CExpr → (Nat → CLit) → List CirOp → Option (LowerSt × CStmt)
+  | 0, _, _, _, _, _ => none
+  | f + 1, st, ctx, sv, mkLit, cases =>
     let parseOne : CirOp → Option (Option CExpr × List CirOp) :=
       fun op => match parseCaseHead op.head, caseBody op with
       | some ("equal", some n), some r =>
         match n.toNat? with
         | none => none
-        | some k => some (some (.ueq sv (.lit (.u32 (BitVec.ofNat 32 k)))), r.ops)
+        | some k => some (some (.ueq sv (.lit (mkLit k))), r.ops)
       | some ("default", none), some r => some (none, r.ops)
       | _, _ => none
     match cases.mapM parseOne with
@@ -1987,21 +1987,21 @@ def lowerSwitchCases : Nat → LowerSt → LowerCtx →
               | (none, _) => acc) (.return_ vLast)
             some (st, body)
         | _ => none
-termination_by f _ _ _ _ => f
+termination_by f _ _ _ _ _ => f
 
 /-- Step 1.7: statement-position switch (`cls_break`): cases store
     into pre-existing slots and break; slot contents after the switch
     are the `tif` chain over the cases. Anything else fails closed. -/
 def lowerSwitchStmtCases : Nat → LowerSt → LowerCtx →
-    CExpr → List CirOp → Option LowerSt
-  | 0, _, _, _, _ => none
-  | f + 1, st, ctx, sv, cases =>
+    CExpr → (Nat → CLit) → List CirOp → Option LowerSt
+  | 0, _, _, _, _, _ => none
+  | f + 1, st, ctx, sv, mkLit, cases =>
     let parseOne : CirOp → Option (Option CExpr × List CirOp) :=
       fun op => match parseCaseHead op.head, caseBody op with
       | some ("equal", some n), some r =>
         match n.toNat? with
         | none => none
-        | some k => some (some (.ueq sv (.lit (.u32 (BitVec.ofNat 32 k)))), r.ops)
+        | some k => some (some (.ueq sv (.lit (mkLit k))), r.ops)
       | some ("default", none), some r => some (none, r.ops)
       | _, _ => none
     if cases.isEmpty then none
@@ -2053,7 +2053,7 @@ def lowerSwitchStmtCases : Nat → LowerSt → LowerCtx →
             acc ++ cv.2.bodyLets.filter (fun q =>
               !acc.any (fun r => r.1 == q.1))) st.bodyLets
           some ({ stW with ncalls := nc, ntmps := nt, bodyLets := blMerge })
-termination_by f _ _ _ _ => f
+termination_by f _ _ _ _ _ => f
 end
 
 /-- Index of a name in a list, if present. -/

@@ -60,6 +60,9 @@ inductive FragKind : Type
   | addu64
   | neg
   | sdiv
+  | srem
+  | gcd
+  | addI8
   | xorU32
   | andU32
   | orU32
@@ -80,6 +83,15 @@ inductive FragKind : Type
   | choose
   | sum
   | sumTwo
+  | countEq
+  | scale
+  | maxI32
+  | absI32
+  | clamp
+  | switchCalc
+  | sumBreak
+  | sumContinue
+  | findFirst
   | vec
   | vec64
   | vec2

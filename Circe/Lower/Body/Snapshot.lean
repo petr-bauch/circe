@@ -30,6 +30,10 @@ def substSubE (src dst : CExpr) : CExpr → CExpr
       else .umul (substSubE src dst a) (substSubE src dst b)
   | e@(.sdiv a b) => if e == src then dst
       else .sdiv (substSubE src dst a) (substSubE src dst b)
+  | e@(.srem a b) => if e == src then dst
+      else .srem (substSubE src dst a) (substSubE src dst b)
+  | e@(.i8wrap a) => if e == src then dst
+      else .i8wrap (substSubE src dst a)
   | e@(.bxor a b) => if e == src then dst
       else .bxor (substSubE src dst a) (substSubE src dst b)
   | e@(.band a b) => if e == src then dst
@@ -99,6 +103,8 @@ def readSubs (letTys : List (String × CType)) : CExpr →
   | .umul a b => readSubs letTys a ++ readSubs letTys b
   | .neg a => readSubs letTys a
   | .sdiv a b => readSubs letTys a ++ readSubs letTys b
+  | .srem a b => readSubs letTys a ++ readSubs letTys b
+  | .i8wrap a => readSubs letTys a
   | .bxor a b => readSubs letTys a ++ readSubs letTys b
   | .band a b => readSubs letTys a ++ readSubs letTys b
   | .bor a b => readSubs letTys a ++ readSubs letTys b
@@ -270,6 +276,8 @@ def tifCondsGo : CExpr → List CExpr
   | .umul a b => tifCondsGo a ++ tifCondsGo b
   | .neg a => tifCondsGo a
   | .sdiv a b => tifCondsGo a ++ tifCondsGo b
+  | .srem a b => tifCondsGo a ++ tifCondsGo b
+  | .i8wrap a => tifCondsGo a
   | .bxor a b => tifCondsGo a ++ tifCondsGo b
   | .band a b => tifCondsGo a ++ tifCondsGo b
   | .bor a b => tifCondsGo a ++ tifCondsGo b

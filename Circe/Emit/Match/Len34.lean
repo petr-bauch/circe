@@ -13,6 +13,9 @@ import Circe.Emit.Add
 import Circe.Emit.Choose
 import Circe.Emit.Sum
 import Circe.Emit.SumTwo
+import Circe.Emit.CountEq
+import Circe.Emit.Scale
+import Circe.Emit.Clamp
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
 import Circe.Emit.VecMarkCount
@@ -167,6 +170,32 @@ def matchFragLen34 : Func → Option FragKind
                     (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
             (.return_ (.var "s"))))⟩ =>
     if s0 == 0 && i0 == 0 && one == 1 then some .sumTwo else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
+         ⟨"n", .u 32, .owned⟩,
+         ⟨"needle", .u 32, .owned⟩], _,
+      .seq (.let_ "c" _ (.lit (.u32 c0)))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.assign "c" (.tif (.ueq (.idx "a" (.var "i")) (.var "needle"))
+                        (.uadd (.var "c") (.lit (.u32 one))) (.var "c")))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one2))))))
+            (.return_ (.var "c"))))⟩ =>
+    if c0 == 0 && i0 == 0 && one == 1 && one2 == 1 then some .countEq else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .mutBorrow r⟩,
+         ⟨"n", .u 64, .owned⟩,
+         ⟨"f", .u 32, .owned⟩], _,
+      .seq (.let_ "i" _ (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.arrSet "a" (.var "i")
+                        (.umul (.idxu "a" (.var "i")) (.var "f")))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "a")))⟩ =>
+    if i0 == 0 && one == 1 then some .scale else none
+  | ⟨_, [⟨"x", .i 32, .owned⟩, ⟨"lo", .i 32, .owned⟩,
+         ⟨"hi", .i 32, .owned⟩], _,
+      .if_ (.slt (.var "x") (.var "lo")) (.return_ (.var "lo"))
+        (.return_ (.tif (.slt (.var "hi") (.var "x")) (.var "hi")
+          (.var "x")))⟩ => some .clamp
   | ⟨_, [⟨"x", .i 32, .owned⟩, ⟨"y", .i 32, .owned⟩,
          ⟨"z", .i 32, .owned⟩], _, body⟩ =>
     -- Body matched separately: list-literal patterns (`["x", "y"]`)

@@ -323,6 +323,66 @@ def emitSdivSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun p =>\n"
   ++ s!"    (repr ({name}_spec_fwd p.1 p.2)).pretty == (repr (checkedDivI32 p.1 p.2)).pretty\n"
 
+/-- Spec stub for the `srem` shape (signed-32 remainder). -/
+def emitSremSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t a, int32_t b)` (truncating remainder).\n"
+  ++ s!"    Base body reference: `checkedRemI32` (cf. emitted `{name}_fwd`, `emit_correct_srem`). -/\n"
+  ++ s!"def {name}_spec_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  checkedRemI32 a b\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: exact, truncating both signs, divide-by-zero, `INT_MIN % -1` (overflow). -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × BitVec 32) :=\n"
+  ++ "  [(7, 3), (0xFFFFFFF9, 3), (1, 0), (0x80000000, 0xFFFFFFFF)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with the `Base` body on every edge.\n"
+  ++ "    TODO (user): strengthen to the gallery equations `srem_correct_ok` /\n"
+  ++ "    `srem_correct_zero` / `srem_correct_overflow` (proved by hand in `Circe.Specs`). -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun p =>\n"
+  ++ s!"    (repr ({name}_spec_fwd p.1 p.2)).pretty == (repr (checkedRemI32 p.1 p.2)).pretty\n"
+
+/-- Spec stub for the `gcd` shape (tail-recursive signed gcd). -/
+def emitGcdSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Gcd\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t a, int32_t b)` (gcd by remainder).\n"
+  ++ s!"    Body reference: `gcdFwd` (cf. emitted `{name}_fwd`, `emit_correct_gcd`). -/\n"
+  ++ s!"def {name}_spec_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  gcdFwd a b\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: coprime, zero left, zero right, both negative-path, `INT_MIN % -1` overflow. -/\n"
+  ++ s!"def {name}_spec_edges : List ((BitVec 32 × BitVec 32) × Result (BitVec 32)) :=\n"
+  ++ "  [((12, 18), .ok 6), ((0, 5), .ok 5), ((7, 0), .ok 7),\n"
+  ++ "   ((0xFFFFFFF4, 18), .ok 6), ((0x80000000, 0xFFFFFFFF), .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with the forward on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun ⟨⟨a, b⟩, want⟩ =>\n"
+  ++ s!"    (repr ({name}_spec_fwd a b)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `add_i8` shape (signed-8 addition by promotion). -/
+def emitAddI8SpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C signature: `int8_t {name}(int8_t a, int8_t b)` (inputs contracted to the `s8` range).\n"
+  ++ s!"    Base body reference: `(checkedAddI32 a b).map wrapI8` (cf. emitted `{name}_fwd`, `emit_correct_addI8`). -/\n"
+  ++ s!"def {name}_spec_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  (checkedAddI32 a b).map wrapI8\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: `127 + 1` wraps to `-128`, `100 + 100` wraps to `-56`, `-128 + -128` wraps to `0`. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × BitVec 32) :=\n"
+  ++ "  [(127, 1), (100, 100), (0xFFFFFF80, 0xFFFFFF80), (0xFFFFFFFF, 1)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with the `Base` body on every edge.\n"
+  ++ "    TODO (user): strengthen to the gallery equations `addI8_correct_ok` /\n"
+  ++ "    `addI8_correct_overflow` (proved by hand in `Circe.Specs`). -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun p =>\n"
+  ++ s!"    (repr ({name}_spec_fwd p.1 p.2)).pretty ==\n"
+  ++ "      (repr ((checkedAddI32 p.1 p.2).map wrapI8)).pretty\n"
+
 /-- Spec stub for the `xor_u32` shape (K1: total `u32` xor). -/
 def emitXorU32SpecText (name : String) : String :=
   emitSpecHeader
@@ -451,6 +511,31 @@ def emitXorNSpecText (name : String) : String :=
   ++ s!"def {name}_spec_check : Bool :=\n"
   ++ s!"  {name}_spec_edges.all fun ⟨⟨o, a, b, n⟩, want⟩ =>\n"
   ++ s!"    (repr ({name}_spec_fwd o a b n)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `scale` shape (forward + edges). -/
+def emitScaleSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Scale\n\n"
+  ++ s!"/-- C signature: `void {name}(uint32_t *__restrict a, size_t n, uint32_t f)` (bounded in-place scale, `n` past the buffer is `OOB`).\n"
+  ++ s!"    Base body reference: the `scaleList` prefix fold (cf. emitted `{name}_fwd`, `emit_correct_scale`). -/\n"
+  ++ s!"def {name}_spec_fwd (o : List (BitVec 32)) (f : BitVec 32) (n : BitVec 64) : Result (List (BitVec 32)) :=\n"
+  ++ "  if n.toNat ≤ o.length then\n"
+  ++ "    .ok (scaleList o f n.toNat)\n"
+  ++ "  else .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: basic scale, zero factor, empty range (unchanged), partial prefix, over-long `n`. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) \u00d7 BitVec 32 \u00d7 BitVec 64) \u00d7 Result (List (BitVec 32))) :=\n"
+  ++ "  [(([1, 2], 3, 2), .ok [3, 6]),\n"
+  ++ "   ((([5, 5]), 0, 2), .ok [0, 0]),\n"
+  ++ "   ((([7, 7]), 2, 0), .ok [7, 7]),\n"
+  ++ "   ((([9, 9]), 2, 1), .ok [18, 9]),\n"
+  ++ "   ((([1, 2]), 3, 3), .error .OOB),\n"
+  ++ "   ((([]), 1, 1), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8\u27e8o, f, n\u27e9, want\u27e9 =>\n"
+  ++ s!"    (repr ({name}_spec_fwd o f n)).pretty == (repr want).pretty\n"
 
 /-- Spec stub for the ChaCha20 block shape (forward + RFC 8439 §2.3.2
     KAT edge; values cross-checked against the RFC keystream bytes). -/

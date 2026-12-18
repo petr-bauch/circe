@@ -172,6 +172,33 @@ def isClsFrag (f : CirFunc) : Bool :=
     | _ => false
   | _ => false
 
+/-- `switch_calc` (Phase 2.5): signed `i32` scrutinee, equality
+    cases `0`/`1` + default with *computed* bodies (add/mul).
+    The lowered if-chain is the canonical fragment body. -/
+def isSwitchCalcFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x] =>
+    isI32 x.ctype && isI32 f.sig.ret &&
+    !hasNonHeapCallAST f && !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member" &&
+    f.allNames.contains "cir.switch" &&
+    match switchCases f with
+    | some [c0, c1, cd] =>
+      matchCase c0 "equal" (some "0") ["10"] &&
+      matchCaseAdd c1 "equal" (some "1") "1" &&
+      (match parseCaseHead cd.head, caseBody cd with
+       | some ("default", none), some r =>
+         regionHasOp r "cir.mul" && regionHasOp r "cir.return"
+       | _, _ => false)
+    | _ => false
+  | _ => false
+
 /-- `cls_fall`: like `cls`, but the `case 0` region is empty
     (fallthrough) and both live cases return their pinned consts. -/
 def isClsFallFrag (f : CirFunc) : Bool :=

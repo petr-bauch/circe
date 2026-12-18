@@ -168,10 +168,8 @@ the phase explicitly regenerates with the diff shown.
 ### Phase 0 — Held-out baseline and mutation harness (first)
 
 **Status: delivered 2026-12-18.** `RobustBaseline` is a gated job
-on the new pipeline (accept 6/24, emit-reject 3, reject 15,
-checks=37); see [ROBUSTNESS.md](ROBUSTNESS.md). The emit-reject
-class (generic lowering accepted, exact-shape emitter matcher
-refused) is the first named gap for Phase 2.
+on the new pipeline (accept 25/35, emit-reject 1, reject 9,
+checks=84 after Step 2.8); see [ROBUSTNESS.md](ROBUSTNESS.md).
 
 Turn the report-only robustness baseline into a standing gate so
 every later phase reports against programs it did not tune for.
@@ -239,6 +237,19 @@ family by family behind the existing table dispatch so the gate
 is green at every step, exactly as Steps 2.27–2.40 landed.
 
 ### Phase 2 — Scalar and control-flow completeness
+
+**Status: in progress (2026-12-18).** Steps 2.0–2.8 delivered
+(baseline 6/24 → 25/35): inventory, `sum` canonicalisation,
+loop-bound generality, `add_zero` canonicalisation,
+`max`/`abs`/`clamp` fragments, general `switch_calc`,
+`sum_break` early exit, `sdiv` pin, the `srem` operator +
+`gcd` recursion fragment (2.6), `add_i8` small-width promotion
+(2.7), and the `sum_continue`/`find_first` loop fragments
+(2.8). Remaining rejects: Phase 3 walls (aggregates, iterator
+walk), the stride-2 negative, `robust_do_while` (no `cir.do`
+lowering yet), and `robust_switch_fall` (fallthrough switch
+stays a loud reject — never admit it through the if-chain
+switch machinery, which would silently mis-model it).
 
 With generic lowering in place, close the ordinary-language gaps
 that need no memory-model change.

@@ -75,9 +75,9 @@ def advMultiOp : String :=
 def advUdiv : String :=
   "module {\n  cir.func @udv(%arg0: !u32i {llvm.noundef}, %arg1: !u32i {llvm.noundef}) -> !u32i attributes {\"nothrow\"} {\n    %q = cir.div %arg0, %arg1 : !u32i\n    cir.return %q : !u32i\n  }\n}"
 
-/-- Signed remainder: `cir.rem` on `!s32i` — only `sdiv` exists. -/
+/-- Unsigned remainder: `cir.rem` on `!u32i` — only signed exists. -/
 def advSrem : String :=
-  "module {\n  cir.func @srm(%arg0: !s32i {llvm.noundef}, %arg1: !s32i {llvm.noundef}) -> !s32i attributes {\"nothrow\"} {\n    %r = cir.rem %arg0, %arg1 : !s32i\n    cir.return %r : !s32i\n  }\n}"
+  "module {\n  cir.func @srm(%arg0: !u32i {llvm.noundef}, %arg1: !u32i {llvm.noundef}) -> !u32i attributes {\"nothrow\"} {\n    %r = cir.rem %arg0, %arg1 : !u32i\n    cir.return %r : !u32i\n  }\n}"
 
 /-- Signed subtraction: `cir.sub nsw` on `!s32i` — no leaf. -/
 def advSub : String :=
@@ -125,7 +125,7 @@ def main : IO Unit := do
     "outOfSubset" "unsigned division"
   passed := passed + c7
   let c8 ← checkRejectCatalog "srm" advSrem .unknown
-    "parse failed" "cir.rem"
+    "outOfSubset" "unsigned remainder"
   passed := passed + c8
   let c9 ← checkRejectCatalog "sbb" advSub .unknown
     "outOfSubset" "subtraction (`cir.sub`)"

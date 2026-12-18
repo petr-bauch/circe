@@ -5,6 +5,7 @@ Over `Circe.Transfer.VecHeap`.
 /- Part: loop-free/bitwise transfers (split from `Circe.Transfer.Flow`, line budget;
 `Circe.Transfer.Flow` re-exports this part). -/
 import Circe.Transfer.VecHeap
+import Circe.Emit.AddI8
 
 /-! ## M3c loop-free transfers: `choose`, 64-bit widths, `cls`, `translate` -/
 
@@ -151,8 +152,64 @@ theorem memTransfer_sdiv (F : Nat) (a b : BitVec 32)
       ha, hbb] <;>
     (cases h : checkedDivI32 a b <;> rfl)
 
+/-- Transfer for `srem` (any fuel): same pure shape as `sdiv`,
+    through `checkedRemI32`. -/
+theorem memTransfer_srem (F : Nat) (a b : BitVec 32)
+    (_h : oracleNoalias sremFunc [.i32 a, .i32 b]) :
+    memEvalFuncFuel F sremFunc [.i32 a, .i32 b] =
+      evalFuncFuel F sremFunc [.i32 a, .i32 b] := by
+  have hbf : sremFunc.args =
+      [{ name := "a", ty := .i 32, role := .owned },
+       { name := "b", ty := .i 32, role := .owned }] := rfl
+  have hbody : sremFunc.body =
+      .return_ (.srem (.var "a") (.var "b")) := rfl
+  have hb : bindMemArgs
+      [{ name := "a", ty := .i 32, role := .owned },
+       { name := "b", ty := .i 32, role := .owned }]
+      [.i32 a, .i32 b] emptyMem =
+      some ([("a", .i32 a), ("b", .i32 b)], emptyMem, []) := rfl
+  have ha : envLookup [("a", .i32 a), ("b", .i32 b)] "a" =
+      some (.i32 a) := by simp [envLookup]
+  have hbb : envLookup [("a", .i32 a), ("b", .i32 b)] "b" =
+      some (.i32 b) := by
+    simp [envLookup, show ("b" : String) ≠ "a" by decide]
+  simp only [memEvalFuncFuel, evalFuncFuel, bindArgs, hbf, hbody, hb]
+  cases F <;>
+    simp only [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+      evalStmtFuel, evalStmtZero, evalStmtWith, memEvalExpr, evalExpr,
+      ha, hbb] <;>
+    (cases h : checkedRemI32 a b <;> rfl)
+
 /-! ## K1 transfers: `xor_u32`, `and_u32`, `or_u32`, `shl_u32`, `shr_u32` -/
 
+
+/-- Transfer for `add_i8` (any fuel): same pure shape as `sdiv`,
+    through `checkedAddI32` + `wrapI8`. -/
+theorem memTransfer_addI8 (F : Nat) (a b : BitVec 32)
+    (_h : oracleNoalias addI8Func [.i32 a, .i32 b]) :
+    memEvalFuncFuel F addI8Func [.i32 a, .i32 b] =
+      evalFuncFuel F addI8Func [.i32 a, .i32 b] := by
+  have hbf : addI8Func.args =
+      [{ name := "a", ty := .i 32, role := .owned },
+       { name := "b", ty := .i 32, role := .owned }] := rfl
+  have hbody : addI8Func.body =
+      .return_ (.i8wrap (.add (.var "a") (.var "b"))) := rfl
+  have hb : bindMemArgs
+      [{ name := "a", ty := .i 32, role := .owned },
+       { name := "b", ty := .i 32, role := .owned }]
+      [.i32 a, .i32 b] emptyMem =
+      some ([("a", .i32 a), ("b", .i32 b)], emptyMem, []) := rfl
+  have ha : envLookup [("a", .i32 a), ("b", .i32 b)] "a" =
+      some (.i32 a) := by simp [envLookup]
+  have hbb : envLookup [("a", .i32 a), ("b", .i32 b)] "b" =
+      some (.i32 b) := by
+    simp [envLookup, show ("b" : String) ≠ "a" by decide]
+  simp only [memEvalFuncFuel, evalFuncFuel, bindArgs, hbf, hbody, hb]
+  cases F <;>
+    simp only [memEvalStmtFuel, memEvalStmtZero, memEvalStmtWith,
+      evalStmtFuel, evalStmtZero, evalStmtWith, memEvalExpr, evalExpr,
+      ha, hbb] <;>
+    (cases h : checkedAddI32 a b <;> rfl)
 /-- Transfer for `xor_u32` (any fuel): total pure shape. -/
 theorem memTransfer_xorU32 (F : Nat) (a b : BitVec 32)
     (_h : oracleNoalias xorU32Func [.u32 a, .u32 b]) :

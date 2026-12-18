@@ -8,6 +8,17 @@ import Circe.Emit.Add
 import Circe.Emit.Choose
 import Circe.Emit.Sum
 import Circe.Emit.SumTwo
+import Circe.Emit.CountEq
+import Circe.Emit.SumBreak
+import Circe.Emit.SumContinue
+import Circe.Emit.FindFirst
+import Circe.Emit.Gcd
+import Circe.Emit.AddI8
+import Circe.Emit.Scale
+import Circe.Emit.Max
+import Circe.Emit.Abs
+import Circe.Emit.Clamp
+import Circe.Emit.SwitchCalc
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
 import Circe.Emit.VecMarkCount
@@ -117,6 +128,9 @@ theorem matchFrag_add64 : matchFrag add64Func = some .add64 := rfl
 theorem matchFrag_addu64 : matchFrag addu64Func = some .addu64 := rfl
 theorem matchFrag_neg : matchFrag negFunc = some .neg := rfl
 theorem matchFrag_sdiv : matchFrag sdivFunc = some .sdiv := rfl
+theorem matchFrag_srem : matchFrag sremFunc = some .srem := rfl
+theorem matchFrag_gcd : matchFrag gcdFunc = some .gcd := rfl
+theorem matchFrag_addI8 : matchFrag addI8Func = some .addI8 := rfl
 theorem matchFrag_xorU32 : matchFrag xorU32Func = some .xorU32 := rfl
 theorem matchFrag_andU32 : matchFrag andU32Func = some .andU32 := rfl
 theorem matchFrag_orU32 : matchFrag orU32Func = some .orU32 := rfl
@@ -133,6 +147,15 @@ theorem matchFrag_sha256Compress : matchFrag sha256Func = some .sha256Compress :
 theorem matchFrag_choose : matchFrag chooseFunc = some .choose := rfl
 theorem matchFrag_sum : matchFrag sumFunc = some .sum := rfl
 theorem matchFrag_sumTwo : matchFrag sumTwoFunc = some .sumTwo := rfl
+theorem matchFrag_countEq : matchFrag countEqFunc = some .countEq := rfl
+theorem matchFrag_scale : matchFrag scaleFunc = some .scale := rfl
+theorem matchFrag_maxI32 : matchFrag maxFunc = some .maxI32 := rfl
+theorem matchFrag_absI32 : matchFrag absFunc = some .absI32 := rfl
+theorem matchFrag_clamp : matchFrag clampFunc = some .clamp := rfl
+theorem matchFrag_switchCalc : matchFrag switchCalcFunc = some .switchCalc := rfl
+theorem matchFrag_sumBreak : matchFrag sumBreakFunc = some .sumBreak := rfl
+theorem matchFrag_sumContinue : matchFrag sumContinueFunc = some .sumContinue := rfl
+theorem matchFrag_findFirst : matchFrag findFirstFunc = some .findFirst := rfl
 theorem matchFrag_vec : matchFrag vecFunc = some .vec := rfl
 theorem matchFrag_vec64 : matchFrag vec64Func = some .vec64 := rfl
 theorem matchFrag_vec2 : matchFrag vec2Func = some .vec2 := rfl
