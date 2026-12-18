@@ -167,6 +167,12 @@ the phase explicitly regenerates with the diff shown.
 
 ### Phase 0 — Held-out baseline and mutation harness (first)
 
+**Status: delivered 2026-12-18.** `RobustBaseline` is a gated job
+on the new pipeline (accept 6/24, emit-reject 3, reject 15,
+checks=37); see [ROBUSTNESS.md](ROBUSTNESS.md). The emit-reject
+class (generic lowering accepted, exact-shape emitter matcher
+refused) is the first named gap for Phase 2.
+
 Turn the report-only robustness baseline into a standing gate so
 every later phase reports against programs it did not tune for.
 

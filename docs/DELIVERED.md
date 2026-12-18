@@ -4168,3 +4168,31 @@ rejecting.
   Suite total: `PHASE1MUTANTS-OK checks=19`.
   `robust_max` (no emitter fragment) and
   `robust_struct_triple` (aggregate model) still reject loudly.
+
+## Phase 0 — held-out baseline gated (2026-12-18)
+
+- Corpus grown 12 → 24 entries (`tests/robust/`): 11 variations
+  (rename, spill, loop-form swap incl. in-body increment, dead
+  code, constant respelling), 8 unseen reasonable programs
+  (3-field struct, ternary/if max, abs, count loop, writer loop,
+  clamp, range-for vector sum), 5 negatives. New captures from
+  real sources in `tests/robust/src/` via the pinned CIR clang;
+  mutant neutrality verified natively (base = mutant on every
+  sampled input).
+- `RobustBaseline` promoted from report-only (old `validateModule`)
+  to a gate on the new pipeline end-to-end (`Lower.lowerModule` +
+  `emitFunc`): every entry's outcome pinned in three classes
+  (accept / reject / emit-reject), any change in either direction
+  fails; accepts must be deterministic and (for variations)
+  byte-identical to base modulo function name; aggregate accept
+  count pinned (`pinnedAccepts = 6`). Tamper-checked: flipping one
+  pin fails the job loudly.
+- Baseline recorded in [ROBUSTNESS.md](ROBUSTNESS.md):
+  `ROBUSTBASELINE-OK accept=6/24 checks=37` (6 accept, 3
+  emit-reject, 15 reject). First finding: the three emit-rejects
+  (`robust_sum_spill`/`_rename`/`_dead`) lower generically but miss
+  the emitter's exact-shape `sum` matcher (canonical names/body) —
+  matcher generality is now a named Phase 2 gap. The new files'
+  lower-level admits (9) are pinned in `LowerParity`'s precision
+  sweep (`knownAdmits`). No pipeline behavior changed in this
+  phase; full gate green (708/708, TEST-OK).

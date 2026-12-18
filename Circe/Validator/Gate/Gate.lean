@@ -1383,7 +1383,8 @@ def runPipelineOpt (text : String) (oracle : OracleFact) : Option String :=
     pipeline helpers above, with identical signatures and error
     string format. The golden/diff suites pin emitted text through
     these since the dual-run oracle retired; the old helpers stay
-    for the report-only robust baseline and parser parity. -/
+    for parser parity. (The robust baseline is gated on the new
+    pipeline directly, ROADMAP Phase 0.) -/
 def runPipelineNew (text : String) (oracle : OracleFact) :
     Except String String :=
   match CirParse.parseCirModule text with

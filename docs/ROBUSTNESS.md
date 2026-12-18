@@ -1,4 +1,72 @@
-# Robustness baseline (Step 0, 2026-12-07)
+# Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
+
+## Phase 0 gated baseline (2026-12-18): accept 6/24, emit-reject 3, reject 15
+
+The Step 0 harness below was report-only and ran the old
+`validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
+**gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
+end-to-end), over a grown held-out corpus of 24 entries
+(`tests/robust/*.cir`; sources for the 12 new captures in
+`tests/robust/src/`, captured with the pinned CIR clang; mutant
+neutrality verified natively — base and mutant agree on every
+sampled input). Every entry's outcome is pinned exactly, in three
+classes: `accept` (lowered + emitted), `reject` (loud `Rejection`),
+`emitReject` (lowered fine, emitter has no fragment — loud at the
+CLI, counted as its own gap). Any outcome change in either
+direction fails the `robust-baseline` job; accepted variations must
+also emit byte-identically to their base modulo the function name,
+and double emission must be deterministic. The aggregate accept
+count is pinned in the harness (`pinnedAccepts = 6`).
+
+| File | Kind | Outcome (new pipeline) |
+|---|---|---|
+| `robust_add_renamed.cir` | variation (renamed) | ACCEPT (= `add`) |
+| `robust_add_comment.cir` | variation (comments) | ACCEPT (= `add`) |
+| `robust_add_dead.cir` | variation (dead alloca) | ACCEPT (= `add`) |
+| `robust_add_temp.cir` | variation (spilled temp) | ACCEPT (= `add`) |
+| `robust_add_zero.cir` | variation (`(a+0)+b`) | REJECT `outOfSubset` (2-op leaf) |
+| `robust_sum_while.cir` | variation (`cir.while`) | ACCEPT (= `sum_array`) |
+| `robust_sum_extratemp.cir` | variation (dead const) | ACCEPT (= `sum_array`) |
+| `robust_sum_spill.cir` | variation (hoisted temp) | EMIT-REJECT |
+| `robust_sum_rename.cir` | variation (renamed locals) | EMIT-REJECT |
+| `robust_sum_dead.cir` | variation (dead local) | EMIT-REJECT |
+| `robust_sum_while_bodyinc.cir` | variation (while + in-body `i++`) | REJECT `oobPossible` |
+| `robust_struct_triple.cir` | unseen (3-field struct) | REJECT `outOfSubset` |
+| `robust_max_ternary.cir` | unseen (ternary max) | REJECT `outOfSubset` |
+| `robust_max_if.cir` | unseen (if/else max) | REJECT `outOfSubset` |
+| `robust_abs.cir` | unseen (ternary abs) | REJECT `outOfSubset` |
+| `robust_count_eq.cir` | unseen (count loop + branch) | REJECT `oobPossible` |
+| `robust_scale.cir` | unseen (writer loop) | REJECT `oobPossible` |
+| `robust_clamp.cir` | unseen (nested ternary) | REJECT `outOfSubset` |
+| `robust_vec_range_sum.cir` | unseen (range-for over `vector`) | REJECT `outOfSubset` |
+| `robust_caller_unknown.cir` | negative | REJECT `outOfSubset` |
+| `robust_escape.cir` | negative | REJECT `escapeReject` |
+| `robust_float.cir` | negative | REJECT `outOfSubset` |
+| `robust_throw.cir` | negative | REJECT `outOfSubset` |
+| `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
+
+Suite verdict: `ROBUSTBASELINE-OK accept=6/24 checks=37`
+(24 outcome pins + determinism/base-identity checks on the 6
+accepts + order-pair). The definition-order pair still emits
+byte-identical per-function text under reorder.
+
+Reading of the number: every variation *inside* the old fused
+shapes' neighbourhood now admits (6/11 variations end-to-end,
+incl. 3 that the Step 0 gate rejected or never had). The binding
+constraint has moved downstream of lowering: `robust_sum_spill` /
+`_rename` / `_dead` lower through the generic slot machine but the
+emitter's `sum` matcher still pins the canonical CoreIR body
+(variable names `a`/`n`/`s`/`i`, exact body shape), so they
+emit-reject loudly. That matcher generality — not admission counts
+alone — is what Phase 2 must retire next, family by family.
+Unseen programs still all reject (0/8): no held-out acceptance
+beyond mutant neighbourhoods yet. The Step 0 numbers below
+(4/12 old-gate) and the R-F1 spike (3/8) are superseded by this
+table and by `Phase1Mutants` (5/5 Dijkstra mutants, checks=19).
+
+---
+
+## Archive — Step 0 (2026-12-07, report-only, superseded)
 
 Measures how far the `Parser → validate → Emit` front end is from the
 robustness goal: most reasonable C++ validates deterministically with no
