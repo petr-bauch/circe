@@ -359,9 +359,21 @@ def matchFragLen2 : Func → Option FragKind
     some .viewAt
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], .u 64,
+      .return_ (.stdVecAt "s" (.var "n"))⟩ =>
+    some .vecIndex64
+  | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], _,
       .return_ (.stdVecAt "s" (.var "n"))⟩ =>
     some .vecIndex
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩], .u 64,
+      .return_ (.stdVecLen "v")⟩ => some .v64Size
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], .u 64,
+      .return_ (.stdVecAt "v" (.var "n"))⟩ => some .v64At
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], _,

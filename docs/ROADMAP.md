@@ -168,8 +168,8 @@ the phase explicitly regenerates with the diff shown.
 ### Phase 0 — Held-out baseline and mutation harness (first)
 
 **Status: delivered 2026-12-18.** `RobustBaseline` is a gated job
-on the new pipeline (accept 28/35, emit-reject 1, reject 6,
-checks=90 after Step 3.1); see [ROBUSTNESS.md](ROBUSTNESS.md).
+on the new pipeline (accept 29/35, emit-reject 1, reject 5,
+checks=92 after Step 3.5); see [ROBUSTNESS.md](ROBUSTNESS.md).
 
 Turn the report-only robustness baseline into a standing gate so
 every later phase reports against programs it did not tune for.
@@ -245,12 +245,13 @@ loop-bound generality, `add_zero` canonicalisation,
 `sum_break` early exit, `sdiv` pin, the `srem` operator +
 `gcd` recursion fragment (2.6), `add_i8` small-width promotion
 (2.7), and the `sum_continue`/`find_first` loop fragments
-(2.8). Remaining rejects: the iterator-walk wall and the
-stride-2 negative. (`robust_switch_fall` landed at Step
+(2.8). Remaining rejects: the stride-2 negative only (plus the
+5 negatives). (`robust_switch_fall` landed at Step
 3.0c via real fallthrough merging, never through the
 if-chain path, which would silently mis-model it;
 `robust_struct_triple` at Step 3.1 via direct-param
-field reads.)
+field reads; the iterator-walk wall at Step 3.5 by fusing
+range-for entries to the `vecReadSum` index loop.)
 
 With generic lowering in place, close the ordinary-language gaps
 that need no memory-model change.

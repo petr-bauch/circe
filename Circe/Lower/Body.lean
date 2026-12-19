@@ -2280,6 +2280,10 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   -- `isUseTadd32Frag`, `isUseTadd64Frag`) lower generically byte-identically (sole call + return
   -- via call threading); fused arms removed. Golden:
   -- /tmp/p1gold/p1emit_u{add,nsadd,t32,t64}_fused.txt.
+  -- Step 3.5: range-for sum fuses to the indexed read loop
+  -- (iterator-offset erasure at the entry level; the
+  -- begin/end/ne/de/pp calls are pinned by the frag).
+  fun f => if isVecRangeSumFrag f then some (vecReadSumEntryBody, .i 32) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

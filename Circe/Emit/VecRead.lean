@@ -43,6 +43,12 @@ def stdVecIndexName : String :=
 def stdVecReadSumName : String :=
   "_Z12vec_read_sumRKSt6vectorIiSaIiEE"
 
+/-- Mangled `vector<uint64_t>` leaf names (Step 3.4). -/
+def stdVecSize64Name : String :=
+  "_ZNKSt6vectorImSaImEE4sizeEv"
+def stdVecIndex64Name : String :=
+  "_ZNKSt6vectorImSaImEEixEm"
+
 /-- Canonical CoreIR for `size`: the double `_M_impl` projection
     pair (`_M_finish` + `_M_start` loads) + `ptr_diff` + `cast`
     fused into the `stdVecLen` read. -/
@@ -170,6 +176,140 @@ theorem evalFuncFuel_stdVecIndex (F : Nat) (l : List (BitVec 32))
   cases F <;>
     simp only [evalFuncFuel, hbind, hbody, evalStmtFuel, evalStmtZero,
       evalStmtWith, evalExpr, stdVecIndexFwd, hs, hn] <;>
+    (cases h : l[n.toNat]? <;> simp_all)
+
+/-- Canonical CoreIR for the `vector<uint64_t>` `operator[]`
+    leaf (Step 3.4): same fused body as `stdVecIndexFunc`,
+    `u64` return over the `stdVecVal64` words. -/
+def stdVecIndex64Func : Func :=
+  ⟨stdVecIndex64Name,
+   [{ name := "s", ty := stdVecObjTy, role := .sharedBorrow },
+    { name := "n", ty := .u 64, role := .owned }],
+   .u 64,
+   .return_ (.stdVecAt "s" (.var "n"))⟩
+
+/-- Value-level forward for the `u64` `operator[]` leaf: the
+    word at `u64` index `n`, `OOB` off the end. -/
+def stdVecIndex64Fwd (l : List (BitVec 64)) (n : BitVec 64) : Result Value :=
+  match l[n.toNat]? with
+  | some x => .ok (.u64 x)
+  | none => .error .OOB
+
+/-- Env facts for the `u64` `operator[]` shape. -/
+theorem envLookup_stdVecIndex64_s (l : List (BitVec 64)) (n : BitVec 64) :
+    envLookup [("s", .stdVecVal64 l), ("n", .u64 n)] "s" =
+      some (.stdVecVal64 l) := by
+  simp [envLookup]
+
+theorem envLookup_stdVecIndex64_n (l : List (BitVec 64)) (n : BitVec 64) :
+    envLookup [("s", .stdVecVal64 l), ("n", .u64 n)] "n" =
+      some (.u64 n) := by
+  simp [envLookup, show ("n" : String) ≠ "s" by decide]
+
+/-- `emit_correct` for the `u64` `operator[]` leaf (all
+    inputs, hit and `OOB`). -/
+theorem evalFuncFuel_stdVecIndex64 (F : Nat) (l : List (BitVec 64))
+    (n : BitVec 64) :
+    evalFuncFuel F stdVecIndex64Func [.stdVecVal64 l, .u64 n] =
+      stdVecIndex64Fwd l n := by
+  have hbind : bindArgs stdVecIndex64Func.args [.stdVecVal64 l, .u64 n] =
+      some [("s", .stdVecVal64 l), ("n", .u64 n)] := rfl
+  have hbody : stdVecIndex64Func.body =
+      .return_ (.stdVecAt "s" (.var "n")) := rfl
+  have hs := envLookup_stdVecIndex64_s l n
+  have hn := envLookup_stdVecIndex64_n l n
+  cases F <;>
+    simp only [evalFuncFuel, hbind, hbody, evalStmtFuel, evalStmtZero,
+      evalStmtWith, evalExpr, stdVecIndex64Fwd, hs, hn] <;>
+    (cases h : l[n.toNat]? <;> simp_all)
+
+/-- Canonical CoreIR for the `vector<uint64_t>` `size` leaf
+    (Step 3.4): the `stdVecSizeFunc` body under the `u64`
+    mangled name (program entries call this spelling). -/
+def stdVecSize64Func : Func :=
+  ⟨stdVecSize64Name,
+   [{ name := "s", ty := stdVecObjTy, role := .sharedBorrow }],
+   .u 64,
+   .return_ (.stdVecLen "s")⟩
+
+/-- `emit_correct` for the `u64` `size` leaf on `u64` words:
+    the length as a `u64` word, total. -/
+theorem evalFuncFuel_stdVecSize64 (F : Nat) (l : List (BitVec 64)) :
+    evalFuncFuel F stdVecSize64Func [.stdVecVal64 l] =
+      .ok (.u64 (BitVec.ofNat 64 l.length)) := by
+  have hbind : bindArgs stdVecSize64Func.args [.stdVecVal64 l] =
+      some [("s", .stdVecVal64 l)] := rfl
+  have hbody : stdVecSize64Func.body = .return_ (.stdVecLen "s") := rfl
+  have hs : envLookup [("s", .stdVecVal64 l)] "s" =
+      some (.stdVecVal64 l) := by
+    simp [envLookup]
+  cases F <;>
+    simp only [evalFuncFuel, hbind, hbody, evalStmtFuel, evalStmtZero,
+      evalStmtWith, evalExpr, hs]
+
+/-- Mangled entry names for the `u64` consumers (Step 3.4). -/
+def v64SizeName : String := "_Z8v64_sizeRKSt6vectorImSaImEE"
+def v64AtName : String := "_Z6v64_atRKSt6vectorImSaImEEm"
+
+/-- Canonical CoreIR for the `v64_size` entry (Step 3.4):
+    module lowering inlines the `size` leaf call, so the
+    entry body is the fused length read. -/
+def v64SizeFunc : Func :=
+  ⟨v64SizeName,
+   [{ name := "v", ty := stdVecObjTy, role := .sharedBorrow }],
+   .u 64,
+   .return_ (.stdVecLen "v")⟩
+
+/-- Value-level forward for `v64_size`: the word count. -/
+def v64SizeFwd (l : List (BitVec 64)) : Result Value :=
+  .ok (.u64 (BitVec.ofNat 64 l.length))
+
+/-- Canonical CoreIR for the `v64_at` entry (Step 3.4): the
+    fused `operator[]` read (inlined leaf call). -/
+def v64AtFunc : Func :=
+  ⟨v64AtName,
+   [{ name := "v", ty := stdVecObjTy, role := .sharedBorrow },
+    { name := "n", ty := .u 64, role := .owned }],
+   .u 64,
+   .return_ (.stdVecAt "v" (.var "n"))⟩
+
+/-- Value-level forward for `v64_at`: the leaf forward by
+    delegation. -/
+def v64AtFwd (l : List (BitVec 64)) (n : BitVec 64) : Result Value :=
+  stdVecIndex64Fwd l n
+
+theorem v64AtFwd_is_call (l : List (BitVec 64)) (n : BitVec 64) :
+    v64AtFwd l n = stdVecIndex64Fwd l n := rfl
+
+/-- `emit_correct` for `v64_size` (total). -/
+theorem evalFuncFuel_v64Size (F : Nat) (l : List (BitVec 64)) :
+    evalFuncFuel F v64SizeFunc [.stdVecVal64 l] = v64SizeFwd l := by
+  have hbind : bindArgs v64SizeFunc.args [.stdVecVal64 l] =
+      some [("v", .stdVecVal64 l)] := rfl
+  have hbody : v64SizeFunc.body = .return_ (.stdVecLen "v") := rfl
+  have hv : envLookup [("v", .stdVecVal64 l)] "v" =
+      some (.stdVecVal64 l) := by
+    simp [envLookup]
+  cases F <;>
+    simp only [evalFuncFuel, hbind, hbody, evalStmtFuel, evalStmtZero,
+      evalStmtWith, evalExpr, v64SizeFwd, hv]
+
+/-- `emit_correct` for `v64_at` (hit and `OOB` paths). -/
+theorem evalFuncFuel_v64At (F : Nat) (l : List (BitVec 64)) (n : BitVec 64) :
+    evalFuncFuel F v64AtFunc [.stdVecVal64 l, .u64 n] = v64AtFwd l n := by
+  have hbind : bindArgs v64AtFunc.args [.stdVecVal64 l, .u64 n] =
+      some [("v", .stdVecVal64 l), ("n", .u64 n)] := rfl
+  have hbody : v64AtFunc.body =
+      .return_ (.stdVecAt "v" (.var "n")) := rfl
+  have hv : envLookup [("v", .stdVecVal64 l), ("n", .u64 n)] "v" =
+      some (.stdVecVal64 l) := by
+    simp [envLookup]
+  have hn : envLookup [("v", .stdVecVal64 l), ("n", .u64 n)] "n" =
+      some (.u64 n) := by
+    simp [envLookup, show ("n" : String) ≠ "v" by decide]
+  cases F <;>
+    simp only [evalFuncFuel, hbind, hbody, evalStmtFuel, evalStmtZero,
+      evalStmtWith, evalExpr, v64AtFwd, stdVecIndex64Fwd, hv, hn] <;>
     (cases h : l[n.toNat]? <;> simp_all)
 
 /-- Loop environments: `u64` index `k` and accumulator, view fixed. -/
@@ -424,6 +564,25 @@ theorem evalFuncFuel_stdVecReadSum (F : Nat) (l : List (BitVec 32))
       simp [evalFuncFuel, stdVecReadSumFunc, bindArgs, evalStmtFuel,
         evalStmtWith, evalExpr, litVal, envExtend,
         henv, hloopS, hsret, hsum]
+
+/-- Mangled entry name for the range-for twin (Step 3.5):
+    `vec_range_sum` is 13 chars. -/
+def vecRangeSumName : String :=
+  "_Z13vec_range_sumRKSt6vectorIiSaIiEE"
+
+/-- Canonical CoreIR for the range-for twin entry: the
+    `vec_read_sum` index loop under the range-for spelling's
+    name (the lowering fuses iterator walks to this body). -/
+def vecRangeSumFunc : Func :=
+  { stdVecReadSumFunc with name := vecRangeSumName }
+
+/-- `emit_correct` for the range-for twin: evaluation is the
+    `vec_read_sum` evaluation (name-only difference). -/
+theorem evalFuncFuel_vecRangeSum (F : Nat) (l : List (BitVec 32))
+    (hl64 : l.length < 2 ^ 64) (hF : l.length + 1 ≤ F) :
+    evalFuncFuel F vecRangeSumFunc [.stdVecVal l] =
+      stdVecReadSumFwd l :=
+  evalFuncFuel_stdVecReadSum F l hl64 hF
 
 /-- `emit_correct` for `vec_read_sum` at the default fuel — for short
     vectors (the driver only feeds lengths `≤ 8`, far below

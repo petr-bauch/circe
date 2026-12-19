@@ -204,7 +204,12 @@ def main : IO Unit := do
   let viewSum ← emitOrDie viewSumFunc
   let vecSize ← emitOrDie stdVecSizeFunc
   let vecIndex ← emitOrDie stdVecIndexFunc
+  let vecSize64 ← emitOrDie stdVecSize64Func
+  let vecIndex64 ← emitOrDie stdVecIndex64Func
+  let v64Size ← emitOrDie v64SizeFunc
+  let v64At ← emitOrDie v64AtFunc
   let vecReadSum ← emitOrDie stdVecReadSumFunc
+  let vecRangeSum ← emitOrDie vecRangeSumFunc
   let vecRangeCheck ← emitOrDie stdVecRangeCheckFunc
   let vecAt ← emitOrDie stdVecAtFunc
   let vecAtOne ← emitOrDie vecAtOneFunc
@@ -413,7 +418,12 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ViewSum.lean" (emitFileText (.ok viewSum))
   IO.FS.writeFile "out/VecSize.lean" (emitFileText (.ok vecSize))
   IO.FS.writeFile "out/VecIndex.lean" (emitFileText (.ok vecIndex))
+  IO.FS.writeFile "out/VecSize64.lean" (emitFileText (.ok vecSize64))
+  IO.FS.writeFile "out/VecIndex64.lean" (emitFileText (.ok vecIndex64))
+  IO.FS.writeFile "out/Vec64Size.lean" (emitFileText (.ok v64Size))
+  IO.FS.writeFile "out/Vec64At.lean" (emitFileText (.ok v64At))
   IO.FS.writeFile "out/VecReadSum.lean" (emitFileText (.ok vecReadSum))
+  IO.FS.writeFile "out/VecRangeSum.lean" (emitFileText (.ok vecRangeSum))
   IO.FS.writeFile "out/VecRangeCheck.lean" (emitFileText (.ok vecRangeCheck))
   IO.FS.writeFile "out/VecAt.lean" (emitFileText (.ok vecAt))
   IO.FS.writeFile "out/VecAtOne.lean" (emitFileText (.ok vecAtOne))
@@ -622,7 +632,12 @@ def main : IO Unit := do
   let viewSumSpec ← specOrDie viewSumFunc
   let vecSizeSpec ← specOrDie stdVecSizeFunc
   let vecIndexSpec ← specOrDie stdVecIndexFunc
+  let vecSize64Spec ← specOrDie stdVecSize64Func
+  let vecIndex64Spec ← specOrDie stdVecIndex64Func
+  let v64SizeSpec ← specOrDie v64SizeFunc
+  let v64AtSpec ← specOrDie v64AtFunc
   let vecReadSumSpec ← specOrDie stdVecReadSumFunc
+  let vecRangeSumSpec ← specOrDie vecRangeSumFunc
   let vecRangeCheckSpec ← specOrDie stdVecRangeCheckFunc
   let vecAtSpec ← specOrDie stdVecAtFunc
   let vecAtOneSpec ← specOrDie vecAtOneFunc
@@ -831,7 +846,12 @@ def main : IO Unit := do
   IO.FS.writeFile "out/ViewSum_Spec.lean" viewSumSpec
   IO.FS.writeFile "out/VecSize_Spec.lean" vecSizeSpec
   IO.FS.writeFile "out/VecIndex_Spec.lean" vecIndexSpec
+  IO.FS.writeFile "out/VecSize64_Spec.lean" vecSize64Spec
+  IO.FS.writeFile "out/VecIndex64_Spec.lean" vecIndex64Spec
+  IO.FS.writeFile "out/Vec64Size_Spec.lean" v64SizeSpec
+  IO.FS.writeFile "out/Vec64At_Spec.lean" v64AtSpec
   IO.FS.writeFile "out/VecReadSum_Spec.lean" vecReadSumSpec
+  IO.FS.writeFile "out/VecRangeSum_Spec.lean" vecRangeSumSpec
   IO.FS.writeFile "out/VecRangeCheck_Spec.lean" vecRangeCheckSpec
   IO.FS.writeFile "out/VecAt_Spec.lean" vecAtSpec
   IO.FS.writeFile "out/VecAtOne_Spec.lean" vecAtOneSpec

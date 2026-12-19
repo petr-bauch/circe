@@ -317,6 +317,10 @@ def memEvalExpr : CExpr → Env → Mem → Layout → Result Value
         if w == BitVec.ofNat 32 l.length then
           .ok (.u64 (BitVec.ofNat 64 l.length))
         else .error .AssertFail
+      | .ok w, some (.stdVecVal64 l) =>
+        if w == BitVec.ofNat 32 l.length then
+          .ok (.u64 (BitVec.ofNat 64 l.length))
+        else .error .AssertFail
       | .error e, _ => .error e
       | _, _ => .error .AssertFail
   | .stdVecAt s ie, ρ, m, π =>
@@ -327,6 +331,11 @@ def memEvalExpr : CExpr → Env → Mem → Layout → Result Value
       | .ok (.u64 i), some (.stdVecVal l) =>
         match memLoad m a t (i.toNat + 1), l[i.toNat]? with
         | .ok w, some v => if w == v then .ok (.i32 v) else .error .AssertFail
+        | .error e, _ => .error e
+        | _, _ => .error .AssertFail
+      | .ok (.u64 i), some (.stdVecVal64 l) =>
+        match memLoad64 m a t i.toNat, l[i.toNat]? with
+        | .ok w, some v => if w == v then .ok (.u64 v) else .error .AssertFail
         | .error e, _ => .error e
         | _, _ => .error .AssertFail
       | .ok _, _ => .error .AssertFail

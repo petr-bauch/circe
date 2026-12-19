@@ -198,6 +198,7 @@ theorem evalStmtWith_noBreak (wh : CExpr → CStmt → Bool → Env → Result (
     | .ok (.spanVal _) => simp [hce] at heq
     | .ok (.viewVal _) => simp [hce] at heq
     | .ok (.stdVecVal _) => simp [hce] at heq
+    | .ok (.stdVecVal64 _) => simp [hce] at heq
     | .ok (.stdVecOwned _ _ _) => simp [hce] at heq
   | while_ c b _ =>
     intro ρ h ρ' o heq
@@ -291,6 +292,7 @@ theorem evalZeroHandler_noBreak (c : CExpr) (b : CStmt) (d : Bool) (ρ : Env)
       | .ok (.spanVal _) => simp [hae, hce] at heq
       | .ok (.viewVal _) => simp [hae, hce] at heq
       | .ok (.stdVecVal _) => simp [hae, hce] at heq
+      | .ok (.stdVecVal64 _) => simp [hae, hce] at heq
       | .ok (.stdVecOwned _ _ _) => simp [hae, hce] at heq
     | .ok (r2, .fellThrough) =>
       match hce : evalExpr c r2 with
@@ -315,6 +317,7 @@ theorem evalZeroHandler_noBreak (c : CExpr) (b : CStmt) (d : Bool) (ρ : Env)
       | .ok (.spanVal _) => simp [hae, hce] at heq
       | .ok (.viewVal _) => simp [hae, hce] at heq
       | .ok (.stdVecVal _) => simp [hae, hce] at heq
+      | .ok (.stdVecVal64 _) => simp [hae, hce] at heq
       | .ok (.stdVecOwned _ _ _) => simp [hae, hce] at heq
   | false =>
     match hce : evalExpr c ρ with
@@ -339,6 +342,7 @@ theorem evalZeroHandler_noBreak (c : CExpr) (b : CStmt) (d : Bool) (ρ : Env)
   | .ok (.spanVal _) => simp [evalStmtZeroHandler, hce] at heq
   | .ok (.viewVal _) => simp [evalStmtZeroHandler, hce] at heq
   | .ok (.stdVecVal _) => simp [evalStmtZeroHandler, hce] at heq
+  | .ok (.stdVecVal64 _) => simp [evalStmtZeroHandler, hce] at heq
   | .ok (.stdVecOwned _ _ _) => simp [evalStmtZeroHandler, hce] at heq
 
 /-- Successor handler preserves break-freedom when the fuel-`f`
@@ -388,6 +392,7 @@ theorem evalSuccHandler_noBreak (f : Nat)
       | .ok (.spanVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.viewVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.stdVecVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
+      | .ok (.stdVecVal64 _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.stdVecOwned _ _ _) => simp [evalStmtSuccHandler, hbe, hce] at heq
     | .ok (r2, .fellThrough) =>
       match hce : evalExpr c r2 with
@@ -414,6 +419,7 @@ theorem evalSuccHandler_noBreak (f : Nat)
       | .ok (.spanVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.viewVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.stdVecVal _) => simp [evalStmtSuccHandler, hbe, hce] at heq
+      | .ok (.stdVecVal64 _) => simp [evalStmtSuccHandler, hbe, hce] at heq
       | .ok (.stdVecOwned _ _ _) => simp [evalStmtSuccHandler, hbe, hce] at heq
   | false =>
     match hce : evalExpr c ρ with
@@ -454,6 +460,7 @@ theorem evalSuccHandler_noBreak (f : Nat)
   | .ok (.spanVal _) => simp [evalStmtSuccHandler, hce] at heq
   | .ok (.viewVal _) => simp [evalStmtSuccHandler, hce] at heq
   | .ok (.stdVecVal _) => simp [evalStmtSuccHandler, hce] at heq
+  | .ok (.stdVecVal64 _) => simp [evalStmtSuccHandler, hce] at heq
   | .ok (.stdVecOwned _ _ _) => simp [evalStmtSuccHandler, hce] at heq
 
 /-- Effect-free bodies never evaluate to `broke`/`continued`. -/
@@ -577,6 +584,7 @@ theorem evalProgStmt_callFree_ok (prog : Prog) (fuel : Nat) (s : CStmt)
         | .ok (.spanVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.viewVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
+        | .ok (.stdVecVal64 _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecOwned _ _ _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
     | while_ c b _ =>
       intro ρ h ρ' o heq
@@ -603,6 +611,7 @@ theorem evalProgStmt_callFree_ok (prog : Prog) (fuel : Nat) (s : CStmt)
         | .ok (.spanVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.viewVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecVal _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
+        | .ok (.stdVecVal64 _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecOwned _ _ _) => simp [evalStmtZeroHandler, evalStmtWith, evalStmtZero, evalStmtFuel, evalProgStmt, hce] at heqP
     | doWhile_ c b _ =>
       intro ρ h ρ' o heq
@@ -680,6 +689,7 @@ theorem evalProgStmt_callFree_ok (prog : Prog) (fuel : Nat) (s : CStmt)
         | .ok (.spanVal _) => simp [evalStmtSuccHandler, evalStmtWith, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.viewVal _) => simp [evalStmtSuccHandler, evalStmtWith, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecVal _) => simp [evalStmtSuccHandler, evalStmtWith, evalStmtFuel, evalProgStmt, hce] at heqP
+        | .ok (.stdVecVal64 _) => simp [evalStmtSuccHandler, evalStmtWith, evalStmtFuel, evalProgStmt, hce] at heqP
         | .ok (.stdVecOwned _ _ _) => simp [evalStmtSuccHandler, evalStmtWith, evalStmtFuel, evalProgStmt, hce] at heqP
     | while_ c b _ =>
       intro ρ h ρ' o heq
@@ -766,6 +776,9 @@ theorem evalProgStmt_callFree_ok (prog : Prog) (fuel : Nat) (s : CStmt)
         | .ok (.stdVecVal _) =>
           rw [evalProgStmt_while_notbool _ _ _ _ _ _ hce (by simp) (by simp)] at heqP
           simp at heqP
+        | .ok (.stdVecVal64 _) =>
+          rw [evalProgStmt_while_notbool _ _ _ _ _ _ hce (by simp) (by simp)] at heqP
+          simp at heqP
         | .ok (.stdVecOwned _ _ _) =>
           rw [evalProgStmt_while_notbool _ _ _ _ _ _ hce (by simp) (by simp)] at heqP
           simp at heqP
@@ -820,6 +833,7 @@ theorem evalFuncFuel_iniLookup_ok (F : Nat) (lt ls lk : List (BitVec 8))
   | .ok (ρ', .returned (.spanVal _)) => simp [hpb] at hprog
   | .ok (ρ', .returned (.viewVal _)) => simp [hpb] at hprog
   | .ok (ρ', .returned (.stdVecVal _)) => simp [hpb] at hprog
+  | .ok (ρ', .returned (.stdVecVal64 _)) => simp [hpb] at hprog
   | .ok (ρ', .returned (.stdVecOwned _ _ _)) => simp [hpb] at hprog
   | .ok (ρ', .broke) => simp [hpb] at hprog
   | .ok (ρ', .continued) => simp [hpb] at hprog

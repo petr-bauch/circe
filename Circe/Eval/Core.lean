@@ -48,6 +48,7 @@ inductive Value : Type
   | spanVal : List (BitVec 32) → Value
   | viewVal : List (BitVec 8) → Value
   | stdVecVal : List (BitVec 32) → Value
+  | stdVecVal64 : List (BitVec 64) → Value
   | stdVecOwned : Vec32 → Nat → Nat → Value
   deriving DecidableEq, Repr
 
@@ -616,6 +617,7 @@ def evalExpr : CExpr → Env → Result Value
     match envLookup ρ s with
     | none => .error .Uninit
     | some (.stdVecVal l) => .ok (.u64 (BitVec.ofNat 64 l.length))
+    | some (.stdVecVal64 l) => .ok (.u64 (BitVec.ofNat 64 l.length))
     | some (.stdVecOwned _ len _) => .ok (.u64 (BitVec.ofNat 64 len))
     | some _ => .error .AssertFail
   | .stdVecAt s ie, ρ =>
@@ -627,6 +629,14 @@ def evalExpr : CExpr → Env → Result Value
       | .ok (.u64 i) =>
         match l[i.toNat]? with
         | some x => .ok (.i32 x)
+        | none => .error .OOB
+      | .ok _ => .error .AssertFail
+    | some (.stdVecVal64 l) =>
+      match evalExpr ie ρ with
+      | .error e => .error e
+      | .ok (.u64 i) =>
+        match l[i.toNat]? with
+        | some x => .ok (.u64 x)
         | none => .error .OOB
       | .ok _ => .error .AssertFail
     | some (.stdVecOwned b len _) =>

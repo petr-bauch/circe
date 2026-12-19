@@ -69,7 +69,7 @@ structure Entry where
     per-entry pins imply this; the aggregate is the ROADMAP floor
     made explicit so a future corpus edit cannot silently lower
     it. -/
-def pinnedAccepts : Nat := 28
+def pinnedAccepts : Nat := 29
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -93,7 +93,7 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_count_eq.cir", "robust_count_eq", .noalias, .accept, .unseen, "", "", .unknown⟩
   , ⟨"tests/robust/robust_scale.cir", "robust_scale", .noalias, .accept, .unseen, "", "", .unknown⟩
   , ⟨"tests/robust/robust_clamp.cir", "robust_clamp", .unknown, .accept, .unseen, "tests/cir/clamp.cir", "clamp", .unknown⟩
-  , ⟨"tests/robust/robust_vec_range_sum.cir", "_Z20robust_vec_range_sumRKSt6vectorIiSaIiEE", .unknown, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_vec_range_sum.cir", "_Z20robust_vec_range_sumRKSt6vectorIiSaIiEE", .unknown, .accept, .unseen, "tests/cir/vec_range_sum.cir", "_Z13vec_range_sumRKSt6vectorIiSaIiEE", .unknown⟩
   , ⟨"tests/robust/robust_switch_calc.cir", "robust_switch_calc", .unknown, .accept, .unseen, "tests/cir/switch_calc.cir", "switch_calc", .unknown⟩
   , ⟨"tests/robust/robust_sum_break.cir", "robust_sum_break", .noalias, .accept, .unseen, "tests/cir/sum_break.cir", "sum_break", .noalias⟩
   , ⟨"tests/robust/robust_div_i32.cir", "robust_div_i32", .unknown, .accept, .unseen, "tests/cir/sdiv.cir", "sdiv", .unknown⟩

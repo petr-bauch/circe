@@ -231,7 +231,15 @@ theorem matchFrag_iniLookupOr :
 theorem matchFrag_iniGet2 :
     matchFrag IniCallers.get2Func = some .iniGet2 := rfl
 theorem matchFrag_stdVecSize : matchFrag stdVecSizeFunc = some .vecSize := rfl
+
+theorem matchFrag_stdVecSize64 : matchFrag stdVecSize64Func = some .vecSize64 := rfl
 theorem matchFrag_stdVecIndex : matchFrag stdVecIndexFunc = some .vecIndex := rfl
+
+theorem matchFrag_stdVecIndex64 : matchFrag stdVecIndex64Func = some .vecIndex64 := rfl
+
+theorem matchFrag_v64Size : matchFrag v64SizeFunc = some .v64Size := rfl
+
+theorem matchFrag_v64At : matchFrag v64AtFunc = some .v64At := rfl
 theorem matchFrag_stdVecReadSum : matchFrag stdVecReadSumFunc = some .vecReadSum := rfl
 theorem matchFrag_stdVecRangeCheck : matchFrag stdVecRangeCheckFunc = some .vecRangeCheck := rfl
 theorem matchFrag_stdVecAt : matchFrag stdVecAtFunc = some .vecAt := rfl

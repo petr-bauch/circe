@@ -90,6 +90,89 @@ def isStdVecIndexFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.derived_class_addr"
   | _ => false
 
+/-- The `operator[]` fused leaf at `u64` elements (Step 3.4):
+    identical shape to `isStdVecIndexFrag` except the return
+    pointee is `u64` (the shared substring type pin already
+    matches `vector<uint64_t>`). -/
+def isStdVecIndex64Frag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this, idx] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef && isStdVectorTypeAST this.ctype &&
+    isU64 idx.ctype && !isPtrType idx.ctype &&
+    (match ptrInner f.sig.ret with | some inner => isU64 inner | none => false) &&
+    f.countOp "cir.call" == 0 &&
+    !callsFuncAST f f.sig.name &&
+    f.countOp "cir.base_class_addr" == 2 &&
+    f.countOp "cir.get_member" == 2 &&
+    containsSubstr (renderNormFunc f) "_M_impl" &&
+    containsSubstr (renderNormFunc f) "_M_start" &&
+    f.countOp "cir.ptr_stride" == 1 &&
+    !f.allNames.contains "cir.const" &&
+    !f.allNames.contains "cir.cmp" &&
+    !f.allNames.contains "cir.cast" &&
+    !f.allNames.contains "cir.ptr_diff" &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.do" &&
+    !f.allNames.contains "cir.unreachable" &&
+    !f.allNames.contains "cir.derived_class_addr"
+  | _ => false
+
+/-- Single-delegation `size()` entry at `u64` elements
+    (Step 3.4): single-ref `vector<uint64_t>` + `u64` return,
+    exactly one call to the `size()` leaf. -/
+def isV64SizeFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorImSaImEE4sizeEv" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- Single-delegation `operator[]` entry at `u64` elements
+    (Step 3.4): single-ref `vector<uint64_t>` + `u64` index,
+    exactly one call to the `operator[]` leaf, `u64` return. -/
+def isV64AtFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, n] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isU64 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorImSaImEEixEm" &&
+    f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
 /-- The `_M_range_check` leaf: single-ref vector + `u64` index,
     void return, `ge` guard with an `if`, exactly two `size` calls
     plus one `noreturn` throw call, and the `get_global` /
@@ -235,6 +318,39 @@ def isVecReadSumFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.derived_class_addr" &&
     !f.allNames.contains "cir.base_class_addr" &&
     !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- Range-for sum entry (Step 3.5): single-ref `vector<int>`
+    + `i32` return; the `cir.for` walks `begin`/`end`
+    const-iterators with `ne` guard, `pp` step, `de`
+    deref in the body, one `nsw` add. Lowered by the
+    fused `vecReadSumEntryBody` arm (index-loop canonical;
+    iterator erasure priced in the 3.5 inventory note). -/
+def isVecRangeSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [s] =>
+    noBCSwitchAST f &&
+    isPtrType s.ctype && s.singleRef && isStdVectorTypeAST s.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE5beginEv" &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE3endEv" &&
+    callsFuncAST f "_ZN9__gnu_cxxneIPKiSt6vectorIiSaIiEEEEbRKNS_17__normal_iteratorIT_T0_EESB_" &&
+    callsFuncAST f "_ZNK9__gnu_cxx17__normal_iteratorIPKiSt6vectorIiSaIiEEEdeEv" &&
+    callsFuncAST f "_ZN9__gnu_cxx17__normal_iteratorIPKiSt6vectorIiSaIiEEEppEv" &&
+    f.countOp "cir.call" == 5 &&
+    f.countOp "cir.for" == 1 &&
+    (f.allOps.filter isNswAdd).length == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.do" &&
+    !f.allNames.contains "cir.unreachable" &&
+    !f.allNames.contains "cir.derived_class_addr" &&
+    !f.allNames.contains "cir.base_class_addr"
   | _ => false
 
 /-- `vec_at_set` checked-store entry: single-ref vector + `u64`

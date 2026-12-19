@@ -1557,6 +1557,7 @@ theorem encLoopFwd_eq_list (F : Nat)
         | .spanVal _ => rfl
         | .viewVal _ => rfl
         | .stdVecVal _ => rfl
+        | .stdVecVal64 _ => rfl
         | .stdVecOwned _ _ _ => rfl
     -- `rw` alone does NOT close this goal: both sides reduce to the
     -- same `have`-bound tail, but through *different* generated match

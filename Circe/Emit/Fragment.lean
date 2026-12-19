@@ -150,7 +150,11 @@ inductive FragKind : Type
   | iniLookup
   | viewSum
   | vecSize
+  | vecSize64
   | vecIndex
+  | vecIndex64
+  | v64Size
+  | v64At
   | vecReadSum
   | vecRangeCheck
   | vecAt

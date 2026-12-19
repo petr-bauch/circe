@@ -1018,6 +1018,33 @@ def emitStdVecSizeText (name : String) : String :=
   ++ s!"def {name}_fwd (l : List (BitVec 32)) : BitVec 64 :=\n"
   ++ "  BitVec.ofNat 64 l.length\n"
 
+/-- Render the `vector<uint64_t>` `size` leaf forward
+    definition: the reified length. -/
+def emitStdVecSize64Text (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (the `_M_finish` / `_M_start` `ptr_diff` + `cast` over `u64` words). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 64)) : BitVec 64 :=\n"
+  ++ "  BitVec.ofNat 64 l.length\n"
+
+/-- Render the `v64_size` entry forward definition: the word
+    count via `v64SizeFwd`. -/
+def emitV64SizeText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- Pure translation of `{name}`: `v.size()` over `u64` words. -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 64)) : Result Value :=\n"
+  ++ "  v64SizeFwd l\n"
+
+/-- Render the `v64_at` entry forward definition: the leaf
+    read via `v64AtFwd`. -/
+def emitV64AtText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- Pure translation of `{name}`: `v[n]` over `u64` words (`OOB` off the end). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 64)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  v64AtFwd l n\n"
+
 /-- Render the vector `operator[]` leaf forward definition: the
     word at the `u64` index, `OOB` off the end (the tag-erased
     `stdVecIndexFwd`). -/
@@ -1026,6 +1053,18 @@ def emitStdVecIndexText (name : String) : String :=
   ++ "\nimport Circe.Base\n\n"
   ++ s!"/-- Pure translation of `{name}` (the fused `operator[]` word read; `OOB` off the end). -/\n"
   ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result (BitVec 32) :=\n"
+  ++ "  match l[n.toNat]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+
+/-- Render the `vector<uint64_t>` `operator[]` leaf forward
+    definition: the `u64` word at the index, `OOB` off the end
+    (the tag-erased `stdVecIndex64Fwd`). -/
+def emitStdVecIndex64Text (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (the fused `operator[]` `u64` word read; `OOB` off the end). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 64)) (n : BitVec 64) : Result (BitVec 64) :=\n"
   ++ "  match l[n.toNat]? with\n"
   ++ "  | some x => .ok x\n"
   ++ "  | none => .error .OOB\n"

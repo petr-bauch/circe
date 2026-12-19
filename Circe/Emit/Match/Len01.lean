@@ -867,6 +867,11 @@ def matchFragLen01 : Func → Option FragKind
         some .viewSum
       else none
     | _ => none
+  | ⟨"_ZNKSt6vectorImSaImEE4sizeEv",
+      [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩], _,
+      .return_ (.stdVecLen "s")⟩ =>
+    some .vecSize64
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩], _,
       .return_ (.stdVecLen "s")⟩ =>

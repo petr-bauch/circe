@@ -1,10 +1,10 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Gated baseline: accept 28/35, emit-reject 1, reject 6
+## Gated baseline: accept 29/35, emit-reject 1, reject 5
 
 (Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
 reject 7; widened by measured Phase 2 re-pins below to 20/30,
-then by Steps 2.6–2.8 to 25/35, then by Step 3.0b to 26/35, then by Step 3.0c to 27/35, then by Step 3.1 to 28/35.)
+then by Steps 2.6–2.8 to 25/35, then by Step 3.0b to 26/35, then by Step 3.0c to 27/35, then by Step 3.1 to 28/35, then by Step 3.5 to 29/35.)
 
 _Steps 2.1–2.5 (2026-12-18): `sum` canonicalisation, `count_eq`/
 `scale` fragments, `(a+0)+b` canonicalisation, `max`/`abs`/`clamp`
@@ -61,6 +61,29 @@ generalization itself — matcher/render over the struct
 tag — is recorded for a later step). No held-out entry
 moves; baseline unchanged at 28/35._
 
+_Step 3.4 (2026-12-18): `vector<uint64_t>` — the shared
+substring type pin and erased `vecBlock` object already
+generalized `size()`; reads needed a `stdVecVal64` value
+(rides the existing `.stdVecAt` expression; Eval/Mem cases
+added) plus `vecIndex64`/`vecSize64` leaves (the size
+clone is name-keyed: entries call the `u64`-mangled leaf)
+and fused `v64_size`/`v64_at` entries (module lowering
+inlines the leaf calls). Struct-element containers: the
+`vector<Pt>` `size` leaf emits the existing `.vecSize`
+kind (corpus + parity coverage); `operator[]` on struct
+elements stays deferred (index-scaling word flattening,
+priced in the inventory). No held-out entry moves;
+baseline unchanged at 28/35._
+
+_Step 3.5 (2026-12-18): iterator walks — a range-for over
+`vector<int32_t>` (`begin`/`end`/`!=`/`*`/`++` const-iterator
+callee quintuple, one `cir.for`, one `nsw` add) fuses at
+entry lowering to the existing `vecReadSum` index-loop body
+(`isVecRangeSumFrag` + `fusedEntryTable` arm; no new
+fragment — the matcher fires `.vecReadSum`). Standalone
+iterator-value modelling stays deferred. `robust_vec_range_sum`
+ACCEPT (= `vec_range_sum`); baseline 29/35._
+
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
@@ -75,7 +98,7 @@ CLI, counted as its own gap). Any outcome change in either
 direction fails the `robust-baseline` job; accepted variations must
 also emit byte-identically to their base modulo the function name,
 and double emission must be deterministic. The aggregate accept
-count is pinned in the harness (`pinnedAccepts = 26`).
+count is pinned in the harness (`pinnedAccepts = 29`).
 
 | File | Kind | Outcome (new pipeline) |
 |---|---|---|
@@ -98,7 +121,7 @@ count is pinned in the harness (`pinnedAccepts = 26`).
 | `robust_count_eq.cir` | unseen (count loop + branch) | ACCEPT (Step 2.2 fragment) |
 | `robust_scale.cir` | unseen (writer loop) | ACCEPT (Step 2.2 fragment) |
 | `robust_clamp.cir` | unseen (nested ternary) | ACCEPT (= `clamp`, Step 2.4) |
-| `robust_vec_range_sum.cir` | unseen (range-for over `vector`) | REJECT `outOfSubset` |
+| `robust_vec_range_sum.cir` | unseen (range-for over `vector`) | ACCEPT (= `vec_range_sum`, Step 3.5) |
 | `robust_switch_calc.cir` | unseen (computed-case switch) | ACCEPT (= `switch_calc`, Step 2.5) |
 | `robust_sum_break.cir` | unseen (sentinel early break) | ACCEPT (Step 2.3 fragment) |
 | `robust_div_i32.cir` | unseen (signed division) | ACCEPT (= `sdiv`) |
@@ -115,7 +138,7 @@ count is pinned in the harness (`pinnedAccepts = 26`).
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=28/35 checks=90`
+Suite verdict: `ROBUSTBASELINE-OK accept=29/35 checks=92`
 (35 outcome pins + determinism checks on every accept +
 base-identity checks + order-pair). The definition-order pair
 still emits byte-identical per-function text under reorder.

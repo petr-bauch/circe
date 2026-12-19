@@ -86,9 +86,9 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isArraySortSumFrag,
   isChachaBlockFrag, isSha256Frag, isChacha20EncryptFrag,
   isAliasCondFrag, isAliasCond2Frag, isAliasBothFrag,
-  isStdVecSizeFrag, isStdVecIndexFrag, isStdVecRangeCheckFrag,
-  isStdVecAtFrag, isVecAtOneFrag, isVecAtSumFrag,
-  isVecReadSumFrag, isVecAtSetFrag,
+  isStdVecSizeFrag, isStdVecIndexFrag, isStdVecIndex64Frag, isStdVecRangeCheckFrag,
+  isStdVecAtFrag, isVecAtOneFrag, isVecAtSumFrag, isV64SizeFrag, isV64AtFrag,
+  isVecReadSumFrag, isVecRangeSumFrag, isVecAtSetFrag,
   isSpanExtentFrag, isSpanSizeFrag, isSpanIndexFrag,
   isSpanSumFrag,
   isViewBeginFrag, isViewEndFrag, isViewSizeFrag,
@@ -634,11 +634,13 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isSpanSumFrag f then ["s"]
     else if isStdVecSizeFrag f then ["s"]
     else if isStdVecIndexFrag f then ["s", "n"]
+    else if isStdVecIndex64Frag f then ["s", "n"]
     else if isStdVecRangeCheckFrag f then ["s", "n"]
     else if isStdVecAtFrag f then ["s", "n"]
     else if isVecAtOneFrag f then ["v"]
     else if isVecAtSumFrag f then ["s"]
     else if isVecReadSumFrag f then ["s"]
+    else if isVecRangeSumFrag f then ["s"]
     else if isVecAtSetFrag f then ["v", "i", "x"]
     else if isViewBeginFrag f then ["s"]
     else if isViewEndFrag f then ["s"]
@@ -1003,9 +1005,12 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isUseTadd64Frag f then some ([i64own, i64own], some (.i 64)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isStdVecIndex64Frag f then some ([vecObj, u64len], some (.u 64)) else none,
+    fun f => if isV64SizeFrag f then some ([vecObj], some (.u 64)) else none,
+    fun f => if isV64AtFrag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isStdVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
-    fun f => if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f then some ([vecObj], some (.i 32)) else none,
+    fun f => if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f || isVecRangeSumFrag f then some ([vecObj], some (.i 32)) else none,
     fun f => if isVecAtSetFrag f then some ([vecMut, u64len, i32own], some vecObjTy) else none,
     fun f => if isInsertionSortFrag f then some ([muarr4], some (.array (.u 32) 4)) else none,
     fun f => if isArraySortSumFrag f then some ([], some (.u 32)) else none,

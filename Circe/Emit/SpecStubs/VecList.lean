@@ -27,6 +27,62 @@ def emitStdVecSizeSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `vector<uint64_t>` `size` leaf shape
+    (Step 3.4). The mirror is the reified length; edges carry
+    ground truth (empty, singleton, longer vectors). -/
+def emitStdVecSize64SpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(s)` reads the vector length.\n"
+  ++ s!"    Base body reference: the reified length itself (cf. emitted `{name}_fwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 64)) : BitVec 64 :=\n"
+  ++ "  BitVec.ofNat 64 l.length\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, singleton, longer vectors. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 64) × BitVec 64) :=\n"
+  ++ "  [([], 0), ([7], 1), ([1, 2, 3], 3)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the `v64_size` entry shape (Step 3.4). -/
+def emitV64SizeSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- C++ signature: `uint64_t {name}(const std::vector<uint64_t> &v)` (the word count).\n"
+  ++ s!"    Body reference: `v64SizeFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_v64Size`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 64)) : Result Value :=\n"
+  ++ "  v64SizeFwd l\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty, singleton, longer vectors. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 64) × Result Value) :=\n"
+  ++ "  [([], .ok (.u64 0)), ([7], .ok (.u64 1)), ([1, 2, 3], .ok (.u64 3))]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (v64SizeFwd t.1)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the `v64_at` entry shape (Step 3.4). -/
+def emitV64AtSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- C++ signature: `uint64_t {name}(const std::vector<uint64_t> &v, uint64_t n)` (the word at `n`).\n"
+  ++ s!"    Body reference: `v64AtFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_v64At`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 64)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  v64AtFwd l n\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: first/last hits, `OOB` past the end. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 64) × BitVec 64) × Result Value) :=\n"
+  ++ "  [(([1, 2, 3], 0), .ok (.u64 1)), (([1, 2, 3], 2), .ok (.u64 3)), (([1, 2, 3], 3), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (v64AtFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the vector `operator[]` shape (N4d-iv-a fused
     leaf). The mirror is the tag-erased `stdVecIndexFwd`; edges
     carry ground truth (hits, `OOB` past the end). -/
@@ -43,6 +99,29 @@ def emitStdVecIndexSpecText (name : String) : String :=
   ++ "\n"
   ++ s!"/-- Edge cases: first/last hits, `OOB` past the end. -/\n"
   ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 64) × Result (BitVec 32)) :=\n"
+  ++ "  [(([1, 2, 3], 0), .ok 1), (([1, 2, 3], 2), .ok 3), (([1, 2, 3], 3), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the `vector<uint64_t>` `operator[]` shape
+    (Step 3.4 fused leaf). The mirror is the tag-erased
+    `stdVecIndex64Fwd`; edges carry ground truth (hits, `OOB`). -/
+def emitStdVecIndex64SpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(s, n)` reads the `u64` word at index `n`.\n"
+  ++ s!"    Base body reference: the bounded read itself (cf. emitted `{name}_fwd`,\n"
+  ++ s!"    `stdVecIndex64Fwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 64)) (n : BitVec 64) : Result (BitVec 64) :=\n"
+  ++ "  match l[n.toNat]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: first/last hits, `OOB` past the end. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 64) × BitVec 64) × Result (BitVec 64)) :=\n"
   ++ "  [(([1, 2, 3], 0), .ok 1), (([1, 2, 3], 2), .ok 3), (([1, 2, 3], 3), .error .OOB)]\n"
   ++ "\n"
   ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"

@@ -206,9 +206,36 @@ cost: ~120 lines, one family.
   A clone slice (leaf+entry fragments) is mechanical but
   proves nothing new; the real generalization (matcher +
   render over the struct tag) is recorded, not taken.
-- The other remaining rejects are the Phase 3 iterator
-  wall (vec range-for), the stride-2 negative (by design),
-  and the 5 negatives.
+- **`vec64_size` / `vec64_at` (Step 3.4)**: `vector<uint64_t>`
+  admits — `size()` leaf needed nothing (substring type
+  pin + width-agnostic matcher; the entry clone is
+  name-keyed `vecSize64` because entries call the
+  `u64`-mangled leaf spelling), `operator[]` needed a
+  `stdVecVal64` value (new `Value` ctor; `.stdVecAt`
+  expression reused, Eval/Mem cases added) +
+  `vecIndex64` leaf (matcher discriminates on return
+  type — the pre-existing arm would otherwise silently
+  mis-emit it as the `i32` kind). Entries lower fused
+  (module inlining), so their canonicals are fused reads.
+- **Struct elements (Step 3.4 pricing)**: `vector<Pt>`
+  `size()` leaf emits the existing `.vecSize` kind
+  (corpus `vec_pt_size` + parity leg; entry still rejects
+  on its entry frags). `operator[]`/`at` on struct
+  elements deferred: needs index-scaling word
+  flattening (`n * stride + fieldoff` in sig + body
+  lowering) — the 3.2 pricing carried over; no held-out
+  consumer forces it.
+- **Range-for (Step 3.5)**: `vec_range_sum` /
+  `robust_vec_range_sum` admit — the const-iterator walk
+  (`begin`/`end`/`!=`/`*`/`++` callees, one `cir.for`, one
+  `nsw` add) fuses at entry lowering to the existing
+  `vecReadSum` index-loop body (`isVecRangeSumFrag` +
+  `fusedEntryTable` arm; no new fragment). Standalone
+  iterator values stay deferred (dereference needs
+  block+offset; the growth family fuses deref into
+  `back()`).
+- The other remaining rejects are the stride-2 negative
+  (by design) and the 5 negatives.
 
 ## Step 3.0a outcome — Phase 2 tail recon + pricing (2026-12-18)
 
