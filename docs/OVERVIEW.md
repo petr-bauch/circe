@@ -6,7 +6,7 @@ Lean 4 via a verified emitter, with functional-correctness proofs
 as pure equations. The user-facing front end is now the
 compositional lowering (`Lower.lowerModule`, Steps 0–2.40 +
 cutover); the original `validateModule` gate remains as the
-dual-run test oracle. Gate green at 858/858 jobs, 232 spec stubs.
+dual-run test oracle. Gate green at 867/867 jobs, 233 spec stubs.
 
 No memory model, no separation logic in the common case. Out-of-subset
 input rejects loudly, never silently models memory. The admitted

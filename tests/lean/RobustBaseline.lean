@@ -65,11 +65,14 @@ structure Entry where
 /-- Pinned end-to-end accept count over `corpus` (Phase 0 baseline
     17/25, widened by measured Phase 2 re-pins to 20/30, then to
     25/35 by the Phase 2.6–2.8 slices: `srem`, `gcd`, `add_i8`,
-    `sum_continue`, `find_first` — see docs/ROBUSTNESS.md). The
+    `sum_continue`, `find_first` — see docs/ROBUSTNESS.md).
+    Phase 5 re-pin (5.6): +2 scheme-delegation held-out
+    renames (`robust_delegate`, `robust_defarg`) admitted by
+    the name-free delegation scheme (Step 5.4) → 39/45. The
     per-entry pins imply this; the aggregate is the ROADMAP floor
     made explicit so a future corpus edit cannot silently lower
     it. -/
-def pinnedAccepts : Nat := 37
+def pinnedAccepts : Nat := 39
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -112,6 +115,8 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_switch_fall.cir", "robust_switch_fall", .unknown, .accept, .unseen, "tests/cir/switch_fall.cir", "switch_fall", .unknown⟩
   , ⟨"tests/robust/robust_cursor_fill.cir", "_Z11fill_cursorPimi", .unknown, .accept, .unseen, "tests/cir/cursor_fill.cir", "_Z11cursor_fillPimi", .unknown⟩
   , ⟨"tests/robust/robust_alias_observe.cir", "_Z13observe_aliasRiS_", .unknown, .accept, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_delegate.cir", "_Z7rdl_useii", .unknown, .accept, .variation, "tests/cir/delegate.cir", "_Z7use_cmpii", .unknown⟩
+  , ⟨"tests/robust/robust_defarg.cir", "_Z11rd_use_bumpi", .unknown, .accept, .variation, "tests/cir/defarg.cir", "_Z8use_bumpi", .unknown⟩
     -- Negatives: defined pipeline behavior is rejection.
   , ⟨"tests/robust/robust_caller_unknown.cir", "robust_caller", .unknown, .reject, .negative, "", "", .unknown⟩
   , ⟨"tests/robust/robust_escape.cir", "robust_escape", .unknown, .reject, .negative, "", "", .unknown⟩

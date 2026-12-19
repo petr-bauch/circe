@@ -56,6 +56,7 @@ inductive FragKind : Type
   | useNsAdd
   | useTadd32
   | useTadd64
+  | delegateConst
   | add64
   | addu64
   | neg

@@ -138,6 +138,7 @@ def main : IO Unit := do
   let cursorDeref ← emitOrDie cursorDerefFunc
   let cursorSum ← emitOrDie cursorSumFunc
   let cursorFill ← emitOrDie cursorFillFunc
+  let delegateConst ← emitOrDie delegateConstFunc
   let boxThrough ← emitOrDie boxThroughFunc
   let nested ← emitOrDie nestedFunc
   let skip ← emitOrDie skipFunc
@@ -370,6 +371,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/CursorDeref.lean" (emitFileText (.ok cursorDeref))
   IO.FS.writeFile "out/CursorSum.lean" (emitFileText (.ok cursorSum))
   IO.FS.writeFile "out/CursorFill.lean" (emitFileText (.ok cursorFill))
+  IO.FS.writeFile "out/DelegateConst.lean" (emitFileText (.ok delegateConst))
   IO.FS.writeFile "out/BoxThrough.lean" (emitFileText (.ok boxThrough))
   IO.FS.writeFile "out/NestedSum.lean" (emitFileText (.ok nested))
   IO.FS.writeFile "out/SkipSum.lean" (emitFileText (.ok skip))
@@ -602,6 +604,7 @@ def main : IO Unit := do
   let cursorDerefSpec ← specOrDie cursorDerefFunc
   let cursorSumSpec ← specOrDie cursorSumFunc
   let cursorFillSpec ← specOrDie cursorFillFunc
+  let delegateConstSpec ← specOrDie delegateConstFunc
   let boxThroughSpec ← specOrDie boxThroughFunc
   let nestedSpec ← specOrDie nestedFunc
   let skipSpec ← specOrDie skipFunc
@@ -834,6 +837,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/CursorDeref_Spec.lean" cursorDerefSpec
   IO.FS.writeFile "out/CursorSum_Spec.lean" cursorSumSpec
   IO.FS.writeFile "out/CursorFill_Spec.lean" cursorFillSpec
+  IO.FS.writeFile "out/DelegateConst_Spec.lean" delegateConstSpec
   IO.FS.writeFile "out/BoxThrough_Spec.lean" boxThroughSpec
   IO.FS.writeFile "out/NestedSum_Spec.lean" nestedSpec
   IO.FS.writeFile "out/SkipSum_Spec.lean" skipSpec

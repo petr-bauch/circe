@@ -98,6 +98,7 @@ import Circe.Emit.BagRef
 import Circe.Emit.CursorDeref
 import Circe.Emit.CursorSum
 import Circe.Emit.CursorFill
+import Circe.Emit.DelegateConst
 import Circe.Emit.Guard
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
@@ -198,6 +199,7 @@ theorem matchFrag_guardGet : matchFrag guardGetFunc = some .guardGet := rfl
 theorem matchFrag_cursorDeref : matchFrag cursorDerefFunc = some .cursorDeref := rfl
 theorem matchFrag_cursorSum : matchFrag cursorSumFunc = some .cursorSum := rfl
 theorem matchFrag_cursorFill : matchFrag cursorFillFunc = some .cursorFill := rfl
+theorem matchFrag_delegateConst : matchFrag delegateConstFunc = some .delegateConst := rfl
 theorem matchFrag_accMoveCtor : matchFrag accMoveCtorFunc = some .accMoveCtor := rfl
 theorem matchFrag_moveAcc : matchFrag moveAccFunc = some .moveAcc := rfl
 theorem matchFrag_scopeEarly : matchFrag scopeEarlyFunc = some .scopeEarly := rfl

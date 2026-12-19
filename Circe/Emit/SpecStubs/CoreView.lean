@@ -504,6 +504,27 @@ def emitUseTadd32SpecText (name : String) : String :=
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2)).pretty\n"
   ++ s!"      == (repr (checkedAddI32 t.1 t.2)).pretty\n"
 
+/-- Spec stub for the default-argument delegation shape
+    (Step 5.4). -/
+def emitDelegateConstSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(a)` delegates with a materialized default constant.\n"
+  ++ s!"    Base body reference: `checkedAddI32 a 1` (cf. emitted `{name}_fwd`,\n"
+  ++ s!"    `delegateConstFwd_is_call`). -/\n"
+  ++ s!"def {name}_spec_fwd (a : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  checkedAddI32 a 1\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: zero, unit, overflow of the default step. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32) :=\n"
+  ++ "  [0, 1, 41, 0x7FFFFFFF]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with `checkedAddI32 _ 1`. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t)).pretty\n"
+  ++ s!"      == (repr (checkedAddI32 t 1)).pretty\n"
+
 /-- Spec stub for the `use_tadd64` shape (N4c 64-bit instantiation entry). -/
 def emitUseTadd64SpecText (name : String) : String :=
   emitSpecHeader

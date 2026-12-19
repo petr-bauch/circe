@@ -173,7 +173,7 @@ def normFunc (f : CirFunc) : Except String CirFunc :=
 def normModule (m : CirModule) : Except String CirModule :=
   match m.funcs.mapM normFunc with
   | .error e => .error e
-  | .ok fs => .ok ⟨fs, m.types, m.globals⟩
+  | .ok fs => .ok ⟨fs, m.types, m.globals, m.decls⟩
 
 /-! ## Canonical rendering (comparison key) -/
 

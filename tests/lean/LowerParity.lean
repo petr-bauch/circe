@@ -737,6 +737,33 @@ def knownAdmits : List (String × String) :=
   , ("tests/cir/vec_unique_copy.cir", "_ZNKSt6vectorIiSaIiEEixEm")
   , ("tests/cir/vec_unique_copy.cir", "_ZNSt6vectorIiSaIiEE2atEm")
   , ("tests/cir/vec_unique_copy.cir", "_ZNSt6vectorIiSaIiEEixEm")
+  -- Step 5.4/5.5 corpus (scheme delegation + linking +
+  -- split-Dijkstra TU2/kernel helpers; per-func admits under
+  -- the synthetic unknown verdict, probed 2026-12-19).
+  , ("tests/cir/delegate.cir", "_Z7cmp_addii")
+  , ("tests/cir/delegate.cir", "_Z7use_cmpii")
+  , ("tests/cir/defarg.cir", "_Z4bumpii")
+  , ("tests/cir/defarg.cir", "_Z8use_bumpi")
+  , ("tests/cir/deleg_max.cir", "_Z3mx2ii")
+  , ("tests/cir/deleg_max.cir", "_Z7use_mx2ii")
+  , ("tests/cir/deleg_swap.cir", "_Z8cmp_add2ii")
+  , ("tests/cir/deleg_swap.cir", "_Z8use_swapii")
+  , ("tests/cir/link_a.cir", "_Z10helper_addii")
+  , ("tests/cir/link_b.cir", "_Z10use_helperii")
+  , ("tests/cir/dijkstra_kernel.cir", "_ZNSt6vectorIiSaIiEE2atEm")
+  , ("tests/cir/dijkstra_kernel.cir", "_ZNKSt6vectorIiSaIiEE2atEm")
+  , ("tests/cir/dijkstra_kernel.cir", "_ZNSt6vectorIiSaIiEEixEm")
+  , ("tests/cir/dijkstra_kernel.cir", "_ZNKSt6vectorIiSaIiEE4sizeEv")
+  , ("tests/cir/dijkstra_kernel.cir", "_ZNKSt6vectorIiSaIiEEixEm")
+  , ("tests/cir/dijkstra_main.cir", "_Z10shell_add2ii")
+  , ("tests/cir/dijkstra_main.cir", "_Z9shell_divii")
+  , ("tests/cir/dijkstra_main.cir", "_Z9shell_negi")
+  , ("tests/cir/dijkstra_main.cir", "_Z9shell_maxii")
+  , ("tests/cir/dijkstra_main.cir", "_Z9shell_absi")
+  , ("tests/robust/robust_delegate.cir", "_Z7rdl_addii")
+  , ("tests/robust/robust_delegate.cir", "_Z7rdl_useii")
+  , ("tests/robust/robust_defarg.cir", "_Z7rd_bumpii")
+  , ("tests/robust/robust_defarg.cir", "_Z11rd_use_bumpi")
   ]
 
 def sweepNoSurprise : IO Nat := do

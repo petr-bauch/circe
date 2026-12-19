@@ -93,6 +93,7 @@ import Circe.Emit.BagRef
 import Circe.Emit.CursorDeref
 import Circe.Emit.CursorSum
 import Circe.Emit.CursorFill
+import Circe.Emit.DelegateConst
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -248,7 +249,12 @@ def matchFragLen2 : Func → Option FragKind
             (.return_ (.var "s"))))⟩ =>
     if s0 == 0 && i0 == 0 && one == 1 then some .sumDo else none
   | ⟨_, [⟨"x", .i 32, .owned⟩, ⟨"y", .i 32, .owned⟩], _, body⟩ =>
-    -- Mangled callees: body matched separately (cf. `addCall` note).
+    -- Delegation callers (Step 5.4 scheme admission): the
+    -- pinned callee names keep their historical kinds (byte-
+    -- identical goldens); any other callee name delegates to
+    -- the same `.useAdd` forward (the module gate in
+    -- `lowerModuleOf` has already required an add-shaped
+    -- callee body).
     match body with
     | .seq (.callRet "s" "_Z3addii" ["x", "y"])
         (.return_ (.var "s")) => some .useAdd
@@ -256,13 +262,25 @@ def matchFragLen2 : Func → Option FragKind
         (.return_ (.var "s")) => some .useNsAdd
     | .seq (.callRet "s" "_Z4taddIiET_S0_S0_" ["x", "y"])
         (.return_ (.var "s")) => some .useTadd32
+    | .seq (.callRet "s" _ ["x", "y"])
+        (.return_ (.var "s")) => some .useAdd
     | _ => none
   | ⟨_, [⟨"x", .i 64, .owned⟩, ⟨"y", .i 64, .owned⟩], _, body⟩ =>
-    -- 64-bit instantiation callee: body matched separately (cf.
-    -- `addCall` note).
+    -- 64-bit delegation: pinned instantiation keeps its kind;
+    -- any other add64-shaped callee takes the same kind.
     match body with
     | .seq (.callRet "s" "_Z4taddIlET_S0_S0_" ["x", "y"])
         (.return_ (.var "s")) => some .useTadd64
+    | .seq (.callRet "s" _ ["x", "y"])
+        (.return_ (.var "s")) => some .useTadd64
+    | _ => none
+  | ⟨_, [⟨"a", .i 32, .owned⟩], _, body⟩ =>
+    -- Default-argument delegation (Step 5.4): constant
+    -- argument let-bound, then the lone call (any callee).
+    match body with
+    | .seq (.let_ "t" (.i 32) (.lit (.i32 c0)))
+        (.seq (.callRet "s" _ ["a", "t"]) (.return_ (.var "s"))) =>
+      if c0 == BitVec.ofNat 32 1 then some .delegateConst else none
     | _ => none
   | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
          ⟨"n", .u 32, .owned⟩], _, body⟩ =>

@@ -137,6 +137,15 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
    the generic-caller sorts, dedicated rejections for unknown /
    entry-is-stub / self-call / cycle / unsupported stub
    signatures), under the trust rule in `docs/SPIKES-2026-12.md` D3.
+   Step 5.5 bridges slicing to the new pipeline
+   (`Lower.lowerSliceOf`): the same entry/stub trust rule over
+   the `CirFunc` call graph of a (possibly merged multi-TU)
+   module, with signature-only stub `Func`s through the wider
+   stub sorts (`lowerParam` sorts plus single-reference corpus
+   vector records erased to the `std::vector<int>` object type;
+   other signatures reject loudly). The R5 exemplar stubs the
+   7-function Dijkstra kernel cone over the split program
+   (`GoldenSlice5`; sliced proof `dijkstraShellSliced_agree`).
    All other self-calls (recursion), mutual recursion, unknown
    callees, calls in loop bodies outside this exact shape, and
    misshapen callers are rejected. Semantics:

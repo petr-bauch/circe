@@ -4351,3 +4351,52 @@ rejecting.
   with 4b deferred-by-spike.
 - Baseline re-pinned `accept=37/43 emit-reject=1 reject=5
   checks=115`; spec stubs 230 → 232.
+
+## Phase 5 — program scale (2026-12-19)
+
+Census in `docs/PHASE5-INVENTORY.md` (Step 5.0).
+
+- **Step 5.1 multi-file linking** (`Circe/Link.lean`):
+  declarations retained on `CirModule` (`CirDecl.variadic`),
+  repeatable `--in` in `circe-emit`; merge dedupes identical
+  comdat definitions, qualifies internal-linkage names per TU
+  (`_tu<i>`), rejects duplicate definitions, signature
+  mismatches, and undefined callees by name. `GoldenLink`.
+- **Step 5.2 split-Dijkstra exemplar**: kernel TU unchanged +
+  shell TU helpers; 12 defined functions across 2 files;
+  kernel entry emission byte-identical to the monolithic
+  `VecDijkstra` golden under either TU order
+  (`GoldenDijkstraSplit`).
+- **Step 5.3 generalized main shell** (`Circe/Emit/MainShell.lean`):
+  decimal-integer stdin kit (loud abort on malformed input);
+  R4 Dijkstra shell (`Circe/Emit/DijkstraShell.lean`) with
+  conditional agreement against the Bellman–Ford oracle
+  (`dijkstraShellRun_agree`, standard axioms only);
+  `DiffDijkstraShell` vs the native split binary (207 checks
+  at 200 trials: directed edges + malformed + fuzz).
+- **Step 5.4 scheme-level admission**: delegation callee-name
+  pins dropped (any callee name); soundness by the module-level
+  `delegationGate` in `Lower.lowerModuleOf` (lone delegations
+  must target an add-shaped callee of the same width; undefined
+  callees keep the unknown-callee rejection). Templates,
+  namespaces, overloads, default arguments admit as their CIR
+  forms generalize. `GoldenDelegate`, `DiffDelegate`,
+  `DelegateConst` golden + spec.
+- **Step 5.5 selective translation at scale**: `Lower.lowerSliceOf`
+  bridges milestone-S slicing to the new pipeline over the
+  `CirFunc` call graph (the legacy validator sorts cannot stub
+  vector signatures); stub sorts widened with corpus vector
+  references. R5 slice over the split program stubs the
+  7-function kernel cone: `SLICE5-MEASURED sliced=16 full=237`
+  emitted lines; sliced proof `dijkstraShellSliced_agree`
+  (kernel contracts as hypotheses). `GoldenSlice5`.
+  Honest gaps: `shell_max`/`shell_abs`/`shell_neg` lower but do
+  not yet emit (matcher orientation/naming pins); cone-caller
+  threading through vector stubs is admission-only so far.
+- **Step 5.6 close-out**: held-out `robust_delegate` /
+  `robust_defarg` ACCEPT; `LowerParity.knownAdmits` +21;
+  delegation-gate unknown-callee scoping fix (golden-acc /
+  golden-calls); `DelegateConst_Spec` generation fix
+  (`List (BitVec 32)`). Baseline re-pinned
+  `accept=39/45 emit-reject=1 reject=5 checks=121`; spec stubs
+  232 → 233. Gate: 867/867 jobs at 100 trials (`TEST-OK`).

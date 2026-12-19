@@ -174,6 +174,16 @@ def emitAliasObserveText (name : String) : String :=
   ++ "  | .error e => .error e\n"
   ++ "  | .ok a => .ok (a, if aliased then a else q)\n"
 
+/-- Render the default-argument delegation forward
+    (Step 5.4): direct delegation to the add body with the
+    materialized constant. -/
+def emitDelegateConstText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (delegates with a materialized default constant). -/\n"
+  ++ s!"def {name}_fwd (a : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  checkedAddI32 a 1\n"
+
 /-- Render the `add64` forward definition (`add64_fwd`, S3b). -/
 def emitAdd64Text (name : String) : String :=
   emitHeader

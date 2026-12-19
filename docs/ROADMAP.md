@@ -364,6 +364,22 @@ golden changes except by explicit regeneration with diff.
 
 ### Phase 5 — Program scale
 
+**Status: closed (2026-12-19).** Multi-file linking (Step 5.1,
+`Circe.Link`: declaration retention, identical-comdat dedup,
+per-TU internal-linkage qualification, named link rejects);
+split-Dijkstra exemplar (Step 5.2: 12 functions, 2 TUs, kernel
+emission byte-identical under TU reorder); generalized main
+shell + R4 Dijkstra shell (Step 5.3, Bellman–Ford
+cross-check); scheme-level templates/namespaces/overloads/
+default-args admission (Step 5.4, module-level delegation
+gate); selective translation at scale (Step 5.5:
+`Lower.lowerSliceOf` bridge with widened vector stub sorts,
+R5 slice over the split program — sliced 16 vs full 237
+emitted lines — sliced proof `dijkstraShellSliced_agree`);
+held-out growth + close-out (Step 5.6: RobustBaseline
+re-pinned 39/45). Census in
+[PHASE5-INVENTORY.md](PHASE5-INVENTORY.md).
+
 - Multi-file programs: separate CIR modules linked by the caller
   fixpoint, header-equivalent declarations, and linkage rules.
   The modeled `main` shell (P5-close) generalizes to `argc` /

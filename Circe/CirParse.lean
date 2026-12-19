@@ -729,11 +729,32 @@ def takeLinkage : Nat → List (CirTok × Nat) → List CirTok →
           [closerOf t |>.getD .closeP])
     | none => takeLinkage f rest (pre ++ [t])
 
+/-- Parse one declaration parameter (`type {attrs}`, no `%name` —
+    Step 5.1): same type run and attribute-dict flags as
+    `parseParamToks`, with an empty name. -/
+def parseDeclParamToks : Nat → List (CirTok × Nat) →
+    Except String RawParam
+  | _, [] => .error "cir-parse: empty declaration parameter"
+  | f, toks =>
+    match takeTypeRun f toks with
+    | .error e => .error e
+    | .ok (ty, rest2) =>
+      match takeParamDict f rest2 with
+      | .error e => .error e
+      | .ok (dictToks, _) =>
+        let words := dictToks.map (·.1) |>.filterMap fun
+          | .word w => some w | _ => none
+        .ok ⟨"", ty, words.contains "llvm.noalias",
+          words.contains "llvm.nonnull" &&
+          words.contains "llvm.dereferenceable" &&
+          words.contains "llvm.noundef"⟩
+
 /-- Parse one function starting after the `cir.func` word (`sigLine`
     is its line). Returns `none` for declarations (no body `{` on the
-    signature line — same rule as `isFuncDefSlice`). -/
+    signature line — same rule as `isFuncDefSlice`), which Step 5.1
+    retains as a `CirDecl`. -/
 def parseFuncAt : Nat → Nat → List (CirTok × Nat) →
-    Except String (Option CirFunc × List (CirTok × Nat))
+    Except String ((Option CirFunc × Option CirDecl) × List (CirTok × Nat))
   | _, _, [] => .error "cir-parse: unexpected end after 'cir.func'"
   | f, sl, toks =>
     match takeLinkage f toks [] with
@@ -753,7 +774,25 @@ def parseFuncAt : Nat → Nat → List (CirTok × Nat) →
           match findBody f sl t2 with
           | .error e => .error e
           | .ok none =>
-            .ok (none, t2.dropWhile (fun (_, ln) => ln == sl))
+            -- Declaration (Step 5.1): retain signature for linking.
+            match splitTopToks f pin [] [] 0 with
+            | none => .error s!"cir-parse: unbalanced declaration params at line {sl}"
+            | some parts =>
+              let variadic := parts.any (fun p =>
+                (renderToks (p.map (·.1))).trimAscii.toString == "...")
+              match parts.filterMapM (fun p =>
+                if p.isEmpty then pure none
+                else if (renderToks (p.map (·.1))).trimAscii.toString
+                    == "..." then pure none
+                else (parseDeclParamToks f p).map some) with
+              | .error e => .error e
+              | .ok params =>
+                match parseRetToks f sl t2 with
+                | .error e => .error e
+                | .ok ret =>
+                  .ok ((none, some ⟨⟨name, params, ret, ""⟩, linkage,
+                    variadic⟩),
+                    t2.dropWhile (fun (_, ln) => ln == sl))
           | .ok (some (inner, after)) =>
             match splitTopToks f pin [] [] 0 with
             | none => .error s!"cir-parse: unbalanced params at line {sl}"
@@ -768,8 +807,8 @@ def parseFuncAt : Nat → Nat → List (CirTok × Nat) →
                   | .ok (ops, _, leftover) =>
                     if !leftover.isEmpty then
                       .error s!"cir-parse: trailing tokens in body of '{name}'"
-                    else .ok (some ⟨⟨name, params, ret, ""⟩, linkage,
-                      ops, []⟩, after)
+                    else .ok ((some ⟨⟨name, params, ret, ""⟩, linkage,
+                      ops, []⟩, none), after)
       | ((t, ln) :: _) =>
         .error s!"cir-parse: expected '(' after '@name' at line {ln}, found '{renderTok t}'"
       | [] => .error s!"cir-parse: truncated signature at line {sl}"
@@ -823,45 +862,48 @@ def globalName (ln : Nat) : List (CirTok × Nat) → Option String
     `cir.global` names accumulate; everything else is skipped
     item-wise. -/
 def parseModuleAux : Nat → List (CirTok × Nat) → List CirFunc →
-    CirTypeTable → List String →
-    Except String (List CirFunc × CirTypeTable × List String)
-  | 0, _, _, _, _ => .error "cir-parse: fuel exhausted at module level"
-  | _ + 1, [], funcs, types, globals =>
-    .ok (funcs.reverse, types.reverse, globals.reverse)
-  | f + 1, ((.word "cir.func", ln) :: rest), funcs, types, globals =>
+    CirTypeTable → List String → List CirDecl →
+    Except String (List CirFunc × CirTypeTable × List String × List CirDecl)
+  | 0, _, _, _, _, _ => .error "cir-parse: fuel exhausted at module level"
+  | _ + 1, [], funcs, types, globals, decls =>
+    .ok (funcs.reverse, types.reverse, globals.reverse, decls.reverse)
+  | f + 1, ((.word "cir.func", ln) :: rest), funcs, types, globals, decls =>
     match parseFuncAt f ln rest with
     | .error e => .error e
-    | .ok (none, after) => parseModuleAux f after funcs types globals
-    | .ok (some fn, after) =>
-      parseModuleAux f after (fn :: funcs) types globals
-  | f + 1, ((.bang aname, ln) :: (.equals, _) :: rest), funcs, types, globals =>
+    | .ok ((none, some d), after) =>
+      parseModuleAux f after funcs types globals (d :: decls)
+    | .ok ((none, none), after) =>
+      parseModuleAux f after funcs types globals decls
+    | .ok ((some fn, _), after) =>
+      parseModuleAux f after (fn :: funcs) types globals decls
+  | f + 1, ((.bang aname, ln) :: (.equals, _) :: rest), funcs, types, globals, decls =>
     match takeModuleItem f rest ln 0 [] with
     | none => .error s!"cir-parse: unbalanced type alias '!{aname}'"
     | some ([], _) =>
       .error s!"cir-parse: empty type alias '!{aname}'"
     | some (val, after) =>
       let ty := renderToks (val.map (·.1))
-      parseModuleAux f after funcs ((aname, ty) :: types) globals
-  | f + 1, ((.word "cir.global", gln) :: rest), funcs, types, globals =>
+      parseModuleAux f after funcs ((aname, ty) :: types) globals decls
+  | f + 1, ((.word "cir.global", gln) :: rest), funcs, types, globals, decls =>
     -- Read-only constants (`cir.global`): recorded by name, still
     -- unadmitted downstream; single-line in CIRGen output.
     match globalName gln rest with
     | none => .error s!"cir-parse: global without address at line {gln}"
     | some name =>
       parseModuleAux f (rest.dropWhile (fun (_, ln) => ln == gln))
-        funcs types (name :: globals)
-  | f + 1, toks, funcs, types, globals =>
+        funcs types (name :: globals) decls
+  | f + 1, toks, funcs, types, globals, decls =>
     match skipModuleItem f toks with
     | none => .error "cir-parse: unbalanced module item"
-    | some after => parseModuleAux f after funcs types globals
+    | some after => parseModuleAux f after funcs types globals decls
 
 /-- Parse a whole `.cir` file into a `CirModule`, threading the module
     type table into every function for lowering. -/
 def parseCirModule (text : String) : Except String CirModule :=
   let toks := tokenize text
-  match parseModuleAux (toks.length + 1) toks [] [] [] with
+  match parseModuleAux (toks.length + 1) toks [] [] [] [] with
   | .error e => .error e
-  | .ok (funcs, types, globals) =>
-    .ok ⟨funcs.map (fun f => { f with types := types }), types, globals⟩
+  | .ok (funcs, types, globals, decls) =>
+    .ok ⟨funcs.map (fun f => { f with types := types }), types, globals, decls⟩
 
 end CirParse

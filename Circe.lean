@@ -4,6 +4,7 @@ import Circe.Parser
 import Circe.CirAST
 import Circe.CirParse
 import Circe.CirNorm
+import Circe.Link
 import Circe.Oracle
 import Circe.Eval
 import Circe.Mem

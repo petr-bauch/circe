@@ -81,12 +81,25 @@ structure CirFunc where
   types : CirTypeTable
   deriving Repr
 
-/-- One parsed module: the defined functions in order, the type table,
-    and the `cir.global` constant names (recorded, still unadmitted). -/
+/-- One function declaration (body-less `cir.func private @name(…)`
+    line, Step 5.1): signature + linkage only. Multi-file linking
+    (`Circe.Link`) resolves declarations against definitions in
+    sibling translation units; single-file lowering ignores them,
+    exactly as before declaration retention. -/
+structure CirDecl where
+  sig : RawFunc
+  linkage : String
+  variadic : Bool := false
+  deriving Repr, DecidableEq
+
+/-- One parsed module: the defined functions in order, the type
+    table, the `cir.global` constant names (recorded, still
+    unadmitted), and retained declarations (Step 5.1). -/
 structure CirModule where
   funcs : List CirFunc
   types : CirTypeTable
   globals : List String
+  decls : List CirDecl := []
   deriving Repr
 
 mutual

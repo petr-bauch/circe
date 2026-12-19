@@ -785,7 +785,6 @@ def isUseAddFrag (f : CirFunc) : Bool :=
   | [x, y] =>
     noBCSwitchAST f &&
     isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
-    callsFuncAST f "_Z3addii" &&
     f.countOp "cir.call" == 1 &&
     !callsFuncAST f f.sig.name &&
     !callsFuncAST f "malloc" &&
@@ -808,7 +807,6 @@ def isUseNsAddFrag (f : CirFunc) : Bool :=
   | [x, y] =>
     noBCSwitchAST f &&
     isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
-    callsFuncAST f "_ZN2ns3addEii" &&
     f.countOp "cir.call" == 1 &&
     !callsFuncAST f f.sig.name &&
     !callsFuncAST f "malloc" &&
@@ -831,7 +829,6 @@ def isUseTadd32Frag (f : CirFunc) : Bool :=
   | [x, y] =>
     noBCSwitchAST f &&
     isI32 x.ctype && isI32 y.ctype && isI32 f.sig.ret &&
-    callsFuncAST f "_Z4taddIiET_S0_S0_" &&
     f.countOp "cir.call" == 1 &&
     !callsFuncAST f f.sig.name &&
     !callsFuncAST f "malloc" &&
@@ -853,8 +850,34 @@ def isUseTadd64Frag (f : CirFunc) : Bool :=
   | [x, y] =>
     noBCSwitchAST f &&
     isI64 x.ctype && isI64 y.ctype && isI64 f.sig.ret &&
-    callsFuncAST f "_Z4taddIlET_S0_S0_" &&
     f.countOp "cir.call" == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr text "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+where text := renderNormFunc f
+
+/-- `use_bump` (Step 5.4 default-argument delegation): one
+    `i32` param, `i32` return, exactly one call whose second
+    argument is a materialized `cir.const` (the CIRGen
+    spelling of a default argument), no local `nsw` add.
+    Scheme admission: callee name unpinned; the module gate
+    in `lowerModuleOf` requires an add-shaped callee body. -/
+def isDelegateConstFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a] =>
+    noBCSwitchAST f &&
+    isI32 a.ctype && isI32 f.sig.ret &&
+    f.countOp "cir.call" == 1 &&
+    f.countOp "cir.const" == 1 &&
     !callsFuncAST f f.sig.name &&
     !callsFuncAST f "malloc" &&
     !callsFuncAST f "free" &&

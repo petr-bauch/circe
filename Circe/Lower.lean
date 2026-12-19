@@ -129,7 +129,7 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isIniLookupOrFrag, isIniLookupGet2Frag,
   isVecAllocEntryFrag, isVecCopySumEntryFrag,
   isVecAllocU64EntryFrag, isVecReallocEntryFrag,
-  isUseAddFrag, isUseNsAddFrag, isUseTadd32Frag, isUseTadd64Frag,
+  isUseAddFrag, isUseNsAddFrag, isUseTadd32Frag, isUseTadd64Frag, isDelegateConstFrag,
   isStdVecReallocInsertFrag, isStdVecEmplaceBackFrag, isStdVecPushBackFrag,
   isVecPushSumEntryFrag, isStdVecReserveFrag, isVecReserveSumEntryFrag,
   isStdVecInsertAuxFrag, isStdVecInsertRvalFrag, isStdVecInsertFrag,
@@ -772,6 +772,7 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isUseNsAddFrag f then ["x", "y"]
     else if isUseTadd32Frag f then ["x", "y"]
     else if isUseTadd64Frag f then ["x", "y"]
+    else if isDelegateConstFrag f then ["a"]
     else if isChachaBlockFrag f then ["state"]
     else if isSha256Frag f then ["st"]
     else if isChacha20EncryptFrag f then
@@ -1012,6 +1013,7 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isUseNsAddFrag f then some ([i32own, i32own], some (.i 32)) else none,
     fun f => if isUseTadd32Frag f then some ([i32own, i32own], some (.i 32)) else none,
     fun f => if isUseTadd64Frag f then some ([i64own, i64own], some (.i 64)) else none,
+    fun f => if isDelegateConstFrag f then some ([i32own], some (.i 32)) else none,
     fun f => if isStdVecSizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isStdVecIndexFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isStdVecIndex64Frag f then some ([vecObj, u64len], some (.u 64)) else none,
@@ -1303,20 +1305,57 @@ def inlineFixpoint (funcs : List CirFunc) (defined : List String)
       if sig res' == sig res then res'
       else inlineFixpoint funcs defined facts res' n
 
-/-- Lower every defined function in one `.cir` file text. Same wiring
-    as `validateModule`: declarations skipped (the new parser keeps
-    only defs), per-def oracle lookup, synthetic `unknown` for
-    single-reference / single-pointer defs, wiring-error otherwise.
-    Unknown-callee generic fallbacks are rewritten with the caller
-    message (see `rewriteUnknownCall`); the two `ini` wrappers
-    settle through the phase-2 lite pass (see `settleCallers`). -/
-def lowerModule (text : String) (facts : List OracleFact) :
+/-- Step 5.4 delegation gate: scheme admission (any callee
+    name) is sound only against an add-shaped callee body.
+    A lone delegation (`callRet` then `return` of its result)
+    at `i32`/`i64` width must target a callee whose source
+    shape is the add leaf of the same width; anything else
+    (max/mul/… leaves, undefined callees already rejected)
+    rejects loudly here, at the one module-level choke point.
+    Factored out of `lowerModuleOf` so the Step 5.5 slice
+    lowering (`lowerSliceOf`) applies the identical gate over
+    its cone-plus-stubs submodule. -/
+def delegationGate (funcs : List CirFunc)
+    (res : List (String × Except Rejection Func)) :
     List (String × Except Rejection Func) :=
-  match parseCirModule text with
-  | .error e =>
-    let message := s!"out-of-subset: parse failed: {e}"
-    [("module", .error { func := "module", code := .outOfSubset, message })]
-  | .ok m =>
+  let defined := funcs.map (·.sig.name)
+  let add32Names := (funcs.filter isAddFrag).map (·.sig.name)
+  let add64Names := (funcs.filter isAdd64Frag).map (·.sig.name)
+  let delegationNames := (funcs.filter (fun f =>
+    isUseAddFrag f || isUseNsAddFrag f ||
+    isUseTadd32Frag f || isUseTadd64Frag f ||
+    isDelegateConstFrag f)).map (·.sig.name)
+  res.map fun (n, r) =>
+    match r with
+    | .error _ => (n, r)
+    | .ok f =>
+      match f.body with
+      | .seq (.callRet _ callee _) (.return_ (.var _)) =>
+        let (okNames, gated) := match f.ret with
+          | .i 32 => (add32Names, true)
+          | .i 64 => (add64Names, true)
+          | _ => ([], false)
+        if gated && delegationNames.contains n &&
+            !(okNames.contains callee) then
+          -- Undefined callee: the unknown-callee rejection
+          -- stands (mirrors `rewriteUnknownCall`); the gate's
+          -- own message is for defined-but-not-add-shaped
+          -- callees only.
+          let message :=
+            if defined.contains callee then
+              s!"delegation: function '{n}' delegates to '{callee}', which is not an admitted add leaf of the same width in this module (Step 5.4 scheme admission requires an add-shaped callee body)"
+            else
+              s!"generic caller '{n}' calls unknown function '{callee}' (callee must be defined in the module)"
+          (n, .error { func := n, code := .outOfSubset, message })
+        else
+          (n, .ok f)
+      | _ => (n, .ok f)
+
+/-- Lower every defined function in an already-parsed (possibly
+    merged multi-file, Step 5.1) module. Identical wiring to
+    `lowerModule` past the parse. -/
+def lowerModuleOf (m : CirModule) (facts : List OracleFact) :
+    List (String × Except Rejection Func) :=
     let defined := m.funcs.map (·.sig.name)
     let res := m.funcs.map fun f =>
       match lookupOracle facts f.sig.name with
@@ -1335,6 +1374,200 @@ def lowerModule (text : String) (facts : List OracleFact) :
     -- callees with the inline table until it stops growing.
     let res := inlineFixpoint m.funcs defined facts res
       (m.funcs.length + 1)
-    settleCallers m.funcs res (m.funcs.length + 1)
+    let res := settleCallers m.funcs res (m.funcs.length + 1)
+    delegationGate m.funcs res
+
+/-- Lower every defined function in one `.cir` file text. Same
+    wiring as `validateModule`: declarations skipped in lowering
+    (retained on the module for `Circe.Link`), per-def oracle
+    lookup, synthetic `unknown` for single-reference /
+    single-pointer defs, wiring-error otherwise. -/
+def lowerModule (text : String) (facts : List OracleFact) :
+    List (String × Except Rejection Func) :=
+  match parseCirModule text with
+  | .error e =>
+    let message := s!"out-of-subset: parse failed: {e}"
+    [("module", .error { func := "module", code := .outOfSubset, message })]
+  | .ok m => lowerModuleOf m facts
+
+/-! ## Step 5.5: sliced lowering over the new pipeline (the Lower
+    bridge for milestone-S slicing)
+
+`Validator.Slice.validateSlice` slices over the legacy RawFunc
+path, whose generic-caller sorts are scalar ints and whole
+string_views only (`GSort` has no vector sort), so a stubbed
+kernel cone with vector parameters cannot be expressed there.
+`lowerSliceOf` is the same trust rule over the new pipeline:
+the cone of `entry` that does not cross `stubs` is lowered
+exactly as in `lowerModuleOf`, while each stub enters the
+callee table as a signature-only `Func` (parameters and return
+from `lowerSig`, body `.skip` — never evaluated; the stub only
+satisfies caller admission/threading). Stub contracts are
+hypotheses of the sliced caller theorem, never axioms (spike
+D3); the emitter lists every stub in the sliced file header
+(`Circe.Emit.Slice`). Stub sorts are exactly `lowerSig`'s:
+scalars, resolved structs (vectors erase per Step 3.8), and
+single-reference/noalias pointer roles; anything else is a
+loud slice error naming the stub. -/
+
+/-- The vector-object erasure every `std::vector<int>` sigArm
+    uses (Step 3.8: nested pointer fields fail the flat-scalar
+    struct resolution in `lowerSig`, so vector references need
+    their own stub sort below). -/
+def stubVecObjTy : CType := .struct "std::vector<int>" [.u 64, .u 64, .u 64]
+
+/-- The corpus `std::vector<int, std::allocator<int>>` record
+    spelling (the same exact-spelling pin the vec frags use). -/
+def stubVecInner : String :=
+  "!rec_std3A3Avector3Cint2C_std3A3Aallocator3Cint3E3E"
+
+/-- Borrow role for a stubbed vector reference, mirroring the
+    frag sigArm convention (`vecObj` shared / `vecMut`
+    `mutBorrow 0`): const members (`_ZNK…` `this`) and a
+    leading const-reference parameter (`RK…` in the mangling,
+    e.g. the kernel entry's `const&` matrix) are shared
+    borrows; every other vector reference is mutable. -/
+def stubVecRole (fname : String) (idx : Nat) : BorrowRole :=
+  if fname.startsWith "_ZNK" then .sharedBorrow
+  else if idx == 0 && fname.contains "RK" then .sharedBorrow
+  else .mutBorrow 0
+
+/-- One stub parameter: `lowerParam` sorts first (scalars,
+    resolved flat structs, single-reference/noalias roles);
+    the widened Step 5.5 sort adds single-reference pointers
+    to the corpus vector record, erased to `stubVecObjTy`. -/
+def stubParamOfCir (f : CirFunc) (idx : Nat) (p : RawParam) :
+    Option (CType × BorrowRole) :=
+  match lowerParam f.types p with
+  | some tr => some tr
+  | none =>
+    if isPtrType p.ctype then
+      match ptrInner p.ctype with
+      | some inner =>
+        if inner == stubVecInner then
+          some (stubVecObjTy, stubVecRole f.sig.name idx)
+        else none
+      | none => none
+    else none
+
+/-- Signature-only stub `Func` for an untranslated callee:
+    parameters mirror the `CirFunc` signature through
+    `stubParamOfCir` (admitted stub sorts: `lowerParam` sorts
+    plus vector references), the return through `lowerRet`
+    (`void` → `.void`); the body is `.skip` (never evaluated —
+    the stub only satisfies the callee checks in the
+    fixpoint/callers passes). -/
+def stubFuncOfCir (f : CirFunc) : Except String Func :=
+  match f.sig.params.mapIdxM (stubParamOfCir f) with
+  | none =>
+    .error s!"slice: stub '{f.sig.name}' has unsupported signature (admitted stub sorts: scalars, resolved structs, vector references, single-reference/noalias pointers)"
+  | some ps =>
+    match lowerRet f.types f.sig.ret with
+    | none =>
+      .error s!"slice: stub '{f.sig.name}' has unsupported signature (admitted stub sorts: scalars, resolved structs, vector references, single-reference/noalias pointers)"
+    | some r =>
+      let params := ps.mapIdx (fun i (ty, role) =>
+        ({ name := s!"p{i}", ty := ty, role := role } : Param))
+      pure ⟨f.sig.name, params, r.getD .void, .skip⟩
+
+/-- Call-graph cone from `entry` that does not cross a stub
+    (BFS over `CirFunc.callTargets`, mirrors `sliceCone`).
+    Known runtime callees are not expanded (they are not
+    defined functions and never cone members). -/
+def sliceConeCir (funcs : List CirFunc) (entry : String)
+    (stubs : List String) : List String :=
+  let rec go : List String → List String → Nat → List String
+    | [], visited, _ => visited.reverse
+    | _ :: _, visited, 0 => visited.reverse
+    | front, visited, fuel + 1 =>
+      match front with
+      | [] => visited.reverse
+      | nm :: rest =>
+        if nm ∈ visited then go rest visited fuel
+        else if nm ∈ stubs then go rest visited fuel
+        else if knownRuntimeCallees.contains nm then
+          go rest visited fuel
+        else match funcs.find? (fun r => r.sig.name == nm) with
+          | none => go rest (nm :: visited) fuel
+          | some raw =>
+            let cs := raw.callTargets
+            let fresh := cs.filter (fun c =>
+              !(c ∈ visited) && !(c ∈ rest) && !(c ∈ stubs))
+            go (rest ++ fresh) (nm :: visited) fuel
+  go [entry] [] (funcs.length * (funcs.length + 1) + 1)
+
+/-- Sliced lowering: admit the cone of `entry` with `stubs` as
+    signature-only callees, over an already-parsed (possibly
+    merged multi-file) module. Returns the admitted cone
+    `Func`s (in cone order) plus the stub list. Identical
+    oracle wiring, inline fixpoint, caller settlement, and
+    delegation gate to `lowerModuleOf`, over the
+    cone-plus-stubs submodule; stub entries are seeded, never
+    lowered. Every failure is a loud slice error (never a
+    silent default). -/
+def lowerSliceOf (m : CirModule) (facts : List OracleFact)
+    (entry : String) (stubs : List String) :
+    Except String (List (String × Func) × List String) := do
+  unless m.funcs.any (fun r => r.sig.name == entry) do
+    throw s!"slice: entry '{entry}' is not defined in the module"
+  if entry ∈ stubs then
+    throw s!"slice: entry '{entry}' cannot be a stub"
+  let mut seen : List String := []
+  for s in stubs do
+    if s ∈ seen then
+      throw s!"slice: duplicate stub '{s}'"
+    seen := s :: seen
+    unless m.funcs.any (fun r => r.sig.name == s) do
+      throw s!"slice: stub '{s}' is not defined in the module (a stubbed callee must be defined so its signature can be checked)"
+  let cone := sliceConeCir m.funcs entry stubs
+  if !(cone.contains entry) then
+    throw s!"slice: entry '{entry}' missing from its own cone (internal error)"
+  for nm in cone do
+    unless m.funcs.any (fun r => r.sig.name == nm) do
+      throw s!"slice: '{nm}' calls unknown function (callee must be defined in the module or listed as a stub)"
+  let subFuncs := m.funcs.filter (fun r =>
+    r.sig.name ∈ cone || r.sig.name ∈ stubs)
+  let defined := subFuncs.map (·.sig.name)
+  let mut stubFuncs : List (String × Func) := []
+  for s in stubs do
+    match subFuncs.find? (fun r => r.sig.name == s) with
+    | none =>
+      throw s!"slice: stub '{s}' is not defined in the module (internal error)"
+    | some raw =>
+      let f ← stubFuncOfCir raw
+      stubFuncs := stubFuncs ++ [(s, f)]
+  let res0 := subFuncs.map fun f =>
+    if stubs.contains f.sig.name then
+      match stubFuncs.find? (fun p => p.1 == f.sig.name) with
+      | some (_, sf) => (f.sig.name, .ok sf)
+      | none => (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message := s!"slice: stub '{f.sig.name}' missing signature Func (internal error)" })
+    else
+      match lookupOracle facts f.sig.name with
+      | none =>
+        if f.sig.params.any (fun p => isPtrType p.ctype && p.singleRef) ||
+            (oracleParams f.sig).length == 1 ||
+            f.sig.params.isEmpty then
+          (f.sig.name, rewriteUnknownCall defined f
+            (lowerFunc f ⟨f.sig.name, .unknown⟩))
+        else
+          let message :=
+            s!"out-of-subset: function '{f.sig.name}' is defined but has no oracle fact (wiring error; refusing to translate)"
+          (f.sig.name, .error { func := f.sig.name, code := .outOfSubset, message })
+      | some fact => (f.sig.name, rewriteUnknownCall defined f (lowerFunc f fact))
+  let res := inlineFixpoint subFuncs defined facts res0
+    (subFuncs.length + 1)
+  let res := settleCallers subFuncs res (subFuncs.length + 1)
+  let res := delegationGate subFuncs res
+  let mut out : List (String × Func) := []
+  let mut errs : List String := []
+  for nm in cone do
+    match res.find? (fun p => p.1 == nm) with
+    | none => errs := errs ++ [s!"slice: '{nm}' missing from validation results (internal error)"]
+    | some (_, .ok f) => out := out ++ [(nm, f)]
+    | some (_, .error rej) =>
+      errs := errs ++ [s!"{nm}: [{(repr rej.code).pretty}] {rej.message}"]
+  if !errs.isEmpty then
+    throw ("slice: cone admission failed:\n" ++ "\n".intercalate errs)
+  pure (out, stubs)
 
 end Lower

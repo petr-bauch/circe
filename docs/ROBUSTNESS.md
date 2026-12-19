@@ -1,6 +1,6 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Gated baseline: accept 37/43, emit-reject 1, reject 5
+## Gated baseline: accept 39/45, emit-reject 1, reject 5
 
 (Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
 reject 7; widened by measured Phase 2 re-pins below to 20/30,
@@ -182,10 +182,17 @@ scope) are priced for re-entry. Phase 4 closes with 4b
 deferred-by-spike; baseline re-pinned accept 37/43,
 checks=115._
 
+_Step 5.6 (2026-12-19): held-out growth for program scale —
+`robust_delegate` and `robust_defarg`, renames of the Step 5.4
+scheme-delegation bases under fresh callee/caller names, both
+ACCEPT (name-free delegation admission; emission identical to
+base modulo the entry name). Baseline re-pinned accept 39/45,
+checks=121._
+
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
-end-to-end), over a grown held-out corpus of 35 entries
+end-to-end), over a grown held-out corpus of 45 entries
 (`tests/robust/*.cir`; sources for the 12 new captures in
 `tests/robust/src/`, captured with the pinned CIR clang; mutant
 neutrality verified natively — base and mutant agree on every
@@ -196,7 +203,7 @@ CLI, counted as its own gap). Any outcome change in either
 direction fails the `robust-baseline` job; accepted variations must
 also emit byte-identically to their base modulo the function name,
 and double emission must be deterministic. The aggregate accept
-count is pinned in the harness (`pinnedAccepts = 29`).
+count is pinned in the harness (`pinnedAccepts = 39`).
 
 | File | Kind | Outcome (new pipeline) |
 |---|---|---|
@@ -235,18 +242,22 @@ count is pinned in the harness (`pinnedAccepts = 29`).
 | `robust_find_first.cir` | unseen (first-nonzero index) | ACCEPT (Step 2.8 fragment) |
 | `robust_do_while.cir` | unseen (do-while loop) | ACCEPT (= `sum_do`, Step 3.0b) |
 | `robust_switch_fall.cir` | unseen (fallthrough switch) | ACCEPT (= `switch_fall`, Step 3.0c) |
+| `robust_cursor_fill.cir` | unseen (renamed cursor fill) | ACCEPT (= `cursor_fill`, Step 4.4) |
+| `robust_alias_observe.cir` | unseen (may-alias observe) | ACCEPT (Step 4.5) |
+| `robust_delegate.cir` | variation (renamed delegation) | ACCEPT (= `delegate`, Step 5.4/5.6) |
+| `robust_defarg.cir` | variation (renamed default-arg delegation) | ACCEPT (= `defarg`, Step 5.4/5.6) |
 | `robust_caller_unknown.cir` | negative | REJECT `outOfSubset` |
 | `robust_escape.cir` | negative | REJECT `escapeReject` |
 | `robust_float.cir` | negative | REJECT `outOfSubset` |
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=37/43 checks=115`
-(43 outcome pins + determinism checks on every accept +
+Suite verdict: `ROBUSTBASELINE-OK accept=39/45 checks=121`
+(45 outcome pins + determinism checks on every accept +
 base-identity checks + order-pair). The definition-order pair
 still emits byte-identical per-function text under reorder.
 
-Reading of the number: variations admit 11/11 end-to-end;
+Reading of the number: variations admit 13/13 end-to-end;
 unseen programs admit 26/27 (the stride-2 entry
 emit-rejects by design; the 5 negatives reject loudly).
 Every held-out shape now has a fragment,
