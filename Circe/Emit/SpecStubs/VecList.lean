@@ -106,6 +106,44 @@ def emitStdVecIndexSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `vec_pt_at_x` shape (Step 3.7): field
+    `x` at flattened word `2*n` of a `vector<Pt>` value. -/
+def emitVecPtAtXSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(const std::vector<Pt> &v, uint64_t n)` (field `x` of element `n`).\n"
+  ++ s!"    Body reference: `vecPtAtXFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_vecPtAtX`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  vecPtAtXFwd l n\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: first/second hits, `OOB` at the doubled end, `AssertFail` past the guard. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 64) × Result Value) :=\n"
+  ++ "  [(([10, 11, 20, 21], 0), .ok (.i32 10)), (([10, 11, 20, 21], 1), .ok (.i32 20)), (([10, 11, 20, 21], 2), .error .OOB), (([10, 11, 20, 21], 4), .error .AssertFail)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (vecPtAtXFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the `vec_pt_at_y` shape (Step 3.7): field
+    `y` at flattened word `2*n + 1` of a `vector<Pt>` value. -/
+def emitVecPtAtYSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(const std::vector<Pt> &v, uint64_t n)` (field `y` of element `n`).\n"
+  ++ s!"    Body reference: `vecPtAtYFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_vecPtAtY`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  vecPtAtYFwd l n\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: first/second hits, `OOB` at the doubled end, `AssertFail` past the guard. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 64) × Result Value) :=\n"
+  ++ "  [(([10, 11, 20, 21], 0), .ok (.i32 11)), (([10, 11, 20, 21], 1), .ok (.i32 21)), (([10, 11, 20, 21], 2), .error .OOB), (([10, 11, 20, 21], 4), .error .AssertFail)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (vecPtAtYFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the `vector<uint64_t>` `operator[]` shape
     (Step 3.4 fused leaf). The mirror is the tag-erased
     `stdVecIndex64Fwd`; edges carry ground truth (hits, `OOB`). -/

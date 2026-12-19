@@ -93,7 +93,9 @@ import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
 import Circe.Emit.Move
 import Circe.Emit.Array
+import Circe.Emit.ArrPt0
 import Circe.Emit.BagRef
+import Circe.Emit.Guard
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -176,11 +178,18 @@ theorem matchFrag_tripleSum : matchFrag tripleSumFunc = some .tripleSum := rfl
 theorem matchFrag_pointSumRef : matchFrag pointSumRefFunc = some .pointSumRef := rfl
 
 theorem matchFrag_twiceSum : matchFrag twiceSumFunc = some .twiceSum := rfl
+theorem matchFrag_pair2MethodSum : matchFrag pair2MethodSumFunc = some .methodSum := rfl
+theorem matchFrag_pair2PointSumRef : matchFrag pair2PointSumRefFunc = some .pointSumRef := rfl
+theorem matchFrag_pair2TwiceSum : matchFrag pair2TwiceSumFunc = some .twiceSum := rfl
 theorem matchFrag_accCtor : matchFrag accCtorFunc = some .accCtor := rfl
 theorem matchFrag_accAdd : matchFrag accAddFunc = some .accAdd := rfl
 theorem matchFrag_accGet : matchFrag accGetFunc = some .accGet := rfl
 theorem matchFrag_accDtor : matchFrag accDtorFunc = some .accDtor := rfl
 theorem matchFrag_accTwo : matchFrag accTwoFunc = some .accTwo := rfl
+theorem matchFrag_guardCtor : matchFrag guardCtorFunc = some .guardCtor := rfl
+theorem matchFrag_guardGetLeaf : matchFrag guardGetLeafFunc = some .accGet := rfl
+theorem matchFrag_guardDtorLeaf : matchFrag guardDtorLeafFunc = some .accDtor := rfl
+theorem matchFrag_guardGet : matchFrag guardGetFunc = some .guardGet := rfl
 theorem matchFrag_accMoveCtor : matchFrag accMoveCtorFunc = some .accMoveCtor := rfl
 theorem matchFrag_moveAcc : matchFrag moveAccFunc = some .moveAcc := rfl
 theorem matchFrag_scopeEarly : matchFrag scopeEarlyFunc = some .scopeEarly := rfl
@@ -240,6 +249,9 @@ theorem matchFrag_stdVecIndex64 : matchFrag stdVecIndex64Func = some .vecIndex64
 theorem matchFrag_v64Size : matchFrag v64SizeFunc = some .v64Size := rfl
 
 theorem matchFrag_v64At : matchFrag v64AtFunc = some .v64At := rfl
+theorem matchFrag_vecPtAtX : matchFrag vecPtAtXFunc = some .vecPtAtX := rfl
+theorem matchFrag_vecPtAtY : matchFrag vecPtAtYFunc = some .vecPtAtY := rfl
+theorem matchFrag_arrPt0X : matchFrag arrPt0XFunc = some .arrPt0X := rfl
 theorem matchFrag_stdVecReadSum : matchFrag stdVecReadSumFunc = some .vecReadSum := rfl
 theorem matchFrag_stdVecRangeCheck : matchFrag stdVecRangeCheckFunc = some .vecRangeCheck := rfl
 theorem matchFrag_stdVecAt : matchFrag stdVecAtFunc = some .vecAt := rfl

@@ -250,6 +250,20 @@ def vecReallocEntryBody : CStmt :=
   (.seq (.vfree "v")
         (.return_ (.var "s"))))))))))))
 
+/-- Fused `vec_pt_at_x` entry body (mirrors `vecPtAtXFunc`):
+    field `x` at flattened word `2*n`, guarded (Step 3.7). -/
+def vecPtAtXEntryBody : CStmt :=
+  .if_ (.ult (.var "n") (.stdVecLen "v"))
+    (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 0))))))
+    .fail
+
+/-- Fused `vec_pt_at_y` entry body (mirrors `vecPtAtYFunc`):
+    field `y` at flattened word `2*n + 1` (Step 3.7). -/
+def vecPtAtYEntryBody : CStmt :=
+  .if_ (.ult (.var "n") (.stdVecLen "v"))
+    (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 1))))))
+    .fail
+
 /-- Fused `use_add` body (mirrors `useAddFunc`). -/
 def useAddEntryBody : CStmt :=
   .seq (.callRet "s" "_Z3addii" ["x", "y"])

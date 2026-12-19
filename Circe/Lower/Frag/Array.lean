@@ -5,6 +5,7 @@ Split out of `Circe.Lower.Shape` in 2.27 (behavior-preserving).
 -/
 import Circe.Lower.Shape
 import Circe.Lower.Frag.Sum
+import Circe.Lower.Frag.List
 
 namespace Lower
 
@@ -65,6 +66,34 @@ def isBagRefFrag (f : CirFunc) : Bool :=
     isI32 f.sig.ret &&
     f.allNames.contains "cir.get_member" &&
     f.countOp "cir.get_element" == 1 &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- Array-of-struct const-index field read (Step 3.7):
+    single `const Pt (&)[4]&` (single-reference triple),
+    `i32` return, one const `cir.get_element` + one
+    `get_member` at index `0`, no calls/control/heap. The
+    signature erases the array of structs to the flattened
+    eight-word array (`bagRef` precedent, at stride 2); the
+    entry fuses to the word-`0` read. -/
+def isArrPt0XFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype && p.singleRef &&
+    containsSubstr p.ctype "!cir.array<!rec_Ptx 4>" &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.get_element" == 1 &&
+    f.countOp "cir.get_member" == 1 &&
+    getMemberIdxCount f 0 == 1 &&
     !hasNonHeapCallAST f &&
     !callsFuncAST f "malloc" &&
     !callsFuncAST f "free" &&

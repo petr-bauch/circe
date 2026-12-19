@@ -5,6 +5,7 @@ Split out of `Circe.Lower.Shape` in 2.27 (behavior-preserving).
 -/
 import Circe.Lower.Shape
 import Circe.Lower.Frag.Sum
+import Circe.Lower.Sig
 
 namespace Lower
 
@@ -232,10 +233,105 @@ def isSequentialReborrowFrag (f : CirFunc) : Bool :=
 def isPointTypeName (t : String) : Bool :=
   t == "!rec_Point" || containsSubstr t "Point"
 
+/-- Expected `sum()` leaf mangling for the struct a type
+    spelling resolves to (Step 3.8): `_ZNK<len><Name>3sumEv`. -/
+def sumCalleeFor (f : CirFunc) (t : String) : String :=
+  let nm := resolvedStructName f.types t
+  "_ZNK" ++ toString nm.length ++ nm ++ "3sumEv"
+
 /-- `isAccType` over the AST: the `!rec_Acc` alias or any Acc-named
     spelling (mirrors the old gate exactly). -/
 def isAccTypeName (t : String) : Bool :=
   t == "!rec_Acc" || containsSubstr t "Acc"
+
+/-- Parse a ctor callee `_ZN<len><Name>C2E<i32args>` to the
+    struct name (Step 3.9): the length-prefixed name with the
+    `C2E` suffix; `none` on any mismatch. -/
+def parseCtorCallee (c : String) : Option String :=
+  match c.toList with
+  | '_' :: 'Z' :: 'N' :: rest =>
+    let ds := rest.takeWhile Char.isDigit
+    let n := ds.foldl (fun acc d => acc * 10 + (d.toNat - '0'.toNat)) 0
+    let after := rest.drop ds.length
+    let nm := after.take n
+    if nm.length == n && (after.drop n).take 3 == "C2E".toList
+      then some (nm.foldl (fun a ch => a ++ String.singleton ch) "")
+      else none
+  | _ => none
+
+/-- The Guard-family entry exempt text (Step 3.9): cleanup
+    scope pair + trap with exactly one ctor call (arg-taking),
+    one `get`, one dtor, all to the same class (callee names
+    computed from the ctor mangling), no EH/heap. -/
+def isGuardExemptTextAST (f : CirFunc) : Bool :=
+  f.allNames.contains "cir.cleanup.scope" &&
+  hasRegionKindAux 8 f.body "normal" &&
+  f.allNames.contains "cir.trap" &&
+  (match f.callTargets.find? (fun c => (parseCtorCallee c).isSome) with
+   | none => false
+   | some ctor =>
+     match parseCtorCallee ctor with
+     | none => false
+     | some nm =>
+       let pre := toString nm.length ++ nm
+       let get := "_ZNK" ++ pre ++ "3getEv"
+       let dtor := "_ZN" ++ pre ++ "D2Ev"
+       callsFuncAST f get && callsFuncAST f dtor &&
+       f.countOp "cir.call" == 3 &&
+       callCountTo f ctor == 1 &&
+       callCountTo f get == 1 &&
+       callCountTo f dtor == 1 &&
+       !f.allNames.contains "cir.try" &&
+       !hasRegionKindAux 8 f.body "cleanup eh" &&
+       !hasMallocFreeText f)
+
+/-- The Guard-family entry (Step 3.9): one by-value `i32`,
+    `i32` return, the exempt cleanup text (arg-taking ctor +
+    get + dtor over one single-field class), no self-call, no
+    local arithmetic or field access. -/
+def isGuardGetFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x] =>
+    noBCSwitchAST f &&
+    isI32 x.ctype && !isPtrType x.ctype && isI32 f.sig.ret &&
+    isGuardExemptTextAST f &&
+    !callsFuncAST f f.sig.name &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
+/-- The Guard-family ctor leaf (Step 3.9): `this` +
+    one `i32` (single-reference triple ptr to a
+    single-`i32`-field struct), void return, `cxx_ctor`
+    marker, one `get_member` field-init store from the
+    param load, no arithmetic. Disjoint from the Acc ctor
+    by arity (the Acc ctor is parameterless). -/
+def isGuardCtorFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [this, x] =>
+    noBCSwitchAST f &&
+    isPtrType this.ctype && this.singleRef &&
+    (match ptrInner this.ctype with | some inner => resolvesOneI32 f.types inner | none => false) &&
+    isI32 x.ctype && !isPtrType x.ctype &&
+    f.sig.ret == "" &&
+    containsSubstr f.linkage "cxx_ctor" &&
+    f.countOp "cir.get_member" == 1 &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
 
 /-- The M2b ctor leaf: single `this` (single-reference triple ptr to
     `Acc`), void return, `cxx_ctor` marker, `get_member` + `cir.const
@@ -245,7 +341,7 @@ def isAccCtorFrag (f : CirFunc) : Bool :=
   | [this] =>
     noBCSwitchAST f &&
     isPtrType this.ctype && this.singleRef &&
-    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    (match ptrInner this.ctype with | some inner => resolvesOneI32 f.types inner | none => false) &&
     f.sig.ret == "" &&
     containsSubstr f.linkage "cxx_ctor" &&
     f.allNames.contains "cir.get_member" &&
@@ -269,7 +365,7 @@ def isAccAddFrag (f : CirFunc) : Bool :=
   | [this, v] =>
     noBCSwitchAST f &&
     isPtrType this.ctype && this.singleRef &&
-    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    (match ptrInner this.ctype with | some inner => resolvesOneI32 f.types inner | none => false) &&
     isI32 v.ctype && !isPtrType v.ctype &&
     f.sig.ret == "" &&
     f.allNames.contains "cir.get_member" &&
@@ -291,7 +387,7 @@ def isAccGetFrag (f : CirFunc) : Bool :=
   | [this] =>
     noBCSwitchAST f &&
     isPtrType this.ctype && this.singleRef &&
-    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    (match ptrInner this.ctype with | some inner => resolvesOneI32 f.types inner | none => false) &&
     isI32 f.sig.ret &&
     f.allNames.contains "cir.get_member" &&
     !hasNswAdd f &&
@@ -312,7 +408,7 @@ def isAccDtorFrag (f : CirFunc) : Bool :=
   | [this] =>
     noBCSwitchAST f &&
     isPtrType this.ctype && this.singleRef &&
-    (match ptrInner this.ctype with | some inner => isAccTypeName inner | none => false) &&
+    (match ptrInner this.ctype with | some inner => resolvesOneI32 f.types inner | none => false) &&
     f.sig.ret == "" &&
     containsSubstr f.linkage "cxx_dtor" &&
     !f.allNames.contains "cir.get_member" &&
@@ -335,7 +431,7 @@ def isMethodSumFrag (f : CirFunc) : Bool :=
   | [this] =>
     noBCSwitchAST f &&
     isPtrType this.ctype && this.singleRef &&
-    (match ptrInner this.ctype with | some inner => isPointTypeName inner | none => false) &&
+    (match ptrInner this.ctype with | some inner => resolvesTwoI32 f.types inner | none => false) &&
     isI32 f.sig.ret &&
     f.allNames.contains "cir.get_member" &&
     hasNswAdd f &&
@@ -388,9 +484,10 @@ def isPointSumRefFrag (f : CirFunc) : Bool :=
   | [p] =>
     noBCSwitchAST f &&
     isPtrType p.ctype && p.singleRef &&
-    (match ptrInner p.ctype with | some inner => isPointTypeName inner | none => false) &&
+    (match ptrInner p.ctype with
+     | some inner => resolvesTwoI32 f.types inner && callsFuncAST f (sumCalleeFor f inner)
+     | none => false) &&
     isI32 f.sig.ret &&
-    callsFuncAST f "_ZNK5Point3sumEv" &&
     f.countOp "cir.call" == 1 &&
     !callsFuncAST f f.sig.name &&
     !hasMallocFreeText f &&
@@ -414,9 +511,10 @@ def isTwiceSumFrag (f : CirFunc) : Bool :=
   | [p] =>
     noBCSwitchAST f &&
     isPtrType p.ctype && p.singleRef &&
-    (match ptrInner p.ctype with | some inner => isPointTypeName inner | none => false) &&
+    (match ptrInner p.ctype with
+     | some inner => resolvesTwoI32 f.types inner && callsFuncAST f (sumCalleeFor f inner)
+     | none => false) &&
     isI32 f.sig.ret &&
-    callsFuncAST f "_ZNK5Point3sumEv" &&
     f.countOp "cir.call" == 2 &&
     !callsFuncAST f f.sig.name &&
     !hasMallocFreeText f &&
@@ -436,9 +534,9 @@ def isTranslateFrag (f : CirFunc) : Bool :=
   match f.sig.params with
   | [p, dx, dy] =>
     noBCSwitchAST f &&
-    isPointTypeName p.ctype && !isPtrType p.ctype &&
+    resolvesTwoI32 f.types p.ctype && !isPtrType p.ctype &&
     isI32 dx.ctype && isI32 dy.ctype &&
-    isPointTypeName f.sig.ret &&
+    resolvesTwoI32 f.types f.sig.ret &&
     f.allNames.contains "cir.get_member" &&
     hasNswAdd f &&
     !hasNonHeapCallAST f &&

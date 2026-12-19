@@ -1444,6 +1444,45 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     unit; no thread creation (the two-thread program is assembled
     at the `Circe.Conc` layer, not admitted pthread code).
 
+46. Struct-element reads over `std::vector<Pt>` (Step 3.7):
+    single-delegation entries `vec_pt_at_x` / `vec_pt_at_y`
+    (single `const&` vector + `u64` index, exactly one call
+    into the `operator[]` leaf, one `get_member` at index
+    `0` / `1`, `i32` return; no arithmetic, control, or
+    `cir.ptr_stride` in the entry). The vector value is the
+    flattened `BitVec 32` word list `[x0, y0, x1, y1, …]`;
+    the entry fuses to the guarded word read at `2*n` /
+    `2*n + 1` (`ult` on `n` against the flattened length,
+    `AssertFail` past the guard, `OOB` in the doubled
+    tail). The `operator[]` leaf itself keeps rejecting
+    (`escapeReject`, pointer return). Const-index
+    array-of-struct `arr_pt0_x` (`Pt[4]&`, one const
+    `get_element` + `get_member[0]`) erases the array to
+    the flattened eight-word array and reads word `0`.
+    Variable-index array-of-struct reads stay out (no
+    dynamic-length array value).
+
+47. Struct type-name generalization (Step 3.8): a struct
+    resolving to exactly two `i32` fields erases to the
+    `Point` tag at signature lowering (the `stdVecObjTy`
+    precedent). The method-sum family pins resolved fields
+    instead of the `Point` name and computes the expected
+    `<len><Name>3sumEv` callee mangling; the matcher
+    accepts any such callee shape. (3.1–3.3 shapes under a
+    renamed class; `translate` under a renamed class takes
+    the same erasure path but has no consumer yet.)
+
+48. RAII guard over a single-`i32`-field class (Step 3.9):
+    arg-taking ctor (field-init store from the param; the
+    literal-init Acc ctor is unchanged), identity getter,
+    trivial dtor (the Acc leaf family generalized from the
+    `Acc` name to any single-`i32`-field resolved struct),
+    and the entry `guard_get` (ctor + `get` + dtor through
+    one `cir.cleanup.scope`, trailing trap stripped;
+    callees computed from the ctor mangling). Words thread
+    by value as in rule 2.11/Acc; by-reference ownership
+    stays Phase 4.
+
 ## Admitted CIR ops (raw CIRGen shape)
 
 `cir.func`, `cir.alloca`/`load`/`store` (functionalizable shape),

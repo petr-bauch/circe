@@ -551,6 +551,28 @@ def emitArrayRefSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1)).pretty == (repr t.2.2).pretty\n"
 
+/-- Spec stub for the `arr_pt0_x` shape (Step 3.7): field
+    `x` of element `0` reads word `0` of the erased
+    eight-word array. -/
+def emitArrPt0XSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(p)` reads field `x` of element `0`.\n"
+  ++ s!"    Base body reference: the erased word-0 read itself (cf. emitted `{name}_fwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) : Result (BitVec 32) :=\n"
+  ++ "  match l[0]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: hit, `OOB` on the empty array. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 32) × Result (BitVec 32)) :=\n"
+  ++ "  [([10, 11], .ok 10), ([], .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the `bag_ref` shape (Step 3.2 struct-of-array
     leaf). The mirror is the tag-erased `bagRefFwd`; edges carry
     ground truth (hits at both ends, `OOB` off the end). -/

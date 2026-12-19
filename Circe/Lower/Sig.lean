@@ -106,14 +106,41 @@ def resolveStructDefAux : Nat → CirTypeTable → String →
 termination_by f => f
 
 /-- Lower a type spelling: scalars directly; structs via the module
-    table (2.2). -/
+    table (2.2). A struct resolving to exactly two `i32` fields
+    erases to the `Point` tag (Step 3.8; the `stdVecObjTy`
+    precedent — every vector erases to `std::vector<int>`), so
+    the method-sum family matches any two-`i32`-field class. -/
 def lowerType (tab : CirTypeTable) (ty : String) : Option CType :=
   match lowerScalar (String.ofList (trimList ty.toList)) with
   | some c => some c
   | none =>
     match resolveStructDefAux 8 tab ty with
+    | some (_, [.i 32, .i 32]) => some (.struct "Point" [.i 32, .i 32])
     | some (nm, fs) => some (.struct nm fs)
     | none => none
+
+/-- Does a type spelling resolve (through the module table) to
+    exactly two `i32` fields (Step 3.8)? The frag-side pin that
+    replaces the `Point` name check. -/
+def resolvesTwoI32 (tab : CirTypeTable) (ty : String) : Bool :=
+  match resolveStructDefAux 8 tab ty with
+  | some (_, [.i 32, .i 32]) => true
+  | _ => false
+
+/-- Does a type spelling resolve to exactly one `i32` field
+    (Step 3.9)? The frag-side pin replacing the `Acc` name
+    check for the single-word leaf family. -/
+def resolvesOneI32 (tab : CirTypeTable) (ty : String) : Bool :=
+  match resolveStructDefAux 8 tab ty with
+  | some (_, [.i 32]) => true
+  | _ => false
+
+/-- The resolved struct name for a type spelling (the erasure
+    source name), used to compute expected callee manglings. -/
+def resolvedStructName (tab : CirTypeTable) (ty : String) : String :=
+  match resolveStructDefAux 8 tab ty with
+  | some (nm, _) => nm
+  | none => ""
 
 /-- Lower one parameter's role. `noalias` pointers become `mutBorrow`;
     single-reference-triple pointers to resolvable structs are `owned`

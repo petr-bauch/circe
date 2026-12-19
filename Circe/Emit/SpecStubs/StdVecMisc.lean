@@ -1202,6 +1202,44 @@ def emitAccDtorSpecText (name : String) : String :=
   ++ s!"    (repr ({name}_spec_fwd t)).pretty\n"
   ++ s!"      == (repr (accDtor t)).pretty\n"
 
+/-- Spec stub for the Guard ctor shape (Step 3.9): the
+    arg-taking field-init identity. -/
+def emitGuardCtorSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Guard\n\n"
+  ++ s!"/-- C++ signature: `{name}(int32_t x)` (ctor: field-init identity).\n"
+  ++ s!"    Body reference: `guardCtorFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_guardCtor`). -/\n"
+  ++ s!"def {name}_spec_fwd (x : BitVec 32) : Result Value :=\n"
+  ++ "  guardCtorFwd x\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: zero, unit, extrema. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × Result Value) :=\n"
+  ++ "  [(0, .ok (.i32 0)), (1, .ok (.i32 1)), (0x7FFFFFFF, .ok (.i32 0x7FFFFFFF)), (0x80000000, .ok (.i32 0x80000000))]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (guardCtorFwd t.1)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the Guard entry shape (Step 3.9): ctor +
+    get + no-op dtor (identity overall). -/
+def emitGuardGetSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Guard\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(int32_t x)` (ctor + `get`, dtor no-op).\n"
+  ++ s!"    Body reference: `guardGetFwd` (cf. emitted `{name}_fwd`, `evalProgFunc_guardGet`). -/\n"
+  ++ s!"def {name}_spec_fwd (x : BitVec 32) : Result Value :=\n"
+  ++ "  guardGetFwd x\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: zero, unit, extrema. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × Result Value) :=\n"
+  ++ "  [(0, .ok (.i32 0)), (1, .ok (.i32 1)), (0x7FFFFFFF, .ok (.i32 0x7FFFFFFF)), (0x80000000, .ok (.i32 0x80000000))]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (guardGetFwd t.1)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the `accTwo` shape (M2b entry). -/
 def emitAccTwoSpecText (name : String) : String :=
   emitSpecHeader

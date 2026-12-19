@@ -69,7 +69,7 @@ structure Entry where
     per-entry pins imply this; the aggregate is the ROADMAP floor
     made explicit so a future corpus edit cannot silently lower
     it. -/
-def pinnedAccepts : Nat := 29
+def pinnedAccepts : Nat := 35
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -94,6 +94,12 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_scale.cir", "robust_scale", .noalias, .accept, .unseen, "", "", .unknown⟩
   , ⟨"tests/robust/robust_clamp.cir", "robust_clamp", .unknown, .accept, .unseen, "tests/cir/clamp.cir", "clamp", .unknown⟩
   , ⟨"tests/robust/robust_vec_range_sum.cir", "_Z20robust_vec_range_sumRKSt6vectorIiSaIiEE", .unknown, .accept, .unseen, "tests/cir/vec_range_sum.cir", "_Z13vec_range_sumRKSt6vectorIiSaIiEE", .unknown⟩
+  , ⟨"tests/robust/robust_v64_at.cir", "_Z13robust_v64_atRKSt6vectorImSaImEEm", .unknown, .accept, .unseen, "tests/cir/vec64_at.cir", "_Z6v64_atRKSt6vectorImSaImEEm", .unknown⟩
+  , ⟨"tests/robust/robust_vec_pt_at.cir", "_Z18robust_vec_pt_at_xRKSt6vectorI2PtSaIS0_EEm", .unknown, .accept, .unseen, "tests/cir/vec_pt_at.cir", "_Z11vec_pt_at_xRKSt6vectorI2PtSaIS0_EEm", .unknown⟩
+  , ⟨"tests/robust/robust_vec_pt_at.cir", "_Z18robust_vec_pt_at_yRKSt6vectorI2PtSaIS0_EEm", .unknown, .accept, .unseen, "tests/cir/vec_pt_at.cir", "_Z11vec_pt_at_yRKSt6vectorI2PtSaIS0_EEm", .unknown⟩
+  , ⟨"tests/robust/robust_pair2_sum.cir", "_Z20robust_pair2_sum_refRK5Pair2", .unknown, .accept, .unseen, "tests/cir/pair2_sum.cir", "_Z13pair2_sum_refRK5Pair2", .unknown⟩
+  , ⟨"tests/robust/robust_arr_pt0.cir", "_Z16robust_arr_pt0_xRA4_K2Pt", .unknown, .accept, .unseen, "tests/cir/arr_pt0_x.cir", "_Z9arr_pt0_xRA4_K2Pt", .unknown⟩
+  , ⟨"tests/robust/robust_guard_get.cir", "_Z16robust_guard_geti", .unknown, .accept, .unseen, "tests/cir/guard_get.cir", "_Z9guard_geti", .unknown⟩
   , ⟨"tests/robust/robust_switch_calc.cir", "robust_switch_calc", .unknown, .accept, .unseen, "tests/cir/switch_calc.cir", "switch_calc", .unknown⟩
   , ⟨"tests/robust/robust_sum_break.cir", "robust_sum_break", .noalias, .accept, .unseen, "tests/cir/sum_break.cir", "sum_break", .noalias⟩
   , ⟨"tests/robust/robust_div_i32.cir", "robust_div_i32", .unknown, .accept, .unseen, "tests/cir/sdiv.cir", "sdiv", .unknown⟩

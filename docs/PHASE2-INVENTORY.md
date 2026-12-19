@@ -285,3 +285,128 @@ Recon (lowered bodies printed via probe; no behavior change):
   Regression pin: the pre-fix mis-model shape must never
   emit (suite asserts reject-or-correct-fallthrough, never
   the `return x` body).
+
+## Step 3.7a outcome — struct-element recon + pricing (2026-12-18)
+
+Probes (real CIRGen captures of `v[n].x` / `v[n].y` over
+`vector<Pt>`, `p[n].x` over raw `Pt*`, and `p[0].x` over
+`Pt[4]&`; rejection points measured):
+
+- **Vec entries** (`vec_pt_at_x/y`): `outOfSubset` at the
+  call-shape arm (single call into the `operator[]` leaf +
+  one `get_member` + load). The leaf itself
+  (`_ZNKSt6vectorI2PtSaIS0_EEixEm`) keeps its `escapeReject`
+  (returns `Pt*`) — fine: entries fuse, exactly as
+  `v64_at` does. The two entries differ only in the
+  `get_member` index (`[0]`/`"x"` vs `[1]`/`"y"`).
+- **Array var-index** (`arr_pt_x`): `oobPossible` — a raw
+  `Pt*` + `u64` index has no length anywhere to pair with,
+  and the value model has only fixed-size arrays. Deferred
+  (a dynamic-length array value is Phase 4 territory).
+- **Array const-index** (`arr_pt0_x`): `outOfSubset` at the
+  `get_member` arm; body is one const `get_element` + one
+  `get_member[0]` + load.
+
+Pricing (ship in 3.7b): the flattening is *one transform at
+the value level* — struct elements become word pairs in the
+existing flat values — but two fusions, because the value
+models differ. (1) Vec entries: value `.stdVecVal` over the
+flattened `BitVec 32` word list; fused body
+`stdVecAt v (2*n + off)`, `off ∈ {0, 1}`; two frags
+(`isVecPtAtXFrag` / `isVecPtAtYFrag`, mirroring
+`isV64AtFrag`, discriminated by the pinned `get_member`
+index), leaf-table admission (skips post-checks), sig arm
+`[vecObj, u64len] → .i 32`, names `["v", "n"]`, fused-entry
+arms in `Body/Vec.lean`; two fragments `vecPtAtX` /
+`vecPtAtY` (bodies differ in the offset literal, so one
+kind cannot render both). (2) Array const-index: signature
+erasure `Pt[4]& → .array (.i 32) 8` (the `bagRef`
+precedent), fused body `idxi p 0`, forward = the erased
+word-0 read. Kill criterion does not fire: both consumers
+force the same word-flattening discipline; the variable
+index array case is named deferred rather than half-shared.
+
+## Step 3.8a outcome — Pair2 recon (2026-12-18)
+
+Probes (real CIRGen capture of `Pair2{x,y,sum()}` +
+`pair2_sum_ref` + `pair2_twice`):
+
+- Leaf `_ZNK5Pair23sumEv`: REJECT `outOfSubset` at the
+  `get_member` safety arm — `isMethodSumFrag` pins
+  `isPointTypeName` (`!rec_Point`).
+- Entries: REJECT `outOfSubset` at the call-shape arm —
+  `isPointSumRefFrag` / `isTwiceSumFrag` pin the `Point`
+  leaf mangling and type.
+
+Design decision for 3.8b: full tag generalization
+(matcher/render over the struct tag) was priced in 3.1/3.3
+as a multi-file ripple (Link/Render data-carrying kind).
+The codebase-consistent middle path is erasure at sig
+lowering — the `stdVecObjTy` precedent (every vector
+erases to `std::vector<int>`): any struct resolving to
+exactly `[.i 32, .i 32]` fields erases to
+`.struct "Point" [.i 32, .i 32]`, matcher/render unchanged;
+frag type pins relax from `isPointTypeName` to a
+two-`i32`-field struct shape (get_member×2 + one `nsw`
+add already pin the read shape; a 3-field struct read of
+only `x+y` would lower at 3 fields and fail the matcher
+loudly at emit — acceptable but to be tightened if the
+frag can see resolved fields). Kill criterion: if sig
+erasure turns out not to be field-driven (name-keyed
+today), fall back to the recorded clone only with an
+explicit note, per the plan.
+
+## Step 3.9a outcome — RAII Guard recon (2026-12-18)
+
+The historical parser block does not reproduce: both the
+plain `Guard{x}` capture and the init-list +
+statement-dtor variant parse cleanly (4 funcs each; the
+Step-3.3 `trailing tokens` failure came from an older
+capture, since superseded). Rejection points today
+(measured): `get` at the `get_member` arm (Acc frags pin
+`!rec_Acc`), entry at the cleanup arm, dtor at
+`genericFallback` (no frag). The shapes are Acc-family:
+single-`i32`-field class, `cxx_ctor` field-init / trivial
+dtor / identity `get`, entry threading ctor+get through
+`cir.cleanup.scope` with a trailing trap.
+
+Pricing (ship in 3.9b): (1) generalize the Acc leaf type
+pin from `isAccType` to "resolves to exactly one `i32`
+field" (Sig helper mirroring Step 3.8's `resolvesTwoI32`) —
+`get`/`dtor`/`add` canonicals unchanged (word erasure is
+field-count, not name, driven); (2) ctor discriminates by
+store source: literal-init keeps the Acc ctor canonical,
+param-init (Guard) gets a new `guardCtor` fragment whose
+canonical is the identity on the erased word; (3) entry
+frag mirroring `isAccTwoFrag` (computed
+`<len><Name>C2Ei` / `3getEv` / `D2Ev` callees, cleanup
+exemption, trap strip) over the generic cleanup threading
+from Step 2.11, canonical pinned from the lowered body.
+Kill criterion: if the generic cleanup threading does not
+produce a stable canonical for the arg-taking ctor, the
+entry stays a named reject and only (1) lands.
+
+## Steps 3.7b–3.10 outcome (2026-12-18)
+
+- **3.7b**: `vec_pt_at_x/y` fuse to guarded flattened-word
+  reads (`2*n`/`2*n+1`, `AssertFail` past the `ult`
+  guard); `arr_pt0_x` erases `Pt[4]&` to eight words.
+  Variable-index array-of-struct deferred (no
+  dynamic-length array value). Suites Golden/Diff ×2;
+  gates 809/809.
+- **3.8b**: two-`i32`-field structs erase to the `Point`
+  tag at sig lowering; frags pin resolved fields and
+  compute `<len><Name>3sumEv` callees; matcher accepts
+  any such callee. `Pair2` leaf/ref/twice admit. Gate
+  817/817.
+- **3.9b**: parser block does not reproduce (plain and
+  init-list captures parse). Acc leaf pins generalized
+  to single-`i32`-field resolved structs; new
+  `guardCtor` (param-init identity) + `guardGet` entry
+  (computed manglings, cleanup threading) fragments.
+  Gate 828/828 (with 3.10).
+- **3.10**: six unseen entries (v64 read, Pt reads ×2,
+  Pair2 entry, arr_pt0, guard entry), neutrality
+  verified natively (`NEUTRALITY-OK`), all ACCEPT vs
+  corpus bases; baseline accept 35/41, checks=110
+  (measured).

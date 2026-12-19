@@ -173,6 +173,62 @@ def isV64AtFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+/-- Single-delegation struct-element `operator[]` entry,
+    field `x` (Step 3.7): single-ref `vector<Pt>` + `u64`
+    index, exactly one call to the `operator[]` leaf, one
+    `get_member` at index `0`, `i32` return. The generic
+    lowering cannot thread the leaf's `Pt*` return through
+    the slot machine, so the entry fuses: the flattened
+    word list is read at `2*n` (see `vecPtAtXEntryBody`). -/
+def isVecPtAtXFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, n] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorI2PtSaIS0_EEixEm" &&
+    f.countOp "cir.call" == 1 &&
+    f.countOp "cir.get_member" == 1 &&
+    getMemberIdxCount f 0 == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
+/-- Single-delegation struct-element `operator[]` entry,
+    field `y` (Step 3.7): as `isVecPtAtXFrag` with the
+    `get_member` at index `1` (flattened word `2*n + 1`). -/
+def isVecPtAtYFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v, n] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorI2PtSaIS0_EEixEm" &&
+    f.countOp "cir.call" == 1 &&
+    f.countOp "cir.get_member" == 1 &&
+    getMemberIdxCount f 1 == 1 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
 /-- The `_M_range_check` leaf: single-ref vector + `u64` index,
     void return, `ge` guard with an `if`, exactly two `size` calls
     plus one `noreturn` throw call, and the `get_global` /

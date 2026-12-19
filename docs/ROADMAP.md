@@ -168,8 +168,8 @@ the phase explicitly regenerates with the diff shown.
 ### Phase 0 — Held-out baseline and mutation harness (first)
 
 **Status: delivered 2026-12-18.** `RobustBaseline` is a gated job
-on the new pipeline (accept 29/35, emit-reject 1, reject 5,
-checks=92 after Step 3.5); see [ROBUSTNESS.md](ROBUSTNESS.md).
+on the new pipeline (accept 35/41, emit-reject 1, reject 5,
+checks=110 after Step 3.10); see [ROBUSTNESS.md](ROBUSTNESS.md).
 
 Turn the report-only robustness baseline into a standing gate so
 every later phase reports against programs it did not tune for.
@@ -238,7 +238,7 @@ is green at every step, exactly as Steps 2.27–2.40 landed.
 
 ### Phase 2 — Scalar and control-flow completeness
 
-**Status: in progress (2026-12-18).** Steps 2.0–2.8 delivered
+**Status: delivered (2026-12-18).** Steps 2.0–2.8 delivered
 (baseline 6/24 → 25/35): inventory, `sum` canonicalisation,
 loop-bound generality, `add_zero` canonicalisation,
 `max`/`abs`/`clamp` fragments, general `switch_calc`,
@@ -283,6 +283,21 @@ construct family that rejected before this phase now verifies
 end to end.
 
 ### Phase 3 — Aggregates, ownership, and generic containers
+
+**Status: delivered (2026-12-18).** Steps 3.0–3.10 delivered:
+do-while and switch-fallthrough models (3.0), direct-use
+struct params (3.1), struct-of-array erasure (3.2), two-call
+entries (3.3), `vector<uint64_t>` size/index leaves and
+fused entries (3.4), range-for fusion to the index loop
+(3.5), struct-element word flattening (3.7), struct
+type-name generalization by resolved-field erasure (3.8),
+the RAII guard family over single-`i32`-field classes
+(3.9), and held-out growth pinning every Phase 3 family
+(3.10; baseline 35/41, checks=110). Deferred by name:
+variable-index array-of-struct reads and standalone
+iterator values (both need the Phase 4 pointer model), and
+`translate` under a renamed class (same erasure path, no
+consumer yet).
 
 - Structs of any admitted field types (nested structs, arrays of
   structs, struct returns and stores), retiring the `Point`-only

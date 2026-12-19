@@ -613,6 +613,17 @@ def emitBagRefText (name : String) : String :=
   ++ "  | some x => .ok x\n"
   ++ "  | none => .error .OOB\n"
 
+/-- Render the `arr_pt0_x` forward definition: word `0` of
+    the erased eight-word array (Step 3.7). -/
+def emitArrPt0XText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (field `x` of element `0` over the flattened 8-word struct array). -/\n"
+  ++ s!"def {name}_fwd (t : List (BitVec 32)) : Result (BitVec 32) :=\n"
+  ++ "  match t[0]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+
 /-- Render the `operator[]` entry forward definition: the same read
     (the call edge is fused, so the rendering is the leaf rendering
     by definition, cf. `arrayAtFwd_is_call`). -/
@@ -1044,6 +1055,24 @@ def emitV64AtText (name : String) : String :=
   ++ s!"/-- Pure translation of `{name}`: `v[n]` over `u64` words (`OOB` off the end). -/\n"
   ++ s!"def {name}_fwd (l : List (BitVec 64)) (n : BitVec 64) : Result Value :=\n"
   ++ "  v64AtFwd l n\n"
+
+/-- Render the `vec_pt_at_x` entry forward definition: field
+    `x` at flattened word `2*n` (Step 3.7). -/
+def emitVecPtAtXText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- Pure translation of `{name}`: `v[n].x` over flattened `Pt` words (`OOB` off the end, `AssertFail` past the guard). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  vecPtAtXFwd l n\n"
+
+/-- Render the `vec_pt_at_y` entry forward definition: field
+    `y` at flattened word `2*n + 1` (Step 3.7). -/
+def emitVecPtAtYText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.VecRead\n\n"
+  ++ s!"/-- Pure translation of `{name}`: `v[n].y` over flattened `Pt` words (`OOB` off the end, `AssertFail` past the guard). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  vecPtAtYFwd l n\n"
 
 /-- Render the vector `operator[]` leaf forward definition: the
     word at the `u64` index, `OOB` off the end (the tag-erased

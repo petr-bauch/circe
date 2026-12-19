@@ -9,6 +9,7 @@ shape) with one `rfl` linkage theorem per shape. `emitFunc`/`emitSpec`
 /- Arms with 0-1 parameters (split from `matchFrag`, line budget;
 dispatched by `matchFrag` in `Circe.Emit.Match`). -/
 import Circe.Emit.Fragment
+import Circe.Emit.Guard
 import Circe.Emit.Add
 import Circe.Emit.Choose
 import Circe.Emit.Abs
@@ -109,6 +110,41 @@ import Circe.Emit.Match.Eq
 -- The structural match is near the compiler heartbeat limit (each arm
 -- splits the equation compilation); F1's arm needs headroom (H3's
 -- heap arm pushed past 400000).
+/-- Parse a ctor callee `_ZN<len><Name>C2E…` to the class
+    name (Step 3.9 matcher twin of the frag helper). -/
+def parseGuardCtor (c : String) : Option String :=
+  match c.toList with
+  | '_' :: 'Z' :: 'N' :: rest =>
+    let ds := rest.takeWhile Char.isDigit
+    let n := ds.foldl (fun acc d => acc * 10 + (d.toNat - '0'.toNat)) 0
+    let after := rest.drop ds.length
+    let nm := after.take n
+    if nm.length == n && (after.drop n).take 3 == "C2E".toList
+      then some (nm.foldl (fun a ch => a ++ String.singleton ch) "")
+      else none
+  | _ => none
+
+/-- The Guard entry callee triple (Step 3.9): ctor `c0`
+    parses to a class name whose computed `get`/`dtor`
+    manglings are `c1`/`c2`. -/
+def guardTripleOk (c0 c1 c2 : String) : Bool :=
+  match parseGuardCtor c0 with
+  | none => false
+  | some nm =>
+    let pre := toString nm.length ++ nm
+    c1 == "_ZNK" ++ pre ++ "3getEv" && c2 == "_ZN" ++ pre ++ "D2Ev"
+
+/-- Is `c` a `sum()` method-leaf mangling
+    `_ZNK<len><Name>3sumEv` for some class name (Step 3.8)? -/
+def isSumMethodCallee (c : String) : Bool :=
+  match c.toList with
+  | '_' :: 'Z' :: 'N' :: 'K' :: rest =>
+    let ds := rest.takeWhile Char.isDigit
+    let n := ds.foldl (fun acc d => acc * 10 + (d.toNat - '0'.toNat)) 0
+    let after := rest.drop ds.length
+    (after.take n).length == n && after.drop n == "3sumEv".toList
+  | _ => false
+
 set_option maxHeartbeats 800000 in
 /-- `matchFrag` arms keyed by parameter-list length (0-1).
     Disjoint by arity: an input has exactly one length, so only this
@@ -502,16 +538,21 @@ def matchFragLen01 : Func → Option FragKind
       .return_ (.add (.fget "this" "x") (.fget "this" "y"))⟩ =>
     some .methodSum
   | ⟨_, [⟨"p", .struct "Point" _, .owned⟩], _, body⟩ =>
-    -- Mangled callee + list literal: body matched separately (cf.
+    -- Callee + list literal: body matched separately (cf.
     -- `addCall` note). Step 3.3 adds the two-call entry: both
     -- `callRet`s bind `s` (same-arg pure calls; the overwrite
-    -- is pinned exactly).
+    -- is pinned exactly). Step 3.8: the callee is any
+    -- `<len><Name>3sumEv` leaf mangling (the struct tag erases
+    -- to `Point` at sig lowering; the callee name is checked
+    -- by shape, both sites to the same leaf).
     match body with
-    | .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
-        (.seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
-          (.return_ (.add (.var "s") (.var "s")))) => some .twiceSum
-    | .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
-        (.return_ (.var "s")) => some .pointSumRef
+    | .seq (.callRet "s" c1 ["p"])
+        (.seq (.callRet "s" c2 ["p"])
+          (.return_ (.add (.var "s") (.var "s")))) =>
+      if c1 == c2 && isSumMethodCallee c1 then some .twiceSum else none
+    | .seq (.callRet "s" c1 ["p"])
+        (.return_ (.var "s")) =>
+      if isSumMethodCallee c1 then some .pointSumRef else none
     | _ => none
   | ⟨fname, [], _, .return_ (.lit (.i32 z))⟩ =>
     -- Two structurally identical fragments share this shape (nullary,
@@ -525,8 +566,11 @@ def matchFragLen01 : Func → Option FragKind
     some .accGet
   | ⟨_, [⟨"t", .i 32, .owned⟩], _, .return_ (.var "t")⟩ =>
     some .accDtor
+  | ⟨_, [⟨"x", .i 32, .owned⟩], .i 32, .return_ (.var "x")⟩ =>
+    some .guardCtor
   | ⟨_, [⟨"x", .i 32, .owned⟩], _, body⟩ =>
-    -- `let_`/`boxFree` chain: body matched separately (nested `.seq`
+    -- `let_`/`boxFree` chain and the Step 3.9 Guard cleanup
+    -- entry: body matched separately (nested `.seq`
     -- patterns inside `⟨⟩` hit the parser quirk, cf. `addCall` note).
     match body with
     | .seq (.let_ "p" _ (.boxNew (.var "x")))
@@ -536,6 +580,11 @@ def matchFragLen01 : Func → Option FragKind
     -- Step 1.7 leak twin: allocation token var, direct return.
     | .seq (.let_ "b" _ (.boxNew (.var "x")))
         (.return_ (.boxGet "b")) => some .boxThrough
+    | .cleanup (.seq (.callRet "s" c0 ["x"])
+        (.seq (.callRet "s" c1 ["s"])
+        (.seq (.callRet "s" c2 ["s"])
+              (.return_ (.var "s"))))) =>
+      if guardTripleOk c0 c1 c2 then some .guardGet else none
     | _ => none
   | ⟨_, [⟨"n", .u 32, .owned⟩], _, body⟩ =>
     match body with

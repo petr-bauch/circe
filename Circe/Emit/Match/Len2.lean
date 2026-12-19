@@ -88,6 +88,7 @@ import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
 import Circe.Emit.Move
 import Circe.Emit.Array
+import Circe.Emit.ArrPt0
 import Circe.Emit.BagRef
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
@@ -374,6 +375,21 @@ def matchFragLen2 : Func → Option FragKind
          .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], .u 64,
       .return_ (.stdVecAt "v" (.var "n"))⟩ => some .v64At
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], .i 32,
+      .if_ (.ult (.var "n") (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 0)))))) .fail⟩ =>
+    some .vecPtAtX
+  | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
+         .sharedBorrow⟩,
+        ⟨"n", .u 64, .owned⟩], .i 32,
+      .if_ (.ult (.var "n") (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 1)))))) .fail⟩ =>
+    some .vecPtAtY
+  | ⟨_, [⟨"p", .array (.i 32) 8, .sharedBorrow⟩], .i 32,
+      .return_ (.idxi "p" (.lit (.u64 (BitVec.ofNat 64 0))))⟩ =>
+    some .arrPt0X
   | ⟨_, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩,
         ⟨"n", .u 64, .owned⟩], _,

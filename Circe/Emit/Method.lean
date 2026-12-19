@@ -30,6 +30,22 @@ def pointSumRefFunc : Func :=
    .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
         (.return_ (.var "s"))⟩
 
+/-- Canonical CoreIR for the `_ZNK5Pair23sumEv` method leaf
+    (Step 3.8 twin): identical shape to `methodSumFunc` under
+    the renamed-class spelling (the struct tag erases to
+    `Point` at sig lowering). -/
+def pair2MethodSumFunc : Func :=
+  { methodSumFunc with name := "_ZNK5Pair23sumEv" }
+
+/-- Canonical CoreIR for the `_Z13pair2_sum_refRK5Pair2` entry
+    (Step 3.8 twin): single DAG call into the twin leaf. -/
+def pair2PointSumRefFunc : Func :=
+  ⟨"_Z13pair2_sum_refRK5Pair2",
+   [{ name := "p", ty := .struct "Point" [.i 32, .i 32], role := .owned }],
+   .i 32,
+   .seq (.callRet "s" "_ZNK5Pair23sumEv" ["p"])
+        (.return_ (.var "s"))⟩
+
 /-- Value-level forward for the method leaf: checked field addition
     (cf. rendered `_ZNK5Point3sumEv_fwd`, which delegates to
     `pointSum`). -/
@@ -133,6 +149,13 @@ theorem evalFuncFuel_methodSum (F : Nat) (px py : BitVec 32) :
     simp only [evalFuncFuel, hbind, hbody, hret, methodSumFwd, h,
       i32_map_ok]
 
+/-- `emit_correct` for the twin leaf: name-only difference. -/
+theorem evalFuncFuel_pair2MethodSum (F : Nat) (px py : BitVec 32) :
+    evalFuncFuel F pair2MethodSumFunc
+      [.structVal "Point" [("x", px), ("y", py)]] =
+      methodSumFwd px py :=
+  evalFuncFuel_methodSum F px py
+
 /-- Env fact for the entry shape. -/
 theorem envLookup_pointSumRef_p (px py : BitVec 32) :
     envLookup [("p", .structVal "Point" [("x", px), ("y", py)])] "p" =
@@ -188,6 +211,59 @@ theorem evalProgFunc_pointSumRef (F : Nat) (px py : BitVec 32) :
         .ok (envExtend [("p", .structVal "Point" [("x", px), ("y", py)])]
           "s" v, .returned v) :=
       evalProgStmt_return [methodSumFunc] F (.var "s") _
+        v (evalExpr_var_hit _ _ _ (envExtend_hit _ _ _))
+    simp only [evalProgFunc, hbind, hbody]
+    rw [evalProgStmt_seq_fallthrough _ _ _ _ _ _ hstep, hret]
+    simp [pointSumRefFwd, hsum]
+
+/-- `emit_correct` for the twin entry (Step 3.8): same proof
+    with the twin callee name. -/
+theorem evalProgFunc_pair2PointSumRef (F : Nat) (px py : BitVec 32) :
+    evalProgFunc [pair2MethodSumFunc] F pair2PointSumRefFunc
+      [.structVal "Point" [("x", px), ("y", py)]] =
+      pointSumRefFwd px py := by
+  have hbind : bindArgs pair2PointSumRefFunc.args
+      [.structVal "Point" [("x", px), ("y", py)]] =
+      some [("p", .structVal "Point" [("x", px), ("y", py)])] := rfl
+  have hbody : pair2PointSumRefFunc.body =
+      .seq (.callRet "s" "_ZNK5Pair23sumEv" ["p"])
+           (.return_ (.var "s")) := rfl
+  have hp := envLookup_pointSumRef_p px py
+  have hfind : findFunc [pair2MethodSumFunc] "_ZNK5Pair23sumEv" =
+      some pair2MethodSumFunc :=
+    findFunc_hit pair2MethodSumFunc []
+  have hargs : lookupArgs [("p", .structVal "Point" [("x", px), ("y", py)])]
+      ["p"] = some [.structVal "Point" [("x", px), ("y", py)]] := by
+    simp [lookupArgs, hp]
+  have hcall := evalFuncFuel_pair2MethodSum F px py
+  cases hsum : methodSumFwd px py with
+  | error e =>
+    have hcall' : evalFuncFuel F pair2MethodSumFunc
+        [.structVal "Point" [("x", px), ("y", py)]] = .error e := by
+      rw [hcall, hsum]
+    have hstep := evalProgStmt_callRet_err [pair2MethodSumFunc] F "s"
+      "_ZNK5Pair23sumEv" ["p"]
+      [("p", .structVal "Point" [("x", px), ("y", py)])]
+      [.structVal "Point" [("x", px), ("y", py)]] pair2MethodSumFunc e hargs
+      hfind hcall'
+    simp only [evalProgFunc, hbind, hbody]
+    rw [evalProgStmt_seq_err _ _ _ _ _ _ hstep]
+    simp [pointSumRefFwd, hsum]
+  | ok v =>
+    have hcall' : evalFuncFuel F pair2MethodSumFunc
+        [.structVal "Point" [("x", px), ("y", py)]] = .ok v := by
+      rw [hcall, hsum]
+    have hstep := evalProgStmt_callRet_ok [pair2MethodSumFunc] F "s"
+      "_ZNK5Pair23sumEv" ["p"]
+      [("p", .structVal "Point" [("x", px), ("y", py)])]
+      [.structVal "Point" [("x", px), ("y", py)]] pair2MethodSumFunc v hargs
+      hfind hcall'
+    have hret : evalProgStmt [pair2MethodSumFunc] F (.return_ (.var "s"))
+        (envExtend [("p", .structVal "Point" [("x", px), ("y", py)])]
+          "s" v) =
+        .ok (envExtend [("p", .structVal "Point" [("x", px), ("y", py)])]
+          "s" v, .returned v) :=
+      evalProgStmt_return [pair2MethodSumFunc] F (.var "s") _
         v (evalExpr_var_hit _ _ _ (envExtend_hit _ _ _))
     simp only [evalProgFunc, hbind, hbody]
     rw [evalProgStmt_seq_fallthrough _ _ _ _ _ _ hstep, hret]

@@ -1587,6 +1587,25 @@ def emitAccTwoText (name : String) : String :=
   ++ s!"def {name}_fwd (a b : BitVec 32) : Result (BitVec 32) :=\n"
   ++ "  accTwo a b\n"
 
+/-- Render the Guard ctor-leaf forward definition
+    (identity; `evalFuncFuel_guardCtor` certifies it). -/
+def emitGuardCtorText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Guard\n\n"
+  ++ s!"/-- Pure translation of `{name}` (arg-taking ctor: field-init identity). -/\n"
+  ++ s!"def {name}_fwd (x : BitVec 32) : Result Value :=\n"
+  ++ "  guardCtorFwd x\n"
+
+/-- Render the Guard entry forward definition: direct
+    delegation to `guardGetFwd` (ctor + get + dtor no-op;
+    see `evalProgFunc_guardGet`). -/
+def emitGuardGetText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.Guard\n\n"
+  ++ s!"/-- Pure translation of `{name}` (ctor + `get`, dtor no-op). -/\n"
+  ++ s!"def {name}_fwd (x : BitVec 32) : Result Value :=\n"
+  ++ "  guardGetFwd x\n"
+
 /-- Render the `_ZN3AccC2EOS_` move-ctor-leaf forward definition:
     destination takes the source word (`accMoveCtorFwd_is_ok`
     certifies it; the source-zeroing store is entry-level). -/

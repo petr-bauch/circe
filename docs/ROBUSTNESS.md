@@ -1,10 +1,10 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Gated baseline: accept 29/35, emit-reject 1, reject 5
+## Gated baseline: accept 35/41, emit-reject 1, reject 5
 
 (Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
 reject 7; widened by measured Phase 2 re-pins below to 20/30,
-then by Steps 2.6–2.8 to 25/35, then by Step 3.0b to 26/35, then by Step 3.0c to 27/35, then by Step 3.1 to 28/35, then by Step 3.5 to 29/35.)
+then by Steps 2.6–2.8 to 25/35, then by Step 3.0b to 26/35, then by Step 3.0c to 27/35, then by Step 3.1 to 28/35, then by Step 3.5 to 29/35, then by Step 3.10 (held-out growth: `robust_v64_at`, `robust_vec_pt_at` ×2, `robust_pair2_sum`, `robust_arr_pt0`, `robust_guard_get`) to 35/41.)
 
 _Steps 2.1–2.5 (2026-12-18): `sum` canonicalisation, `count_eq`/
 `scale` fragments, `(a+0)+b` canonicalisation, `max`/`abs`/`clamp`
@@ -84,6 +84,45 @@ fragment — the matcher fires `.vecReadSum`). Standalone
 iterator-value modelling stays deferred. `robust_vec_range_sum`
 ACCEPT (= `vec_range_sum`); baseline 29/35._
 
+_Step 3.7 (2026-12-18): struct-element flattening —
+`vec_pt_at_x` / `vec_pt_at_y` entries fuse to flattened
+word reads at `2*n` / `2*n + 1` over the `.stdVecVal`
+word list (guarded `ult` on `n`, `AssertFail` past the
+guard, `OOB` in the doubled tail), and `arr_pt0_x`
+erases `Pt[4]&` to the eight-word array (word-`0` read).
+Variable-index array-of-struct stays deferred (no
+dynamic-length array value; Phase 4). Corpus-only; no
+held-out entry moves; baseline unchanged at 29/35._
+
+_Step 3.8 (2026-12-18): struct type-name generalization —
+any struct resolving to exactly two `i32` fields erases
+to the `Point` tag at sig lowering (the `stdVecObjTy`
+precedent), the method-sum frags pin resolved fields
+instead of the `Point` name and compute the expected
+`<len><Name>3sumEv` callee mangling, and the matcher
+accepts any such callee shape. `Pair2` admits end to
+end (leaf, single-call and two-call entries). Corpus-only;
+baseline unchanged at 29/35._
+
+_Step 3.9 (2026-12-18): RAII guard — the historical CIR
+parser block no longer reproduces (both plain and
+init-list captures parse); the Acc leaf family is
+generalized from the `Acc` name to any single-`i32`-field
+class (resolved-field pin), with a new arg-taking ctor
+fragment (identity on the erased word; the literal-init
+Acc ctor is unchanged) and a Guard entry fragment
+(computed ctor/get/dtor manglings, cleanup exemption)
+over the Step-2.11 cleanup threading. Corpus-only;
+baseline unchanged at 29/35._
+
+_Step 3.10 (2026-12-18): held-out growth for the Phase 3
+families — six unseen entries (`robust_v64_at`,
+`robust_vec_pt_at_x/y`, `robust_pair2_sum_ref`,
+`robust_arr_pt0_x`, `robust_guard_get`), captured from
+real CIRGen, native neutrality verified before pinning,
+all ACCEPT against their corpus bases. Baseline 35/41,
+checks=110 (measured)._
+
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
@@ -122,6 +161,11 @@ count is pinned in the harness (`pinnedAccepts = 29`).
 | `robust_scale.cir` | unseen (writer loop) | ACCEPT (Step 2.2 fragment) |
 | `robust_clamp.cir` | unseen (nested ternary) | ACCEPT (= `clamp`, Step 2.4) |
 | `robust_vec_range_sum.cir` | unseen (range-for over `vector`) | ACCEPT (= `vec_range_sum`, Step 3.5) |
+| `robust_v64_at.cir` | unseen (`vector<uint64_t>` read) | ACCEPT (= `v64_at`, Step 3.10) |
+| `robust_vec_pt_at.cir` | unseen (struct-element reads) | ACCEPT (= `vec_pt_at_x/y`, Step 3.10) |
+| `robust_pair2_sum.cir` | unseen (renamed-class entry) | ACCEPT (= `pair2_sum_ref`, Step 3.10) |
+| `robust_arr_pt0.cir` | unseen (array-of-struct const read) | ACCEPT (= `arr_pt0_x`, Step 3.10) |
+| `robust_guard_get.cir` | unseen (RAII guard entry) | ACCEPT (= `guard_get`, Step 3.10) |
 | `robust_switch_calc.cir` | unseen (computed-case switch) | ACCEPT (= `switch_calc`, Step 2.5) |
 | `robust_sum_break.cir` | unseen (sentinel early break) | ACCEPT (Step 2.3 fragment) |
 | `robust_div_i32.cir` | unseen (signed division) | ACCEPT (= `sdiv`) |
@@ -138,16 +182,17 @@ count is pinned in the harness (`pinnedAccepts = 29`).
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=29/35 checks=92`
-(35 outcome pins + determinism checks on every accept +
+Suite verdict: `ROBUSTBASELINE-OK accept=35/41 checks=110`
+(41 outcome pins + determinism checks on every accept +
 base-identity checks + order-pair). The definition-order pair
 still emits byte-identical per-function text under reorder.
 
 Reading of the number: variations admit 11/11 end-to-end;
-unseen programs admit 17/19 (outright reject: the
-range-for iterator walk; the stride-2 entry emit-rejects
-by design). Every scalar/control held-out shape now has a
-fragment, canonicalisation, or a loud named reject. The Step 0 numbers below
+unseen programs admit 24/25 (the stride-2 entry
+emit-rejects by design; the 5 negatives reject loudly).
+Every held-out shape now has a fragment,
+canonicalisation, or a loud named reject — including the
+Phase 3 families added at Step 3.10. The Step 0 numbers below
 (4/12 old-gate) and the R-F1 spike (3/8) are superseded by this
 table and by `Phase1Mutants` (5/5 Dijkstra mutants, checks=19).
 

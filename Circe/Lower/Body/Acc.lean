@@ -51,7 +51,14 @@ def collectArgSlots (f : CirFunc) : List (String × Nat) :=
 def lowerAccLeafFull (f : CirFunc) : Option Func :=
   let aname (i : Nat) : Option String :=
     (collectArgSlots f).find? (fun q => q.2 == i) |>.map (·.1)
-  if isAccCtorFrag f then
+  if isGuardCtorFrag f then
+    match aname 1 with
+    | some v =>
+      some ⟨f.sig.name,
+        [{ name := v, ty := .i 32, role := .owned }],
+        .i 32, .return_ (.var v)⟩
+    | none => none
+  else if isAccCtorFrag f then
     some ⟨f.sig.name, [], .i 32, .return_ (.lit (.i32 0))⟩
   else if isAccAddFrag f then
     match aname 1 with

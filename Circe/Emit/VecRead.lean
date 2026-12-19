@@ -312,6 +312,276 @@ theorem evalFuncFuel_v64At (F : Nat) (l : List (BitVec 64)) (n : BitVec 64) :
       evalStmtWith, evalExpr, v64AtFwd, stdVecIndex64Fwd, hv, hn] <;>
     (cases h : l[n.toNat]? <;> simp_all)
 
+/-- Mangled entry names for the struct-element consumers
+    (Step 3.7): `vec_pt_at_x` / `vec_pt_at_y` are 11 chars. -/
+def vecPtAtXName : String := "_Z11vec_pt_at_xRKSt6vectorI2PtSaIS0_EEm"
+def vecPtAtYName : String := "_Z11vec_pt_at_yRKSt6vectorI2PtSaIS0_EEm"
+
+/-- Index expression for the flattened struct-element read:
+    `2*n + off` over `u64` words (`off` is the field offset). -/
+def ptFlatIdx (off : Nat) : CExpr :=
+  .uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2))))
+        (.lit (.u64 (BitVec.ofNat 64 off)))
+
+/-- Canonical CoreIR for the `vec_pt_at_x` entry (Step 3.7):
+    the vector value is the flattened `BitVec 32` word list
+    `[x0, y0, x1, y1, …]`; field `x` of element `n` is word
+    `2*n`. The `ult` guard on `n` against the flattened
+    length keeps the doubled index unwrapped (lengths below
+    `2^63`); past the guard the read fails loudly — the
+    fused `AssertFail` discipline of `vecAtOne`. -/
+def vecPtAtXFunc : Func :=
+  ⟨vecPtAtXName,
+   [{ name := "v", ty := stdVecObjTy, role := .sharedBorrow },
+    { name := "n", ty := .u 64, role := .owned }],
+   .i 32,
+   .if_ (.ult (.var "n") (.stdVecLen "v"))
+     (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 0))))))
+     .fail⟩
+
+/-- Canonical CoreIR for the `vec_pt_at_y` entry (Step 3.7):
+    field `y` of element `n` is flattened word `2*n + 1`. -/
+def vecPtAtYFunc : Func :=
+  ⟨vecPtAtYName,
+   [{ name := "v", ty := stdVecObjTy, role := .sharedBorrow },
+    { name := "n", ty := .u 64, role := .owned }],
+   .i 32,
+   .if_ (.ult (.var "n") (.stdVecLen "v"))
+     (.return_ (.stdVecAt "v" (.uadd (.umul (.var "n") (.lit (.u64 (BitVec.ofNat 64 2)))) (.lit (.u64 (BitVec.ofNat 64 1))))))
+     .fail⟩
+
+/-- Value-level forward for `vec_pt_at_x`: field `x` (word
+    `2*n`) of the flattened list, `AssertFail` past the
+    flattened length (the entry guard). -/
+def vecPtAtXFwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=
+  if n.toNat < l.length then stdVecIndexFwd l (n * 2)
+  else .error .AssertFail
+
+/-- Value-level forward for `vec_pt_at_y`: field `y` (word
+    `2*n + 1`) of the flattened list. -/
+def vecPtAtYFwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=
+  if n.toNat < l.length then stdVecIndexFwd l (n * 2 + 1)
+  else .error .AssertFail
+
+/-- The flattened index value: `2*n + off` as a `u64`, total
+    in the guard's range. -/
+theorem ptFlatIdx_toNat (n : BitVec 64) (off : Nat)
+    (h : n.toNat < 2 ^ 63) (hoff : off < 2) :
+    (n * BitVec.ofNat 64 2 + BitVec.ofNat 64 off).toNat =
+      2 * n.toNat + off := by
+  rw [BitVec.toNat_add, BitVec.toNat_mul]
+  have h2 : (BitVec.ofNat 64 2).toNat = 2 := by decide
+  have hoff' : (BitVec.ofNat 64 off).toNat = off := by
+    have h01 : off = 0 ∨ off = 1 := by omega
+    rcases h01 with rfl | rfl <;> decide
+  rw [h2, hoff']
+  have hlt : n.toNat * 2 < 2 ^ 64 := by omega
+  rw [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- Guard evaluation for the struct-element entries: the
+    `ult` guard against the flattened length. -/
+theorem ptGuard_eval (l : List (BitVec 32)) (n : BitVec 64)
+    (hl : l.length < 2 ^ 63) :
+    evalExpr (.ult (.var "n") (.stdVecLen "v"))
+        [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.b (decide (n.toNat < l.length))) := by
+  have hv : envLookup [("v", .stdVecVal l), ("n", .u64 n)] "v" =
+      some (.stdVecVal l) := by
+    simp [envLookup]
+  have hn : envLookup [("v", .stdVecVal l), ("n", .u64 n)] "n" =
+      some (.u64 n) := by
+    simp [envLookup, show ("n" : String) ≠ "v" by decide]
+  have hlen : (BitVec.ofNat 64 l.length).toNat = l.length := by
+    show l.length % 2 ^ 64 = l.length
+    omega
+  have hn' : evalExpr (.var "n") [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 n) := by
+    simp [evalExpr, hn]
+  have hsize : evalExpr (.stdVecLen "v")
+      [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 (BitVec.ofNat 64 l.length)) :=
+    evalExpr_stdVecLen_some "v" _ l hv
+  have hult := evalExpr_ult_u64 _ _ _ _ _ hn' hsize
+  have hbridge : n.ult (BitVec.ofNat 64 l.length) =
+      decide (n.toNat < l.length) := by
+    rw [BitVec.ult_eq_decide]
+    simp [hlen]
+  rw [hbridge] at hult
+  exact hult
+
+/-- Flattened index evaluation: `2*n + off` as a `u64`. -/
+theorem ptFlatIdx_eval (off : Nat) (l : List (BitVec 32))
+    (n : BitVec 64) :
+    evalExpr (ptFlatIdx off) [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 (n * BitVec.ofNat 64 2 + BitVec.ofNat 64 off)) := by
+  have hn : envLookup [("v", .stdVecVal l), ("n", .u64 n)] "n" =
+      some (.u64 n) := by
+    simp [envLookup, show ("n" : String) ≠ "v" by decide]
+  have e1 : evalExpr (.var "n") [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 n) := by
+    simp [evalExpr, hn]
+  have e2 : evalExpr (.lit (.u64 (BitVec.ofNat 64 2)))
+      [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 (BitVec.ofNat 64 2)) := by
+    simp [evalExpr, litVal]
+  have e3 : evalExpr (.lit (.u64 (BitVec.ofNat 64 off)))
+      [("v", .stdVecVal l), ("n", .u64 n)] =
+      .ok (.u64 (BitVec.ofNat 64 off)) := by
+    simp [evalExpr, litVal]
+  exact evalExpr_uadd_u64 _ _ _ _ _
+    (evalExpr_umul_u64 _ _ _ _ _ e1 e2) e3
+
+/-- `emit_correct` for `vec_pt_at_x` (hit, `OOB`, and guard
+    paths). The length hypothesis keeps the doubled index
+    unwrapped inside the guard. -/
+theorem evalFuncFuel_vecPtAtX (F : Nat) (l : List (BitVec 32))
+    (n : BitVec 64) (hl : l.length < 2 ^ 63) :
+    evalFuncFuel F vecPtAtXFunc [.stdVecVal l, .u64 n] =
+      vecPtAtXFwd l n := by
+  have hbind : bindArgs vecPtAtXFunc.args [.stdVecVal l, .u64 n] =
+      some [("v", .stdVecVal l), ("n", .u64 n)] := rfl
+  have hbody : vecPtAtXFunc.body =
+      .if_ (.ult (.var "n") (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (ptFlatIdx 0)))
+        .fail := rfl
+  have hv : envLookup [("v", .stdVecVal l), ("n", .u64 n)] "v" =
+      some (.stdVecVal l) := by
+    simp [envLookup]
+  have hc0 := ptGuard_eval l n hl
+  have hi := ptFlatIdx_eval 0 l n
+  by_cases h : n.toNat < l.length
+  · have hc : evalExpr (.ult (.var "n") (.stdVecLen "v"))
+        [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.b true) := by
+      simpa [h] using hc0
+    have hnat : (n * BitVec.ofNat 64 2 + BitVec.ofNat 64 0).toNat =
+        2 * n.toNat := by
+      have hh := ptFlatIdx_toNat n 0 (by omega) (by omega)
+      simpa using hh
+    have h2nat : (n * (2 : BitVec 64)).toNat = 2 * n.toNat := by
+      have h2 : (2 : BitVec 64) = BitVec.ofNat 64 2 := rfl
+      rw [h2]
+      have hh := ptFlatIdx_toNat n 0 (by omega) (by omega)
+      simpa using hh
+    by_cases hget : l[2 * n.toNat]? = none
+    · have hget' : l[(n * BitVec.ofNat 64 2 + BitVec.ofNat 64 0).toNat]? =
+          none := by
+        rw [hnat]; exact hget
+      have hfwd : vecPtAtXFwd l n = .error .OOB := by
+        rw [vecPtAtXFwd, if_pos h]
+        simp only [stdVecIndexFwd, h2nat, hget]
+      have hread : evalExpr (.stdVecAt "v" (ptFlatIdx 0))
+          [("v", .stdVecVal l), ("n", .u64 n)] = .error .OOB :=
+        evalExpr_stdVecAt_oob "v" _ _ l _ hv hi hget'
+      have hstmt : evalStmtFuel F vecPtAtXFunc.body
+          [("v", .stdVecVal l), ("n", .u64 n)] = .error .OOB := by
+        rw [hbody]
+        exact (evalStmtFuel_if_true _ _ _ _ _ hc).trans
+          (evalStmtFuel_return_err F _ _ _ hread)
+      simp [evalFuncFuel, hbind, hstmt, hfwd]
+    · obtain ⟨x, hx⟩ := Option.ne_none_iff_exists.mp hget
+      have hget' : l[(n * BitVec.ofNat 64 2 + BitVec.ofNat 64 0).toNat]? =
+          some x := by
+        rw [hnat]; exact hx.symm
+      have hfwd : vecPtAtXFwd l n = .ok (.i32 x) := by
+        rw [vecPtAtXFwd, if_pos h]
+        simp only [stdVecIndexFwd, h2nat, hx.symm]
+      have hread : evalExpr (.stdVecAt "v" (ptFlatIdx 0))
+          [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.i32 x) :=
+        evalExpr_stdVecAt_some "v" _ _ l _ x hv hi hget'
+      have hstmt : evalStmtFuel F vecPtAtXFunc.body
+          [("v", .stdVecVal l), ("n", .u64 n)] =
+          .ok ([("v", .stdVecVal l), ("n", .u64 n)], .returned (.i32 x)) := by
+        rw [hbody]
+        exact (evalStmtFuel_if_true _ _ _ _ _ hc).trans
+          (evalStmtFuel_return F _ _ _ hread)
+      simp [evalFuncFuel, hbind, hstmt, hfwd]
+  · have hc : evalExpr (.ult (.var "n") (.stdVecLen "v"))
+        [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.b false) := by
+      simpa [h] using hc0
+    have hfwd : vecPtAtXFwd l n = .error .AssertFail := by
+      simp [vecPtAtXFwd, h]
+    have hstmt : evalStmtFuel F vecPtAtXFunc.body
+        [("v", .stdVecVal l), ("n", .u64 n)] = .error .AssertFail := by
+      rw [hbody]
+      exact (evalStmtFuel_if_false _ _ _ _ _ hc).trans
+        (evalStmtFuel_fail _ _)
+    simp [evalFuncFuel, hbind, hstmt, hfwd]
+
+/-- `emit_correct` for `vec_pt_at_y` (hit, `OOB`, and guard
+    paths). -/
+theorem evalFuncFuel_vecPtAtY (F : Nat) (l : List (BitVec 32))
+    (n : BitVec 64) (hl : l.length < 2 ^ 63) :
+    evalFuncFuel F vecPtAtYFunc [.stdVecVal l, .u64 n] =
+      vecPtAtYFwd l n := by
+  have hbind : bindArgs vecPtAtYFunc.args [.stdVecVal l, .u64 n] =
+      some [("v", .stdVecVal l), ("n", .u64 n)] := rfl
+  have hbody : vecPtAtYFunc.body =
+      .if_ (.ult (.var "n") (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (ptFlatIdx 1)))
+        .fail := rfl
+  have hv : envLookup [("v", .stdVecVal l), ("n", .u64 n)] "v" =
+      some (.stdVecVal l) := by
+    simp [envLookup]
+  have hc0 := ptGuard_eval l n hl
+  have hi := ptFlatIdx_eval 1 l n
+  by_cases h : n.toNat < l.length
+  · have hc : evalExpr (.ult (.var "n") (.stdVecLen "v"))
+        [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.b true) := by
+      simpa [h] using hc0
+    have hnat : (n * BitVec.ofNat 64 2 + BitVec.ofNat 64 1).toNat =
+        2 * n.toNat + 1 :=
+      ptFlatIdx_toNat n 1 (by omega) (by omega)
+    have h2nat : (n * (2 : BitVec 64) + 1).toNat = 2 * n.toNat + 1 := by
+      have h2 : (2 : BitVec 64) = BitVec.ofNat 64 2 := rfl
+      have h1 : (1 : BitVec 64) = BitVec.ofNat 64 1 := rfl
+      rw [h2, h1]
+      exact ptFlatIdx_toNat n 1 (by omega) (by omega)
+    by_cases hget : l[2 * n.toNat + 1]? = none
+    · have hget' : l[(n * BitVec.ofNat 64 2 + BitVec.ofNat 64 1).toNat]? =
+          none := by
+        rw [hnat]; exact hget
+      have hfwd : vecPtAtYFwd l n = .error .OOB := by
+        rw [vecPtAtYFwd, if_pos h]
+        simp only [stdVecIndexFwd, h2nat, hget]
+      have hread : evalExpr (.stdVecAt "v" (ptFlatIdx 1))
+          [("v", .stdVecVal l), ("n", .u64 n)] = .error .OOB :=
+        evalExpr_stdVecAt_oob "v" _ _ l _ hv hi hget'
+      have hstmt : evalStmtFuel F vecPtAtYFunc.body
+          [("v", .stdVecVal l), ("n", .u64 n)] = .error .OOB := by
+        rw [hbody]
+        exact (evalStmtFuel_if_true _ _ _ _ _ hc).trans
+          (evalStmtFuel_return_err F _ _ _ hread)
+      simp [evalFuncFuel, hbind, hstmt, hfwd]
+    · obtain ⟨x, hx⟩ := Option.ne_none_iff_exists.mp hget
+      have hget' : l[(n * BitVec.ofNat 64 2 + BitVec.ofNat 64 1).toNat]? =
+          some x := by
+        rw [hnat]; exact hx.symm
+      have hfwd : vecPtAtYFwd l n = .ok (.i32 x) := by
+        rw [vecPtAtYFwd, if_pos h]
+        simp only [stdVecIndexFwd, h2nat, hx.symm]
+      have hread : evalExpr (.stdVecAt "v" (ptFlatIdx 1))
+          [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.i32 x) :=
+        evalExpr_stdVecAt_some "v" _ _ l _ x hv hi hget'
+      have hstmt : evalStmtFuel F vecPtAtYFunc.body
+          [("v", .stdVecVal l), ("n", .u64 n)] =
+          .ok ([("v", .stdVecVal l), ("n", .u64 n)], .returned (.i32 x)) := by
+        rw [hbody]
+        exact (evalStmtFuel_if_true _ _ _ _ _ hc).trans
+          (evalStmtFuel_return F _ _ _ hread)
+      simp [evalFuncFuel, hbind, hstmt, hfwd]
+  · have hc : evalExpr (.ult (.var "n") (.stdVecLen "v"))
+        [("v", .stdVecVal l), ("n", .u64 n)] = .ok (.b false) := by
+      simpa [h] using hc0
+    have hfwd : vecPtAtYFwd l n = .error .AssertFail := by
+      simp [vecPtAtYFwd, h]
+    have hstmt : evalStmtFuel F vecPtAtYFunc.body
+        [("v", .stdVecVal l), ("n", .u64 n)] = .error .AssertFail := by
+      rw [hbody]
+      exact (evalStmtFuel_if_false _ _ _ _ _ hc).trans
+        (evalStmtFuel_fail _ _)
+    simp [evalFuncFuel, hbind, hstmt, hfwd]
+
 /-- Loop environments: `u64` index `k` and accumulator, view fixed. -/
 def mkStdVecEnv (l : List (BitVec 32)) (k : Nat) (acc : BitVec 32) : Env :=
   [("i", .u64 (BitVec.ofNat 64 k)), ("t", .i32 acc), ("s", .stdVecVal l)]

@@ -9,6 +9,11 @@ import Circe.CoreIR
 namespace Lower
 
 
+/-- Fused `arr_pt0_x` body (mirrors `arrPt0XFunc`): word
+    `0` of the erased eight-word array (Step 3.7). -/
+def arrPt0XEntryBody : CStmt :=
+  .return_ (.idxi "p" (.lit (.u64 (BitVec.ofNat 64 0))))
+
 /-- Fused `_S_ref` leaf body (mirrors `arrayRefFunc`). -/
 def arrayRefEntryBody : CStmt :=
   .return_ (.idxi "t" (.var "n"))

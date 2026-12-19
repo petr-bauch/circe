@@ -110,6 +110,8 @@ inductive FragKind : Type
   | accGet
   | accDtor
   | accTwo
+  | guardCtor
+  | guardGet
   | accMoveCtor
   | moveAcc
   | scopeEarly
@@ -153,6 +155,9 @@ inductive FragKind : Type
   | vecSize64
   | vecIndex
   | vecIndex64
+  | vecPtAtX
+  | vecPtAtY
+  | arrPt0X
   | v64Size
   | v64At
   | vecReadSum

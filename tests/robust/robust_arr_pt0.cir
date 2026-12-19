@@ -1,0 +1,33 @@
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+#loc3 = loc("tests/robust/src/robust_arr_pt0.cpp":8:26)
+#loc4 = loc("tests/robust/src/robust_arr_pt0.cpp":8:41)
+!rec_Pt = !cir.struct<"Pt" {data !s32i, data !s32i}>
+#loc12 = loc(fused[#loc3, #loc4])
+module @"/home/hydergine/code/circe/tests/robust/src/robust_arr_pt0.cpp" attributes {cir.default_tls_model = #cir.tls_model<tls_dyn>, cir.frame_pointer = #cir.frame_pointer<all>, cir.int_type_width = 32 : i32, cir.lang = #cir.lang<cxx>, cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = false, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.module_asm = [], cir.record_layouts = {Pt = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 4>}, cir.size_type_width = 64 : i32, "cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", cir.target_abi = "", cir.triple = "x86_64-unknown-linux-gnu", "cir.tune-cpu" = "generic", dlti.dl_spec = #dlti.dl_spec<!llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, i64 = dense<64> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, f80 = dense<128> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, i1 = dense<8> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little", "dlti.mangling_mode" = "e", "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.stack_alignment" = 128 : i64, !cir.ptr<!cir.void> = #cir.ptr_spec<size = 64, abi = 64, preferred = 64, index = 64>, !cir.int<u, 1, bitint> = #cir.bitint_spec<max_align = 64>>} {
+  cir.func no_inline dso_local @_Z16robust_arr_pt0_xRA4_K2Pt(%arg0: !cir.ptr<!cir.array<!rec_Pt x 4>> {llvm.align = 4 : i64, llvm.dereferenceable = 32 : i64, llvm.nonnull, llvm.noundef} loc(fused[#loc3, #loc4])) -> (!s32i {llvm.noundef}) requires_call_conv_lowering attributes {"cir.target-cpu" = "x86-64", "cir.target-features" = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87", "cir.tune-cpu" = "generic", mustprogress, nothrow, optnone, frame_pointer = #cir.frame_pointer<all>, uwtable = #cir.uwtable<async>} {
+    %0 = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i> loc(#loc2)
+    %1 = cir.alloca "p" align(8) init const : !cir.ptr<!cir.ptr<!cir.array<!rec_Pt x 4>>> loc(#loc12)
+    cir.store %arg0, %1 : !cir.ptr<!cir.array<!rec_Pt x 4>>, !cir.ptr<!cir.ptr<!cir.array<!rec_Pt x 4>>> loc(#loc5)
+    %2 = cir.load %1 : !cir.ptr<!cir.ptr<!cir.array<!rec_Pt x 4>>>, !cir.ptr<!cir.array<!rec_Pt x 4>> loc(#loc6)
+    %3 = cir.const #cir.int<0> : !s32i loc(#loc7)
+    %4 = cir.const #cir.int<0> : !s64i loc(#loc7)
+    %5 = cir.get_element inbounds %2[%4 : !s64i] : !cir.ptr<!cir.array<!rec_Pt x 4>> -> !cir.ptr<!rec_Pt> loc(#loc6)
+    %6 = cir.get_member %5[0] {name = "x"} : !cir.ptr<!rec_Pt> -> !cir.ptr<!s32i> loc(#loc8)
+    %7 = cir.load align(4) %6 : !cir.ptr<!s32i>, !s32i loc(#loc9)
+    cir.store %7, %0 : !s32i, !cir.ptr<!s32i> loc(#loc13)
+    %8 = cir.load %0 : !cir.ptr<!s32i>, !s32i loc(#loc13)
+    cir.return %8 : !s32i loc(#loc13)
+  } loc(#loc11)
+} loc(#loc)
+#loc = loc("/home/hydergine/code/circe/tests/robust/src/robust_arr_pt0.cpp":0:0)
+#loc1 = loc("tests/robust/src/robust_arr_pt0.cpp":8:1)
+#loc2 = loc("tests/robust/src/robust_arr_pt0.cpp":8:61)
+#loc5 = loc("tests/robust/src/robust_arr_pt0.cpp":8:44)
+#loc6 = loc("tests/robust/src/robust_arr_pt0.cpp":8:53)
+#loc7 = loc("tests/robust/src/robust_arr_pt0.cpp":8:55)
+#loc8 = loc("tests/robust/src/robust_arr_pt0.cpp":5:11)
+#loc9 = loc("tests/robust/src/robust_arr_pt0.cpp":8:58)
+#loc10 = loc("tests/robust/src/robust_arr_pt0.cpp":8:46)
+#loc11 = loc(fused[#loc1, #loc2])
+#loc13 = loc(fused[#loc10, #loc9])

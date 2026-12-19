@@ -2284,6 +2284,9 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   -- (iterator-offset erasure at the entry level; the
   -- begin/end/ne/de/pp calls are pinned by the frag).
   fun f => if isVecRangeSumFrag f then some (vecReadSumEntryBody, .i 32) else none,
+  fun f => if isVecPtAtXFrag f then some (vecPtAtXEntryBody, .i 32) else none,
+  fun f => if isVecPtAtYFrag f then some (vecPtAtYEntryBody, .i 32) else none,
+  fun f => if isArrPt0XFrag f then some (arrPt0XEntryBody, .i 32) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come
