@@ -9,3 +9,4 @@ import Circe.Transfer.Slice.Span
 import Circe.Transfer.Slice.At
 import Circe.Transfer.Slice.Writers
 import Circe.Transfer.Slice.WritersBoth
+import Circe.Transfer.Slice.WritersObserve

@@ -4323,3 +4323,31 @@ rejecting.
   199 → 204; gate 759/759 TEST-OK (line budget held by
   relocating the `cir.const` cluster from
   `Lower/Body/Inline.lean` to `Lower/Body/Const.lean`).
+
+## Phase 4 close-out — Steps 4.4–4.6 (2026-12-19)
+
+- **Step 4.4 cursor_fill** (`Emit/CursorFill.lean`): mutating
+  pointer-cursor fill admits by functionalization to the
+  checked index-write fold (`.cursorFill`, word-level
+  `arrSet` discipline; `emit_correct_cursorFill` + OOB
+  corollary by scale-mirror fuel induction). Corpus
+  `cursor_fill.cir`, `GoldenCursorFill` + `DiffCursorFill`;
+  `robust_cursor_fill` ACCEPT. Audit ledger in
+  `docs/PHASE4-INVENTORY.md` (returned interior pointers
+  probed: stay `escapeReject`; no `ptrOff` forced).
+- **Step 4.5 alias_observe** (`Emit/AliasObserve.lean`):
+  write-then-observe may-alias composition admits as an
+  open-contract `Func`; native transfer case-splits
+  (`memEvalStmt_aliasObserve_disjoint` / `_aliased` in
+  `Transfer/Slice/WritersObserve`) under both verdicts —
+  Iris trigger does not fire. Loop-carried pair probed and
+  priced-deferred (no pinned-cell loop-induction kit).
+  `GoldenAliasObserve` (5) + `DiffAliasObserve`;
+  `robust_alias_observe` ACCEPT.
+- **Step 4.6 byte spike** (`docs/SPIKES-PHASE4-2026-12.md`):
+  `memcpy`/`void*`/union probes all reject loudly; byte
+  model priced (Path B ~460 transfer theorems; Path A
+  word-aligned fusion). Verdict DEFER — Phase 4 closes
+  with 4b deferred-by-spike.
+- Baseline re-pinned `accept=37/43 emit-reject=1 reject=5
+  checks=115`; spec stubs 230 → 232.

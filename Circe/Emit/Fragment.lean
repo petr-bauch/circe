@@ -80,6 +80,7 @@ inductive FragKind : Type
   | aliasCond
   | aliasCond2
   | aliasBoth
+  | aliasObserve
   | choose
   | sum
   | sumTwo
@@ -114,6 +115,7 @@ inductive FragKind : Type
   | guardGet
   | cursorDeref
   | cursorSum
+  | cursorFill
   | accMoveCtor
   | moveAcc
   | scopeEarly

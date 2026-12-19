@@ -79,13 +79,13 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isClsBreakFrag, isBoxThroughFrag,
   isSumFrag, isSumBreakFrag, isSumContinueFrag, isFindFirstFrag, isSumDoFrag, isCountEqFrag, isSumTwoFrag, isSumCallerFrag,
   isNestedFrag, isSkipFrag, isFindEqFrag,
-  isArrayRefFrag, isArrayAtFrag, isArraySumFrag, isBagRefFrag, isArrPt0XFrag, isCursorDerefFrag, isCursorSumFrag, isArrPtAtXFrag, isArrPtAtYFrag,
+  isArrayRefFrag, isArrayAtFrag, isArraySumFrag, isBagRefFrag, isArrPt0XFrag, isCursorDerefFrag, isCursorSumFrag, isCursorFillFrag, isArrPtAtXFrag, isArrPtAtYFrag,
   isXorNFrag, isScaleFrag,
   isArrayAtU32_8Frag, isInsertionSort8Frag, isArraySortSum8Frag,
   isArrayRefU32Frag, isArrayAtU32Frag, isInsertionSortFrag,
   isArraySortSumFrag,
   isChachaBlockFrag, isSha256Frag, isChacha20EncryptFrag,
-  isAliasCondFrag, isAliasCond2Frag, isAliasBothFrag,
+  isAliasCondFrag, isAliasCond2Frag, isAliasBothFrag, isAliasObserveFrag,
   isStdVecSizeFrag, isStdVecIndexFrag, isStdVecIndex64Frag, isStdVecRangeCheckFrag,
   isStdVecAtFrag, isVecAtOneFrag, isVecAtSumFrag, isV64SizeFrag, isV64AtFrag,
   isVecPtAtXFrag, isVecPtAtYFrag, isIterDerefFrag, isIterNextDerefFrag,
@@ -627,6 +627,7 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isArrPt0XFrag f then ["p"]
     else if isCursorDerefFrag f then ["p", "k"]
     else if isCursorSumFrag f then ["p", "n"]
+    else if isCursorFillFrag f then ["p", "n", "v"]
     else if isArrayAtFrag f then ["a", "n"]
     else if isArrayRefU32Frag f then ["t", "n"]
     else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then ["a", "n"]
@@ -1021,6 +1022,7 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isArrPt0XFrag f then some ([barr8], some (.i 32)) else none,
     fun f => if isCursorDerefFrag f then some ([arri32, i64own], some (.i 32)) else none,
     fun f => if isCursorSumFrag f then some ([arri32, u64len], some (.i 32)) else none,
+    fun f => if isCursorFillFrag f then some ([marr32, u64len, len], some (.array (.u 32) 4096)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isStdVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f || isVecRangeSumFrag f then some ([vecObj], some (.i 32)) else none,
@@ -1035,6 +1037,7 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isAliasCondFrag f then some ([pinCell, pinCell, ownBool], none) else none,
     fun f => if isAliasCond2Frag f then some ([pinCell, pinCell, ownBool, ownBool], none) else none,
     fun f => if isAliasBothFrag f then some ([pinCell, pinCell], none) else none,
+    fun f => if isAliasObserveFrag f then some ([pinCell, pinCell], some (.i 32)) else none,
     -- Fixed `incr` sig: the caller-asserted (`noalias`) and bare
     -- (L-ptr, `unknown`-verdict) spellings lower identically to a
     -- `mutBorrow` `i32` with void return (the old gate pins no attr;

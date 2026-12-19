@@ -1,4 +1,4 @@
-# Circe — Overview (current state, 2026-12-11)
+# Circe — Overview (current state, 2026-12-19)
 
 CIR → Lean 4 verification pipeline for C and STL-free C++-lite,
 Aeneas-style: source → ClangIR (raw CIRGen) → pure, memory-free
@@ -6,7 +6,7 @@ Lean 4 via a verified emitter, with functional-correctness proofs
 as pure equations. The user-facing front end is now the
 compositional lowering (`Lower.lowerModule`, Steps 0–2.40 +
 cutover); the original `validateModule` gate remains as the
-dual-run test oracle. Gate green at 759/759 jobs, 204 spec stubs.
+dual-run test oracle. Gate green at 858/858 jobs, 232 spec stubs.
 
 No memory model, no separation logic in the common case. Out-of-subset
 input rejects loudly, never silently models memory. The admitted

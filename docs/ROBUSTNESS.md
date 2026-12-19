@@ -1,6 +1,6 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Gated baseline: accept 35/41, emit-reject 1, reject 5
+## Gated baseline: accept 37/43, emit-reject 1, reject 5
 
 (Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
 reject 7; widened by measured Phase 2 re-pins below to 20/30,
@@ -146,6 +146,42 @@ guarded element reads at 0 / 1 (new `.iterNextDeref`
 canonical at literal 1; short vectors abort loud). Corpus-
 only; baseline unchanged at 35/41._
 
+_Step 4.4 (2026-12-19): mutating cursor loop — `cursor_fill`
+(`for (q = p; q < p + n; ++q) *q = v;`) admits by
+functionalization to the checked index-write fold (new
+`.cursorFill` canonical, word-level `arrSet` discipline,
+the `scale` writer-loop precedent; length past the block
+is loud `OOB` at the offending write). No new
+`Value`/`CExpr` constructor: the 4.0a `ptrOff` pricing
+stays unforced — a returned interior pointer
+(`return p + k;`, probed this audit) stays `escapeReject`
+by design. Held-out `robust_cursor_fill` ACCEPT
+(= `cursor_fill`)._
+
+_Step 4.5 (2026-12-19): may-alias generalization —
+`alias_observe` (`p += 1; return q;`) admits as an
+open-contract `Func` over `pinnedCell` params; the
+returned word observes the store exactly under aliasing.
+Mem transfer case-splits natively
+(`memEvalStmt_aliasObserve_disjoint` / `_aliased` in
+`Circe.Transfer.Slice.WritersObserve`) — the Iris
+escalation trigger does not fire at this second shape.
+The loop-carried pair (`alias_loop`, probed) stays
+deferred: no pinned-cell loop-induction kit exists in
+`Mem`; priced in `docs/PHASE4-INVENTORY.md`. Held-out
+`robust_alias_observe` ACCEPT._
+
+_Step 4.6 (2026-12-19): byte-level spike —
+[SPIKES-PHASE4-2026-12.md](SPIKES-PHASE4-2026-12.md)
+prices the byte model from three probes (`memcpy` over a
+struct, `void*` round trip, union pun; all loud rejects
+today) and records a formal DEFER verdict: no consumer
+forces bytes, Path A (word-aligned memcpy fusion) and
+Path B (byte `Mem` milestone, ~460 transfer theorems in
+scope) are priced for re-entry. Phase 4 closes with 4b
+deferred-by-spike; baseline re-pinned accept 37/43,
+checks=115._
+
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,
@@ -205,13 +241,13 @@ count is pinned in the harness (`pinnedAccepts = 29`).
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=35/41 checks=110`
-(41 outcome pins + determinism checks on every accept +
+Suite verdict: `ROBUSTBASELINE-OK accept=37/43 checks=115`
+(43 outcome pins + determinism checks on every accept +
 base-identity checks + order-pair). The definition-order pair
 still emits byte-identical per-function text under reorder.
 
 Reading of the number: variations admit 11/11 end-to-end;
-unseen programs admit 24/25 (the stride-2 entry
+unseen programs admit 26/27 (the stride-2 entry
 emit-rejects by design; the 5 negatives reject loudly).
 Every held-out shape now has a fragment,
 canonicalisation, or a loud named reject — including the

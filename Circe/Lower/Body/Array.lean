@@ -26,6 +26,22 @@ def cursorSumEntryBody : CStmt :=
   (.seq cursorLoop
         (.return_ (.var "t"))))
 
+/-- Fused cursor fill loop body (mirrors `cursorFillBody`). -/
+def cursorFillLoopBody : CStmt :=
+  .seq (.arrSet "p" (.var "i") (.var "v"))
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- Fused cursor fill loop (mirrors `cursorFillWhile`). -/
+def cursorFillLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) cursorFillLoopBody
+
+/-- Fused `cursor_fill` entry body (mirrors
+    `cursorFillFunc`). -/
+def cursorFillEntryBody : CStmt :=
+  .seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq cursorFillLoop
+        (.return_ (.var "p")))
+
 /-- Fused `cursor_deref` body (mirrors `cursorDerefFunc`):
     checked read at the sign-preserving offset (Step 4.1;
     the generic stride record produces an ill-typed `.idx`

@@ -1114,6 +1114,26 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     triple-param near-misses fall to the generic fragment
     tail (`oracleParams` excludes the triple, so the verdict
     gate never sees them).
+28z. Write-then-observe admission (Step 4.5): `alias_observe`
+    (`int &` × 2 in, `i32` out, `*p += 1` then `return *q` —
+    the second may-alias composition beyond the guard
+    family of 28m/28y: the returned word observes the store
+    exactly when the pair aliases). Admission is an
+    open-contract `Func`: two `pinnedCell` `i32` params,
+    `i32` return, body `mstore p` then `return (mload q)`
+    (re-reading `q` after the store). Exact shape: `i32`
+    return, triple-bearing params, 3 allocas / 5 loads /
+    4 stores / 1 const / 1 `nsw` add, no `cir.if` /
+    `cir.scope` / `cir.for`, plus the single-run dataflow
+    pin (add reads and lands in cell 0, a load reads cell 1;
+    rejects wrong-const, wrapping-add, and cross-read
+    shapes). The rendered `_spec` takes a caller-supplied
+    `aliased` flag and answers `(p′, ret)`; Mem transfer
+    case-splits on the addresses natively
+    (`memEvalStmt_aliasObserve_disjoint` / `_aliased` —
+    the Iris escalation trigger does not fire). Both
+    verdicts admit byte-identical text (`unknown` and
+    `mayAlias` gated).
 29. `std::string_view` range-for sum (N7a): the `begin` iterator
     leaf (single `const&` with the single-reference triple,
     pointer-to-`s8` return, one `_M_str` projection, no stride) +
@@ -1495,6 +1515,15 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     Admission is by fused entry frags pinning the exact
     callee/op shapes; generic pointer arithmetic outside
     these shapes still rejects (`oobPossible`).
+    `cursor_fill` (Step 4.4: mutating cursor loop
+    `for (q = p; q < p + n; ++q) *q = v;` as the checked
+    index-write fold over the reified array, `.cursorFill`
+    canonical at word level — the `scale` writer-loop
+    precedent; length past the block is loud `OOB` at the
+    offending write). A returned interior pointer
+    (`return p + k;`) stays `escapeReject` (rule 6): the
+    functionalization covers dereference and write-through
+    cursors, not pointer values escaping the entry.
 
 ## Admitted CIR ops (raw CIRGen shape)
 

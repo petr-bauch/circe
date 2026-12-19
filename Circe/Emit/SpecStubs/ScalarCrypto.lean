@@ -243,6 +243,27 @@ def emitAliasBothSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1)).pretty == (repr t.2.2.2).pretty\n"
 
+/-- Spec stub for the `alias_observe` shape (Step 4.5):
+    write-then-observe over caller-aliased cells. -/
+def emitAliasObserveSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(int &p, int &q)` (`*p += 1; return *q;` over caller-aliased cells).\n"
+  ++ s!"    Base body reference: the checked add with the `q` re-read (cf. emitted `{name}_spec`). -/\n"
+  ++ s!"def {name}_spec_fwd (p q : BitVec 32) (aliased : Bool) : Result (BitVec 32 × BitVec 32) :=\n"
+  ++ "  match checkedAddI32 p 1 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok a => .ok (a, if aliased then a else q)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: disjoint and aliased observations plus `nsw` overflow. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 × BitVec 32 × Bool × Result (BitVec 32 × BitVec 32)) :=\n"
+  ++ "  [(10, 20, false, .ok (11, 20)), (10, 10, true, .ok (11, 11)), (0, 0, true, .ok (1, 1)), (0, 20, false, .ok (1, 20)), (0x7FFFFFFF, 0, false, .error .Overflow), (0x7FFFFFFF, 0x7FFFFFFF, true, .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1 t.2.2.1)).pretty == (repr t.2.2.2).pretty\n"
+
 /-- Spec stub for the 64-bit `add64` shape (S3b). -/
 def emitAdd64SpecText (name : String) : String :=
   emitSpecHeader

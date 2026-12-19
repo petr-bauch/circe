@@ -592,6 +592,25 @@ def emitCursorSumSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr (cursorSumFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `cursor_fill` shape (Step 4.4): the
+    checked prefix fill over the taken prefix. -/
+def emitCursorFillSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorFill\n\n"
+  ++ s!"/-- C++ signature: `void {name}(int32_t *p, size_t n, int32_t v)` (cursor loop fill).\n"
+  ++ s!"    Body reference: `cursorFillFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_cursorFill`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) (n : BitVec 64) (v : BitVec 32) : Result Value :=\n"
+  ++ "  cursorFillFwd l n v\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty prefix, full fill, length past the end. -/\n"
+  ++ s!"def {name}_spec_edges : List (((List (BitVec 32) × BitVec 64) × BitVec 32) × Result Value) :=\n"
+  ++ "  [((([1, 2, 3], 0), 9), .ok (.arr32 [1, 2, 3])), ((([1, 2, 3], 3), 9), .ok (.arr32 [9, 9, 9])), ((([1, 2, 3], 4), 9), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ "    (repr (cursorFillFwd t.1.1.1 t.1.1.2 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the `cursor_deref` shape (Step 4.1): the
     checked read at the sign-preserving offset. -/
 def emitCursorDerefSpecText (name : String) : String :=

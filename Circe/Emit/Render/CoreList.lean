@@ -161,6 +161,19 @@ def emitAliasBothText (name : String) : String :=
   ++ "      | .error e => .error e\n"
   ++ "      | .ok b => .ok (if aliased then (b, b) else (a, b))\n"
 
+/-- Render the `alias_observe` open-contract spec (write-
+    then-observe through a may-alias pair; the return
+    observes the store exactly under aliasing). -/
+def emitAliasObserveText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Open-contract spec of `{name}` (`*p += 1; return *q;` over caller-aliased cells).\n"
+  ++ s!"    Caller supplies `aliased`; answers `(p', ret)` with `ret` the observed `q` word. -/\n"
+  ++ s!"def {name}_spec (p q : BitVec 32) (aliased : Bool) : Result (BitVec 32 × BitVec 32) :=\n"
+  ++ "  match checkedAddI32 p 1 with\n"
+  ++ "  | .error e => .error e\n"
+  ++ "  | .ok a => .ok (a, if aliased then a else q)\n"
+
 /-- Render the `add64` forward definition (`add64_fwd`, S3b). -/
 def emitAdd64Text (name : String) : String :=
   emitHeader
@@ -622,6 +635,15 @@ def emitCursorSumText (name : String) : String :=
   ++ s!"/-- Pure translation of `{name}` (pointer-cursor loop sum). -/\n"
   ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
   ++ "  cursorSumFwd l n\n"
+
+/-- Render the `cursor_fill` forward definition (Step 4.4):
+    the checked prefix fill (`OOB` past the end). -/
+def emitCursorFillText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorFill\n\n"
+  ++ s!"/-- Pure translation of `{name}` (mutating pointer-cursor loop fill). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) (v : BitVec 32) : Result Value :=\n"
+  ++ "  cursorFillFwd l n v\n"
 
 /-- Render the `arr_pt0_x` forward definition: word `0` of
     the erased eight-word array (Step 3.7). -/

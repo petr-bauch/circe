@@ -69,7 +69,7 @@ structure Entry where
     per-entry pins imply this; the aggregate is the ROADMAP floor
     made explicit so a future corpus edit cannot silently lower
     it. -/
-def pinnedAccepts : Nat := 35
+def pinnedAccepts : Nat := 37
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -110,6 +110,8 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_find_first.cir", "robust_find_first", .noalias, .accept, .unseen, "tests/cir/find_first.cir", "find_first", .noalias⟩
   , ⟨"tests/robust/robust_do_while.cir", "robust_do_while", .noalias, .accept, .unseen, "tests/cir/sum_do.cir", "sum_do", .noalias⟩
   , ⟨"tests/robust/robust_switch_fall.cir", "robust_switch_fall", .unknown, .accept, .unseen, "tests/cir/switch_fall.cir", "switch_fall", .unknown⟩
+  , ⟨"tests/robust/robust_cursor_fill.cir", "_Z11fill_cursorPimi", .unknown, .accept, .unseen, "tests/cir/cursor_fill.cir", "_Z11cursor_fillPimi", .unknown⟩
+  , ⟨"tests/robust/robust_alias_observe.cir", "_Z13observe_aliasRiS_", .unknown, .accept, .unseen, "", "", .unknown⟩
     -- Negatives: defined pipeline behavior is rejection.
   , ⟨"tests/robust/robust_caller_unknown.cir", "robust_caller", .unknown, .reject, .negative, "", "", .unknown⟩
   , ⟨"tests/robust/robust_escape.cir", "robust_escape", .unknown, .reject, .negative, "", "", .unknown⟩

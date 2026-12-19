@@ -325,6 +325,17 @@ recipe is extended per new family in the same slices.
 
 ### Phase 4 — Memory-model generalization
 
+**Status: closed (2026-12-19).** 4a closed by
+functionalization through Step 4.4 (reads 4.1–4.3, mutating
+cursor writes 4.4; returned interior pointers stay
+`escapeReject` — no `ptrOff` value forced). May-alias
+generalized at Step 4.5 (`alias_observe`, native split; the
+loop-carried pair is priced-deferred in
+[PHASE4-INVENTORY.md](PHASE4-INVENTORY.md)). 4b deferred by
+spike ([SPIKES-PHASE4-2026-12.md](SPIKES-PHASE4-2026-12.md):
+word-aligned `memcpy` fusion priced as Path A, byte `Mem`
+as Path B; no consumer forces bytes today).
+
 This phase owns the model changes. Each step is gated on the
 previous step's transfer re-proofs staying green.
 

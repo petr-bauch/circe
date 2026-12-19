@@ -97,6 +97,7 @@ import Circe.Emit.ArrPt0
 import Circe.Emit.BagRef
 import Circe.Emit.CursorDeref
 import Circe.Emit.CursorSum
+import Circe.Emit.CursorFill
 import Circe.Emit.Guard
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
@@ -108,6 +109,7 @@ import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
 import Circe.Emit.AliasBoth
+import Circe.Emit.AliasObserve
 import Circe.Emit.Span
 import Circe.Emit.View
 import Circe.Emit.VecRead
@@ -133,6 +135,7 @@ theorem matchFrag_condPair : matchFrag condPairFunc = some .condPair := rfl
 theorem matchFrag_aliasCond : matchFrag aliasCondFunc = some .aliasCond := rfl
 theorem matchFrag_aliasCond2 : matchFrag aliasCond2Func = some .aliasCond2 := rfl
 theorem matchFrag_aliasBoth : matchFrag aliasBothFunc = some .aliasBoth := rfl
+theorem matchFrag_aliasObserve : matchFrag aliasObserveFunc = some .aliasObserve := rfl
 theorem matchFrag_add64 : matchFrag add64Func = some .add64 := rfl
 theorem matchFrag_addu64 : matchFrag addu64Func = some .addu64 := rfl
 theorem matchFrag_neg : matchFrag negFunc = some .neg := rfl
@@ -194,6 +197,7 @@ theorem matchFrag_guardDtorLeaf : matchFrag guardDtorLeafFunc = some .accDtor :=
 theorem matchFrag_guardGet : matchFrag guardGetFunc = some .guardGet := rfl
 theorem matchFrag_cursorDeref : matchFrag cursorDerefFunc = some .cursorDeref := rfl
 theorem matchFrag_cursorSum : matchFrag cursorSumFunc = some .cursorSum := rfl
+theorem matchFrag_cursorFill : matchFrag cursorFillFunc = some .cursorFill := rfl
 theorem matchFrag_accMoveCtor : matchFrag accMoveCtorFunc = some .accMoveCtor := rfl
 theorem matchFrag_moveAcc : matchFrag moveAccFunc = some .moveAcc := rfl
 theorem matchFrag_scopeEarly : matchFrag scopeEarlyFunc = some .scopeEarly := rfl

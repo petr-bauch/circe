@@ -83,6 +83,7 @@ import DiffVecLeak
 import DiffArrPt0X
 import DiffCursorDeref
 import DiffCursorSum
+import DiffCursorFill
 import DiffArrPtAt
 import DiffIterDeref
 import DiffGuard
@@ -104,6 +105,7 @@ import DiffCondPair
 import DiffAliasCond
 import DiffAliasCond2
 import DiffAliasBoth
+import DiffAliasObserve
 import DiffConc
 import DiffWrPair
 import DiffXorN
@@ -217,6 +219,7 @@ import GoldenReborrow34
 import GoldenArrPt0X
 import GoldenCursorDeref
 import GoldenCursorSum
+import GoldenCursorFill
 import GoldenArrPtAt
 import GoldenIterDeref
 import GoldenGuard
@@ -232,6 +235,7 @@ import GoldenCondPair
 import GoldenAliasCond
 import GoldenAliasCond2
 import GoldenAliasBoth
+import GoldenAliasObserve
 import GoldenWrPair
 import GoldenXorN
 import GoldenChacha
@@ -504,6 +508,7 @@ def nativeBuilds : List (String × List String × String) :=
    ("c++", ["tests/cpp/guard_get.cpp", "tests/diff/driver_guard.cpp"], bin "circe_guard_native"),
    ("c++", ["tests/cpp/cursor_deref.cpp", "tests/diff/driver_cursor_deref.cpp"], bin "circe_cursor_deref_native"),
    ("c++", ["tests/cpp/cursor_sum.cpp", "tests/diff/driver_cursor_sum.cpp"], bin "circe_cursor_sum_native"),
+   ("c++", ["tests/cpp/cursor_fill.cpp", "tests/diff/driver_cursor_fill.cpp"], bin "circe_cursor_fill_native"),
    ("c++", ["tests/cpp/arr_pt_at.cpp", "tests/diff/driver_arr_pt_at.cpp"], bin "circe_arr_pt_at_native"),
    ("c++", ["tests/cpp/iter_deref.cpp", "tests/diff/driver_iter_deref.cpp"], bin "circe_iter_deref_native"),
    ("c++", ["tests/cpp/arr_pt0_x.cpp", "tests/diff/driver_arr_pt0_x.cpp"], bin "circe_arr_pt0_x_native"),
@@ -560,6 +565,7 @@ def nativeBuilds : List (String × List String × String) :=
    ("c++", ["tests/cpp/alias_cond.cpp", "tests/diff/driver_alias_cond.cpp"], bin "circe_alias_cond_native"),
    ("c++", ["tests/cpp/alias_cond2.cpp", "tests/diff/driver_alias_cond2.cpp"], bin "circe_alias_cond2_native"),
    ("c++", ["tests/cpp/alias_both.cpp", "tests/diff/driver_alias_both.cpp"], bin "circe_alias_both_native"),
+   ("c++", ["tests/cpp/alias_observe.cpp", "tests/diff/driver_alias_observe.cpp"], bin "circe_alias_observe_native"),
    ("cc", ["tests/c/conc_incr_guarded.c", "tests/c/conc_incr_racy.c", "tests/diff/driver_conc_counter.c"], bin "circe_conc_native")]
 
 /-- Golden pairs `(tests/golden/X, out/X)`: every `diff -u` in `check.sh`. -/
@@ -812,6 +818,8 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/AliasCond2_Spec.lean", "out/AliasCond2_Spec.lean"),
    ("tests/golden/AliasBoth.lean", "out/AliasBoth.lean"),
    ("tests/golden/AliasBoth_Spec.lean", "out/AliasBoth_Spec.lean"),
+   ("tests/golden/AliasObserve.lean", "out/AliasObserve.lean"),
+   ("tests/golden/AliasObserve_Spec.lean", "out/AliasObserve_Spec.lean"),
    ("tests/golden/OverloadAdd.lean", "out/OverloadAdd.lean"),
    ("tests/golden/Add3.lean", "out/Add3.lean"),
    ("tests/golden/UseAdd.lean", "out/UseAdd.lean"),
@@ -904,6 +912,8 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/CursorDeref_Spec.lean", "out/CursorDeref_Spec.lean"),
    ("tests/golden/CursorSum.lean", "out/CursorSum.lean"),
    ("tests/golden/CursorSum_Spec.lean", "out/CursorSum_Spec.lean"),
+   ("tests/golden/CursorFill.lean", "out/CursorFill.lean"),
+   ("tests/golden/CursorFill_Spec.lean", "out/CursorFill_Spec.lean"),
    ("tests/golden/IterDeref.lean", "out/IterDeref.lean"),
    ("tests/golden/IterDeref_Spec.lean", "out/IterDeref_Spec.lean"),
    ("tests/golden/IterNextDeref.lean", "out/IterNextDeref.lean"),
@@ -1123,6 +1133,7 @@ def emittedTypechecks : List String :=
    "out/GuardGet.lean",
    "out/CursorDeref.lean",
    "out/CursorSum.lean",
+   "out/CursorFill.lean",
    "out/IterDeref.lean",
    "out/IterNextDeref.lean",
    "out/ArrPtAtX.lean",
@@ -1181,6 +1192,7 @@ def contentAsserts : List (String × List (String × String)) :=
      ("out/AliasCond2_Spec.lean", "_Z11alias_cond2RiS_bb_spec_check"),
      ("out/AliasBoth.lean", "let qb := if aliased then a else q"),
      ("out/AliasBoth_Spec.lean", "_Z10alias_bothRiS__spec_check"),
+     ("out/AliasObserve_Spec.lean", "_Z13alias_observeRiS__spec_check"),
      ("out/Choose.lean", ".ok (if b then x else y)"),
      ("out/Choose.lean", ".ok (if b then (ret, y) else (x, ret))"),
      ("out/SumArray.lean", "prefixSumU32 a.val a.val.length"),
@@ -1842,6 +1854,7 @@ def contentAsserts : List (String × List (String × String)) :=
      ("Circe/Emit/Guard.lean", "theorem evalProgFunc_guardGet"),
      ("Circe/Emit/CursorDeref.lean", "theorem evalFuncFuel_cursorDeref"),
      ("Circe/Emit/CursorSum.lean", "theorem evalFuncFuel_cursorSum"),
+     ("Circe/Emit/CursorFill.lean", "theorem evalFuncFuel_cursorFill"),
      ("Circe/Emit/VecRead.lean", "theorem stdVecWhile_correct"),
      ("Circe/Emit/VecRead.lean", "theorem evalFuncFuel_stdVecIndex"),
      ("Circe/Transfer/Slice/Span.lean", "theorem memEvalFuncFuel_stdVecReadSum"),
@@ -1869,6 +1882,7 @@ def contentAsserts : List (String × List (String × String)) :=
      ("out/GuardGet.lean", "_Z9guard_geti_fwd"),
      ("out/CursorDeref.lean", "_Z12cursor_derefPKil_fwd"),
      ("out/CursorSum.lean", "_Z10cursor_sumPKim_fwd"),
+     ("out/CursorFill.lean", "_Z11cursor_fillPimi_fwd"),
      ("tests/golden/VecSize.lean", "_ZNKSt6vectorIiSaIiEE4sizeEv_fwd")]),
    ("vec-at",
     [("Circe/Emit/VecAt.lean", "theorem evalFuncFuel_stdVecRangeCheck"),
@@ -2798,6 +2812,9 @@ def contentAsserts : List (String × List (String × String)) :=
      ("Circe/CondFrame.lean", "theorem condExec3_invert_aliased"),
      ("Circe/CondFrame.lean", "theorem aliasCaller_both_split"),
      ("Circe/Transfer/Slice/WritersBoth.lean", "theorem memEvalStmt_aliasBoth_disjoint"),
+     ("Circe/Emit/AliasObserve.lean", "def aliasObserveFunc"),
+     ("Circe/Transfer/Slice/WritersObserve.lean", "theorem memEvalStmt_aliasObserve_disjoint"),
+     ("Circe/Transfer/Slice/WritersObserve.lean", "theorem memEvalStmt_aliasObserve_aliased"),
      ("Circe/Transfer/Slice/WritersBoth.lean", "theorem memEvalStmt_aliasBoth_aliased"),
      ("out/AliasBoth.lean", "_Z10alias_bothRiS__spec"),
      ("tests/golden/AliasBoth.lean", "_Z10alias_bothRiS__spec"),
@@ -3037,8 +3054,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 230 then
-    throw (IO.userError s!"expected 230 spec stubs, found {stubs.length}")
+  if stubs.length != 232 then
+    throw (IO.userError s!"expected 232 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -3113,6 +3130,7 @@ def diffSuites (trials : String) : List Job :=
    ("diff-guard", DiffGuard.main [bin "circe_guard_native", trials]),
    ("diff-cursor", DiffCursorDeref.main [bin "circe_cursor_deref_native", trials]),
    ("diff-cursorsum", DiffCursorSum.main [bin "circe_cursor_sum_native", trials]),
+   ("diff-cursorfill", DiffCursorFill.main [bin "circe_cursor_fill_native", trials]),
    ("diff-arrpt", DiffArrPtAt.main [bin "circe_arr_pt_at_native", trials]),
    ("diff-iter", DiffIterDeref.main [bin "circe_iter_deref_native", trials]),
    ("diff-vecat", DiffVecAt.main [bin "circe_vec_at_native", trials]),
@@ -3147,6 +3165,7 @@ def diffSuites (trials : String) : List Job :=
    ("diff-aliascond", DiffAliasCond.main [bin "circe_alias_cond_native", trials]),
    ("diff-aliascond2", DiffAliasCond2.main [bin "circe_alias_cond2_native", trials]),
    ("diff-aliasboth", DiffAliasBoth.main [bin "circe_alias_both_native", trials]),
+   ("diff-aliasobserve", DiffAliasObserve.main [bin "circe_alias_observe_native", trials]),
    ("diff-conc", DiffConc.main [bin "circe_conc_native", trials]),
    ("diff-reserve", DiffReserve.main [bin "circe_vec_reserve_native", trials]),
    ("diff-insert", DiffInsert.main [bin "circe_vec_insert_native", trials]),
@@ -3202,6 +3221,7 @@ def checkSuites : List Job :=
    ("golden-guard", GoldenGuard.main),
    ("golden-cursor", GoldenCursorDeref.main),
    ("golden-cursorsum", GoldenCursorSum.main),
+   ("golden-cursorfill", GoldenCursorFill.main),
    ("golden-arrpt", GoldenArrPtAt.main),
    ("golden-iter", GoldenIterDeref.main),
    ("golden-vecat", GoldenVecAt.main),
@@ -3267,6 +3287,7 @@ def checkSuites : List Job :=
    ("golden-aliascond", GoldenAliasCond.main),
    ("golden-aliascond2", GoldenAliasCond2.main),
    ("golden-aliasboth", GoldenAliasBoth.main),
+   ("golden-aliasobserve", GoldenAliasObserve.main),
    ("golden-conc", GoldenConc.main),
    ("golden-vecgrow", GoldenVecGrow.main),
    ("golden-readonly", GoldenReadOnly.main),
@@ -3323,19 +3344,19 @@ def suiteModules : List String :=
   ["DerivedNoalias", "DiffAcc", "DiffArith", "DiffBox", "DiffCalls", "DiffFlow",
    "DiffMethod", "DiffMove", "DiffNorestrict", "DiffOptional", "DiffOverload", "DiffPhase3", "DiffPhase4", "DiffSpan", "DiffStruct", "DiffSumTwo", "DiffCountEq", "DiffScale", "DiffMax", "DiffAbs", "DiffClamp", "DiffSwitchCalc", "DiffSumBreak", "DiffSrem", "DiffGcd", "DiffAddI8", "DiffSumContinue", "DiffFindFirst", "DiffSumDo", "DiffSwitchFall", "DiffStructTriple", "DiffBagRef", "DiffTwiceSum", "DiffVec64Size", "DiffVec64At",
    "DiffTadd",
-   "DiffVec", "DiffVec2", "DiffVec64", "DiffVecLeak", "DiffVecRealloc", "DiffCursorDeref", "DiffCursorSum", "DiffArrPtAt", "DiffIterDeref", "DiffGuard", "DiffPair2", "DiffVecPtAt", "DiffArrPt0X", "DiffVecRangeSum", "DiffVecRead", "DiffVecAt", "DiffVecAtSum", "DiffVecMarkCount", "DiffVecMarkCountC", "DiffVecMatAt", "DiffVecStackPush", "DiffVecDfs", "DiffVecBfs", "DiffVecDijkstra", "DiffVecDfsGrow", "DiffVecKadane", "DiffVecBinarySearch", "DiffVecTwoSum", "DiffVecAtSet", "DiffVecMergeInto", "DiffVecTransformAdd", "DiffVecPartition", "DiffVecSelectionSort", "DiffVecMergeSort", "DiffVecQuicksort", "DiffVecHeapSort", "DiffVecReverse", "DiffVecSegReverse", "DiffVecRotate", "DiffVecListRev",
+   "DiffVec", "DiffVec2", "DiffVec64", "DiffVecLeak", "DiffVecRealloc", "DiffCursorDeref", "DiffCursorSum", "DiffCursorFill", "DiffArrPtAt", "DiffIterDeref", "DiffGuard", "DiffPair2", "DiffVecPtAt", "DiffArrPt0X", "DiffVecRangeSum", "DiffVecRead", "DiffVecAt", "DiffVecAtSum", "DiffVecMarkCount", "DiffVecMarkCountC", "DiffVecMatAt", "DiffVecStackPush", "DiffVecDfs", "DiffVecBfs", "DiffVecDijkstra", "DiffVecDfsGrow", "DiffVecKadane", "DiffVecBinarySearch", "DiffVecTwoSum", "DiffVecAtSet", "DiffVecMergeInto", "DiffVecTransformAdd", "DiffVecPartition", "DiffVecSelectionSort", "DiffVecMergeSort", "DiffVecQuicksort", "DiffVecHeapSort", "DiffVecReverse", "DiffVecSegReverse", "DiffVecRotate", "DiffVecListRev",
    "DiffView", "DiffIniLookup", "DiffIniMulti", "DiffIniMain", "DiffReserve", "DiffInsert", "DiffErase", "DiffSort", "DiffWidth", "DiffXorN", "DiffQr", "DiffChacha", "DiffChacha20Encrypt", "DiffSha", "DiffOverload", "DiffArray",
    "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenCaller", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
-   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenCountEq", "GoldenScale", "GoldenMax", "GoldenAbs", "GoldenClamp", "GoldenSwitchCalc", "GoldenSumBreak", "GoldenSrem", "GoldenGcd", "GoldenAddI8", "GoldenSumContinue", "GoldenFindFirst", "GoldenSumDo", "GoldenSwitchFall", "GoldenStructTriple", "GoldenBagRef", "GoldenTwiceSum", "GoldenVec64Size", "GoldenVec64At", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenCursorDeref", "GoldenCursorSum", "GoldenArrPtAt", "GoldenIterDeref", "GoldenGuard", "GoldenPair2", "GoldenVecPtAt", "GoldenArrPt0X", "GoldenVecRangeSum", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDijkstra", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
+   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenCountEq", "GoldenScale", "GoldenMax", "GoldenAbs", "GoldenClamp", "GoldenSwitchCalc", "GoldenSumBreak", "GoldenSrem", "GoldenGcd", "GoldenAddI8", "GoldenSumContinue", "GoldenFindFirst", "GoldenSumDo", "GoldenSwitchFall", "GoldenStructTriple", "GoldenBagRef", "GoldenTwiceSum", "GoldenVec64Size", "GoldenVec64At", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenCursorDeref", "GoldenCursorSum", "GoldenCursorFill", "GoldenArrPtAt", "GoldenIterDeref", "GoldenGuard", "GoldenPair2", "GoldenVecPtAt", "GoldenArrPt0X", "GoldenVecRangeSum", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDijkstra", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
    "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "GoldenSlice", "RobustBaseline", "CirParity", "LowerParity", "Phase1Mutants", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",
    "CondPairGate", "GoldenCondPair", "DiffCondPair",
    "AliasCondGate", "GoldenAliasCond", "DiffAliasCond",
    "AliasCond2Gate", "GoldenAliasCond2", "DiffAliasCond2",
-   "AliasBothGate", "GoldenAliasBoth", "DiffAliasBoth", "DiffConc",
+   "AliasBothGate", "GoldenAliasBoth", "DiffAliasBoth", "DiffAliasObserve", "GoldenAliasObserve", "DiffAliasObserve", "DiffConc",
    "GoldenConc",
    "HoareGallery",
    "LoopOobGallery",

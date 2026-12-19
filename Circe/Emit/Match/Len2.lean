@@ -92,6 +92,7 @@ import Circe.Emit.ArrPt0
 import Circe.Emit.BagRef
 import Circe.Emit.CursorDeref
 import Circe.Emit.CursorSum
+import Circe.Emit.CursorFill
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -102,6 +103,7 @@ import Circe.Emit.CondPair
 import Circe.Emit.AliasCond
 import Circe.Emit.AliasCond2
 import Circe.Emit.AliasBoth
+import Circe.Emit.AliasObserve
 import Circe.Emit.Span
 import Circe.Emit.View
 import Circe.Emit.VecRead
@@ -177,9 +179,23 @@ def matchFragLen2 : Func → Option FragKind
         w6 == BitVec.ofNat 32 0 then
       some .aliasBoth
     else none
-  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩], _,
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩], .void,
       .seq first rest⟩ =>
     if isAliasBothBody first rest then some .aliasBoth else none
+    -- Generic spelling (Step 1.7): temp-let load form; twin.
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩,
+        ⟨"q", .i 32, .pinnedCell⟩],
+      .i 32,
+      (.seq (.let_ "t" (.i 32) (.mload "p" (.lit (.u64 w0)))) (.seq (.mstore "p" (.lit (.u64 w1)) (.add (.var "t") (.lit (.i32 w2)))) (.return_ (.mload "q" (.lit (.u64 w3))))))⟩ =>
+    if w0 == BitVec.ofNat 64 0 &&
+        w1 == BitVec.ofNat 64 0 &&
+        w2 == BitVec.ofNat 32 1 &&
+        w3 == BitVec.ofNat 64 0 then
+      some .aliasObserve
+    else none
+  | ⟨_, [⟨"p", .i 32, .pinnedCell⟩, ⟨"q", .i 32, .pinnedCell⟩], .i 32,
+      .seq first rest⟩ =>
+    if isAliasObserveBody first rest then some .aliasObserve else none
   | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
          ⟨"n", .u 32, .owned⟩], _,
       .seq (.let_ "s" _ (.lit (.u32 s0)))
@@ -348,6 +364,19 @@ def matchFragLen2 : Func → Option FragKind
     if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
         one == BitVec.ofNat 64 1 then
       some .cursorSum
+    else none
+  | ⟨_, [⟨"p", .array (.u 32) 4096, .mutBorrow 0⟩,
+         ⟨"n", .u 64, .owned⟩,
+         ⟨"v", .u 32, .owned⟩], .array (.u 32) 4096,
+      .seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.arrSet "p" (.var "i") (.var "v"))
+                (.assign "i"
+                  (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "p")))⟩ =>
+    if i0 == BitVec.ofNat 64 0 &&
+        one == BitVec.ofNat 64 1 then
+      some .cursorFill
     else none
   | ⟨_, [⟨"a", .array (.i 32) 4, .sharedBorrow⟩,
          ⟨"n", .u 64, .owned⟩], _,

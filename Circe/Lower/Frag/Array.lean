@@ -212,6 +212,35 @@ def isCursorSumFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_element"
   | _ => false
 
+/-- Mutating pointer-cursor loop fill (Step 4.4): bare
+    `i32*` + `u64` length + `i32` fill word, void return,
+    one `cir.for` whose cond compares the cursor against
+    `p + n` (two `cir.ptr_stride` sites: bound + step),
+    no `nsw` add, no calls. Fuses to the checked
+    index-write fold (`.cursorFill`), the `scale`
+    writer-loop precedent at word level. -/
+def isCursorFillFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, n, v] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype &&
+    (match ptrInner p.ctype with | some inner => isI32 inner | none => false) &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isI32 v.ctype && !isPtrType v.ctype &&
+    f.sig.ret == "" &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.ptr_stride" == 2 &&
+    f.countOp "cir.cmp" == 1 &&
+    !hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
 /-- `operator[]` single-delegation entry: single `const&` to the
     `std::array<int, 4>` object with the single-reference triple,
     `u64` index, pointer-to-`i32` return, exactly one call site to

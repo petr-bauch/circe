@@ -231,6 +231,77 @@ def isAliasCond2Frag (f : CirFunc) : Bool :=
   | _ => false) &&
   condPair2DataflowAST f
 
+/-- Single-run dataflow pin for `alias_observe`: exactly one
+    `1`-const and one `nsw` add; the add reads its own cell
+    (arg 0), its result lands in that same cell, and some
+    load reads the second cell (arg 1). Cross-read and
+    swapped-cell near-misses fail exactly one conjunct. -/
+def observeDataflowAST (f : CirFunc) : Bool :=
+  match intConsts f "1", f.allOps.filter isNswAdd with
+  | [k1], [a1] =>
+    (match k1.result, a1.result, headPctToks a1.head with
+    | some c, some d, [e, k'] =>
+      k' == c &&
+      (match chaseAlloca 8 f e with
+       | some m => allocaArgIdxAST f m == some 0
+       | none => false) &&
+      (match f.allOps.filter (fun op => op.name == "cir.store") with
+       | stores => stores.any fun s =>
+         (match headPctToks s.head with
+          | [v, _] => v == d
+          | _ => false) &&
+         (match storeCellAllocaAST f s with
+          | some m => allocaArgIdxAST f m == some 0
+          | none => false))
+    | _, _, _ => false) &&
+    f.allOps.any fun op =>
+      op.name == "cir.load" &&
+      (match headPctToks op.head with
+       | [src] => (chaseAlloca 8 f src).bind (allocaArgIdxAST f) == some 1
+       | _ => false)
+  | _, _ => false
+
+/-- `alias_observe`: two single-reference-triple `i32`
+    writers, `i32` return, one unconditional writer run
+    on the first cell followed by a read of the second
+    cell as the return value (Step 4.5 open contract —
+    no verdict demanded). -/
+def isAliasObserveFrag (f : CirFunc) : Bool :=
+  f.sig.ret != "" &&
+  isI32 f.sig.ret &&
+  f.countOp "cir.alloca" == 3 &&
+  f.countOp "cir.store" == 4 &&
+  List.countP isArgInitStore f.allOps == 2 &&
+  f.countOp "cir.load" == 5 &&
+  f.countOp "cir.const" == 1 &&
+  List.countP isNswAdd f.allOps == 1 &&
+  arithOpCountAST f == 1 &&
+  f.countOp "cir.call" == 0 &&
+  f.countOp "cir.cmp" == 0 &&
+  f.countOp "cir.for" == 0 &&
+  f.countOp "cir.if" == 0 &&
+  f.countOp "cir.scope" == 0 &&
+  !f.allNames.contains "cir.cleanup" &&
+  !f.allNames.contains "cir.trap" &&
+  !f.allNames.contains "cir.get_global" &&
+  !f.allNames.contains "cir.ptr_stride" &&
+  !f.allNames.contains "cir.get_member" &&
+  !f.allNames.contains "cir.ternary" &&
+  !f.allNames.contains "cir.while" &&
+  !f.allNames.contains "cir.switch" &&
+  !f.allNames.contains "cir.cond_br" &&
+  noBCSwitchAST f &&
+  !hasNonHeapCallAST f &&
+  (match f.sig.params with
+  | [p, q] =>
+    p.singleRef && q.singleRef &&
+    isPtrType p.ctype && isPtrType q.ctype &&
+    (match ptrInner p.ctype, ptrInner q.ctype with
+     | some i, some j => isI32 i && isI32 j
+     | _, _ => false)
+  | _ => false) &&
+  observeDataflowAST f
+
 /-- `alias_both`: two single-reference-triple `i32` writers, `void`
     return, two unconditional writer runs (no `cir.if`). Mirrors
     `structuralAliasBoth` plus the unconditional

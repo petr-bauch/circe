@@ -100,6 +100,7 @@ def main : IO Unit := do
   let aliasCond ← emitOrDie aliasCondFunc
   let aliasCond2 ← emitOrDie aliasCond2Func
   let aliasBoth ← emitOrDie aliasBothFunc
+  let aliasObserve ← emitOrDie aliasObserveFunc
   let choose ← emitOrDie chooseFunc
   let sum ← emitOrDie sumFunc
   let sumNr ← emitOrDie { sumFunc with name := "sum_norestrict" }
@@ -136,6 +137,7 @@ def main : IO Unit := do
   let guardGet ← emitOrDie guardGetFunc
   let cursorDeref ← emitOrDie cursorDerefFunc
   let cursorSum ← emitOrDie cursorSumFunc
+  let cursorFill ← emitOrDie cursorFillFunc
   let boxThrough ← emitOrDie boxThroughFunc
   let nested ← emitOrDie nestedFunc
   let skip ← emitOrDie skipFunc
@@ -330,6 +332,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AliasCond.lean" aliasCond.forward
   IO.FS.writeFile "out/AliasCond2.lean" aliasCond2.forward
   IO.FS.writeFile "out/AliasBoth.lean" aliasBoth.forward
+  IO.FS.writeFile "out/AliasObserve.lean" aliasObserve.forward
   IO.FS.writeFile "out/Choose.lean" (emitFileText (.ok choose))
   IO.FS.writeFile "out/SumArray.lean" (emitFileText (.ok sum))
   IO.FS.writeFile "out/SumNorestrict.lean" (emitFileText (.ok sumNr))
@@ -366,6 +369,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/GuardGet.lean" (emitFileText (.ok guardGet))
   IO.FS.writeFile "out/CursorDeref.lean" (emitFileText (.ok cursorDeref))
   IO.FS.writeFile "out/CursorSum.lean" (emitFileText (.ok cursorSum))
+  IO.FS.writeFile "out/CursorFill.lean" (emitFileText (.ok cursorFill))
   IO.FS.writeFile "out/BoxThrough.lean" (emitFileText (.ok boxThrough))
   IO.FS.writeFile "out/NestedSum.lean" (emitFileText (.ok nested))
   IO.FS.writeFile "out/SkipSum.lean" (emitFileText (.ok skip))
@@ -560,6 +564,7 @@ def main : IO Unit := do
   let aliasCondSpec ← specOrDie aliasCondFunc
   let aliasCond2Spec ← specOrDie aliasCond2Func
   let aliasBothSpec ← specOrDie aliasBothFunc
+  let aliasObserveSpec ← specOrDie aliasObserveFunc
   let chooseSpec ← specOrDie chooseFunc
   let sumSpec ← specOrDie sumFunc
   let sumNrSpec ← specOrDie { sumFunc with name := "sum_norestrict" }
@@ -596,6 +601,7 @@ def main : IO Unit := do
   let guardGetSpec ← specOrDie guardGetFunc
   let cursorDerefSpec ← specOrDie cursorDerefFunc
   let cursorSumSpec ← specOrDie cursorSumFunc
+  let cursorFillSpec ← specOrDie cursorFillFunc
   let boxThroughSpec ← specOrDie boxThroughFunc
   let nestedSpec ← specOrDie nestedFunc
   let skipSpec ← specOrDie skipFunc
@@ -790,6 +796,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AliasCond_Spec.lean" aliasCondSpec
   IO.FS.writeFile "out/AliasCond2_Spec.lean" aliasCond2Spec
   IO.FS.writeFile "out/AliasBoth_Spec.lean" aliasBothSpec
+  IO.FS.writeFile "out/AliasObserve_Spec.lean" aliasObserveSpec
   IO.FS.writeFile "out/Choose_Spec.lean" chooseSpec
   IO.FS.writeFile "out/SumArray_Spec.lean" sumSpec
   IO.FS.writeFile "out/SumNorestrict_Spec.lean" sumNrSpec
@@ -826,6 +833,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/GuardGet_Spec.lean" guardGetSpec
   IO.FS.writeFile "out/CursorDeref_Spec.lean" cursorDerefSpec
   IO.FS.writeFile "out/CursorSum_Spec.lean" cursorSumSpec
+  IO.FS.writeFile "out/CursorFill_Spec.lean" cursorFillSpec
   IO.FS.writeFile "out/BoxThrough_Spec.lean" boxThroughSpec
   IO.FS.writeFile "out/NestedSum_Spec.lean" nestedSpec
   IO.FS.writeFile "out/SkipSum_Spec.lean" skipSpec

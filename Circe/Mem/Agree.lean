@@ -186,6 +186,17 @@ theorem bindMemArgs_aliasBoth (p q : BitVec 32) :
         [("p", 1, 1), ("q", 0, 0)]) := by
   rfl
 
+/-- Two-param entry (`alias_observe`: two pinned writers,
+    `i32` return — the pins match the disjoint pair). -/
+theorem bindMemArgs_aliasObserve (p q : BitVec 32) :
+    bindMemArgs [{ name := "p", ty := .i 32, role := .pinnedCell },
+      { name := "q", ty := .i 32, role := .pinnedCell }]
+      [.i32 p, .i32 q] emptyMem =
+      some ([("p", .i32 p), ("q", .i32 q)],
+        ⟨2, [(1, ⟨1, true, [p]⟩), (0, ⟨0, true, [q]⟩)], []⟩,
+        [("p", 1, 1), ("q", 0, 0)]) := by
+  rfl
+
 /-- Pin lookups for the disjoint pair. -/
 theorem pinnedCell_pair_lookup :
     layoutLookup [("p", 1, 1), ("q", 0, 0)] "p" = some (1, 1) ∧
