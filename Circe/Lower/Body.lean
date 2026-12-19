@@ -2287,6 +2287,12 @@ def fusedEntryTable : List (CirFunc → Option (CStmt × CType)) := [
   fun f => if isVecPtAtXFrag f then some (vecPtAtXEntryBody, .i 32) else none,
   fun f => if isVecPtAtYFrag f then some (vecPtAtYEntryBody, .i 32) else none,
   fun f => if isArrPt0XFrag f then some (arrPt0XEntryBody, .i 32) else none,
+  fun f => if isCursorDerefFrag f then some (cursorDerefEntryBody, .i 32) else none,
+  fun f => if isCursorSumFrag f then some (cursorSumEntryBody, .i 32) else none,
+  fun f => if isArrPtAtXFrag f then some (vecPtAtXEntryBody, .i 32) else none,
+  fun f => if isArrPtAtYFrag f then some (vecPtAtYEntryBody, .i 32) else none,
+  fun f => if isIterDerefFrag f then some (vecAtOneEntryBody, .i 32) else none,
+  fun f => if isIterNextDerefFrag f then some (iterNextEntryBody, .i 32) else none,
 ]
 
 /-- Lower a body to its returned statement and type. `params` come

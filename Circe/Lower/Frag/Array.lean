@@ -105,6 +105,113 @@ def isArrPt0XFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.ptr_stride"
   | _ => false
 
+/-- Interior-pointer dereference exemplar (Step 4.1):
+    bare `const i32*` + `i64` offset, `i32` return, one
+    `cir.ptr_stride` + load, no calls/control/heap. The
+    pointer functionalizes to the checked array read at
+    the (sign-bit-preserving) offset (see the Step 4.0a
+    spike: no new pointer value is forced by this shape). -/
+def isCursorDerefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, k] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype &&
+    (match ptrInner p.ctype with | some inner => isI32 inner | none => false) &&
+    isI64 k.ctype && !isPtrType k.ctype &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.ptr_stride" == 1 &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !containsSubstr (renderNormFunc f) "cir.add nsw" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
+/-- Raw-pointer struct-element read, field `x` (Step 4.3):
+    bare `const Pt*` + `u64` index, `i32` return, one
+    `cir.ptr_stride`, one `get_member` at index `0`, no
+    calls/control. Fuses to the flattened-word read
+    (`vecPtAtXEntryBody` over the `.stdVecVal` words). -/
+def isArrPtAtXFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, k] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype &&
+    (match ptrInner p.ctype with | some inner => inner == "!rec_Pt" | none => false) &&
+    isU64 k.ctype && !isPtrType k.ctype &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.ptr_stride" == 1 &&
+    f.countOp "cir.get_member" == 1 &&
+    getMemberIdxCount f 0 == 1 &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
+/-- Raw-pointer struct-element read, field `y` (Step 4.3):
+    as `isArrPtAtXFrag` with `get_member` at index `1`. -/
+def isArrPtAtYFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, k] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype &&
+    (match ptrInner p.ctype with | some inner => inner == "!rec_Pt" | none => false) &&
+    isU64 k.ctype && !isPtrType k.ctype &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.ptr_stride" == 1 &&
+    f.countOp "cir.get_member" == 1 &&
+    getMemberIdxCount f 1 == 1 &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
+/-- Pointer-cursor loop sum (Step 4.3 probe): bare
+    `const i32*` + `u64` length, `i32` return, one
+    `cir.for` whose cond compares the cursor against
+    `p + n` (two `cir.ptr_stride` sites: bound + step),
+    one `nsw` accumulation add, no calls. Whether the
+    generic machine functionalizes the carried cursor
+    to an index is probed at admission time. -/
+def isCursorSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p, n] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype &&
+    (match ptrInner p.ctype with | some inner => isI32 inner | none => false) &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.for" == 1 &&
+    f.countOp "cir.ptr_stride" == 2 &&
+    f.countOp "cir.cmp" == 1 &&
+    hasNswAdd f &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
 /-- `operator[]` single-delegation entry: single `const&` to the
     `std::array<int, 4>` object with the single-reference triple,
     `u64` index, pointer-to-`i32` return, exactly one call site to

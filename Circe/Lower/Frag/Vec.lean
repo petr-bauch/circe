@@ -173,6 +173,58 @@ def isV64AtFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+/-- Iterator-dereference entries (Step 4.3): single-ref
+    `vector<i32>` (const), `i32` return, the
+    begin/de callee chain (plus `pp` for the
+    advanced form), no `ptr_stride`/`get_member` in the
+    entry itself. The entries fuse to the guarded
+    element reads (`vecAtOneEntryBody` / the lit-`1`
+    twin). -/
+def isIterDerefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE5beginEv" &&
+    callsFuncAST f "_ZNK9__gnu_cxx17__normal_iteratorIPKiSt6vectorIiSaIiEEEdeEv" &&
+    f.countOp "cir.call" == 2 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
+/-- Advanced-iterator dereference entry (Step 4.3): as
+    `isIterDerefFrag` with the extra `operator++` call. -/
+def isIterNextDerefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [v] =>
+    noBCSwitchAST f &&
+    isPtrType v.ctype && v.singleRef && isStdVectorTypeAST v.ctype &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNKSt6vectorIiSaIiEE5beginEv" &&
+    callsFuncAST f "_ZN9__gnu_cxx17__normal_iteratorIPKiSt6vectorIiSaIiEEEppEv" &&
+    callsFuncAST f "_ZNK9__gnu_cxx17__normal_iteratorIPKiSt6vectorIiSaIiEEEdeEv" &&
+    f.countOp "cir.call" == 3 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member" &&
+    !f.allNames.contains "cir.get_element"
+  | _ => false
+
 /-- Single-delegation struct-element `operator[]` entry,
     field `x` (Step 3.7): single-ref `vector<Pt>` + `u64`
     index, exactly one call to the `operator[]` leaf, one

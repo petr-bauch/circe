@@ -79,7 +79,7 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isClsBreakFrag, isBoxThroughFrag,
   isSumFrag, isSumBreakFrag, isSumContinueFrag, isFindFirstFrag, isSumDoFrag, isCountEqFrag, isSumTwoFrag, isSumCallerFrag,
   isNestedFrag, isSkipFrag, isFindEqFrag,
-  isArrayRefFrag, isArrayAtFrag, isArraySumFrag, isBagRefFrag, isArrPt0XFrag,
+  isArrayRefFrag, isArrayAtFrag, isArraySumFrag, isBagRefFrag, isArrPt0XFrag, isCursorDerefFrag, isCursorSumFrag, isArrPtAtXFrag, isArrPtAtYFrag,
   isXorNFrag, isScaleFrag,
   isArrayAtU32_8Frag, isInsertionSort8Frag, isArraySortSum8Frag,
   isArrayRefU32Frag, isArrayAtU32Frag, isInsertionSortFrag,
@@ -88,7 +88,7 @@ def lowerableLeafTable : List (CirFunc → Bool) := [
   isAliasCondFrag, isAliasCond2Frag, isAliasBothFrag,
   isStdVecSizeFrag, isStdVecIndexFrag, isStdVecIndex64Frag, isStdVecRangeCheckFrag,
   isStdVecAtFrag, isVecAtOneFrag, isVecAtSumFrag, isV64SizeFrag, isV64AtFrag,
-  isVecPtAtXFrag, isVecPtAtYFrag,
+  isVecPtAtXFrag, isVecPtAtYFrag, isIterDerefFrag, isIterNextDerefFrag,
   isVecReadSumFrag, isVecRangeSumFrag, isVecAtSetFrag,
   isSpanExtentFrag, isSpanSizeFrag, isSpanIndexFrag,
   isSpanSumFrag,
@@ -625,6 +625,8 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isArrayRefFrag f then ["t", "n"]
     else if isBagRefFrag f then ["b", "n"]
     else if isArrPt0XFrag f then ["p"]
+    else if isCursorDerefFrag f then ["p", "k"]
+    else if isCursorSumFrag f then ["p", "n"]
     else if isArrayAtFrag f then ["a", "n"]
     else if isArrayRefU32Frag f then ["t", "n"]
     else if isArrayAtU32Frag f || isArrayAtU32_8Frag f then ["a", "n"]
@@ -643,7 +645,8 @@ def lowerBodyNames (f : CirFunc) (params : List Param)
     else if isVecAtSumFrag f then ["s"]
     else if isVecReadSumFrag f then ["s"]
     else if isVecRangeSumFrag f then ["s"]
-    else if isVecPtAtXFrag f || isVecPtAtYFrag f then ["v", "n"]
+    else if isVecPtAtXFrag f || isVecPtAtYFrag f || isArrPtAtXFrag f || isArrPtAtYFrag f then ["v", "n"]
+    else if isIterDerefFrag f || isIterNextDerefFrag f then ["v"]
     else if isVecAtSetFrag f then ["v", "i", "x"]
     else if isViewBeginFrag f then ["s"]
     else if isViewEndFrag f then ["s"]
@@ -834,6 +837,7 @@ def lowerSigSum (f : CirFunc) :
   let vecBlk : CType × BorrowRole := ((.vecBlock), .owned)
   let marr32 : CType × BorrowRole := ((.array (.u 32) 4096), .mutBorrow 0)
   let arr32 : CType × BorrowRole := ((.array (.u 32) 4096), .sharedBorrow)
+  let arri32 : CType × BorrowRole := ((.array (.i 32) 4096), .sharedBorrow)
   let uarr4 : CType × BorrowRole := ((.array (.u 32) 4), .sharedBorrow)
   let muarr4 : CType × BorrowRole := ((.array (.u 32) 4), .mutBorrow 0)
   let muarr8 : CType × BorrowRole := ((.array (.u 32) 8), .mutBorrow 0)
@@ -1012,8 +1016,11 @@ def lowerSigSum (f : CirFunc) :
     fun f => if isStdVecIndex64Frag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isV64SizeFrag f then some ([vecObj], some (.u 64)) else none,
     fun f => if isV64AtFrag f then some ([vecObj, u64len], some (.u 64)) else none,
-    fun f => if isVecPtAtXFrag f || isVecPtAtYFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isVecPtAtXFrag f || isVecPtAtYFrag f || isArrPtAtXFrag f || isArrPtAtYFrag f then some ([vecObj, u64len], some (.i 32)) else none,
+    fun f => if isIterDerefFrag f || isIterNextDerefFrag f then some ([vecObj], some (.i 32)) else none,
     fun f => if isArrPt0XFrag f then some ([barr8], some (.i 32)) else none,
+    fun f => if isCursorDerefFrag f then some ([arri32, i64own], some (.i 32)) else none,
+    fun f => if isCursorSumFrag f then some ([arri32, u64len], some (.i 32)) else none,
     fun f => if isStdVecRangeCheckFrag f then some ([vecObj, u64len], some (.u 64)) else none,
     fun f => if isStdVecAtFrag f then some ([vecObj, u64len], some (.i 32)) else none,
     fun f => if isVecAtOneFrag f || isVecAtSumFrag f || isVecReadSumFrag f || isVecRangeSumFrag f then some ([vecObj], some (.i 32)) else none,

@@ -112,6 +112,8 @@ inductive FragKind : Type
   | accTwo
   | guardCtor
   | guardGet
+  | cursorDeref
+  | cursorSum
   | accMoveCtor
   | moveAcc
   | scopeEarly
@@ -164,6 +166,7 @@ inductive FragKind : Type
   | vecRangeCheck
   | vecAt
   | vecAtOne
+  | iterNextDeref
   | vecAtSum
   | vecStackPush
   | vecMatAt

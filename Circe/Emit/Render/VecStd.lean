@@ -1034,6 +1034,18 @@ def emitVecAtOneText (name : String) : String :=
   ++ "  | some x => if 0 < l.length then .ok x else .error .AssertFail\n"
   ++ "  | none => .error .AssertFail\n"
 
+/-- Render the `iter_next_deref` entry forward definition:
+    the second-element read; `AssertFail` below length 2. -/
+def emitIterNextDerefText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (the advanced-iterator read; `AssertFail` below length 2). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) : Result (BitVec 32) :=\n"
+  ++ "  match l[1]? with\n"
+  ++ "  | some x => if 1 < l.length then .ok x else .error .AssertFail\n"
+  ++ "  | none => .error .AssertFail\n"
+  ++ "\n"
+
 /-- Render the `vec_read_sum` entry forward definition: the
     checked-add fold over the reified words (the tag-erased
     `stdVecReadSumFwd`; the local `go` mirrors `stdVecFold` arm for

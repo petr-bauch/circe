@@ -315,6 +315,8 @@ theorem evalFuncFuel_v64At (F : Nat) (l : List (BitVec 64)) (n : BitVec 64) :
 /-- Mangled entry names for the struct-element consumers
     (Step 3.7): `vec_pt_at_x` / `vec_pt_at_y` are 11 chars. -/
 def vecPtAtXName : String := "_Z11vec_pt_at_xRKSt6vectorI2PtSaIS0_EEm"
+def arrPtAtXName : String := "_Z11arr_pt_at_xPK2Ptm"
+def arrPtAtYName : String := "_Z11arr_pt_at_yPK2Ptm"
 def vecPtAtYName : String := "_Z11vec_pt_at_yRKSt6vectorI2PtSaIS0_EEm"
 
 /-- Index expression for the flattened struct-element read:

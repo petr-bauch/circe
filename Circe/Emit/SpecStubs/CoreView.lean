@@ -573,6 +573,44 @@ def emitArrPt0XSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `cursor_sum` shape (Step 4.3): the
+    checked prefix fold over the taken prefix. -/
+def emitCursorSumSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorSum\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(const int32_t *p, size_t n)` (cursor loop sum).\n"
+  ++ s!"    Body reference: `cursorSumFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_cursorSum`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  cursorSumFwd l n\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty prefix, full sum, add overflow, length past the end. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 64) × Result Value) :=\n"
+  ++ "  [(([1, 2, 3], 0), .ok (.i32 0)), (([1, 2, 3], 3), .ok (.i32 6)), (([0x7FFFFFFF, 1], 2), .error .Overflow), (([1, 2, 3], 4), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (cursorSumFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
+/-- Spec stub for the `cursor_deref` shape (Step 4.1): the
+    checked read at the sign-preserving offset. -/
+def emitCursorDerefSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorDeref\n\n"
+  ++ s!"/-- C++ signature: `int32_t {name}(const int32_t *p, int64_t k)` (interior dereference).\n"
+  ++ s!"    Body reference: `cursorDerefFwd` (cf. emitted `{name}_fwd`, `evalFuncFuel_cursorDeref`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) (k : BitVec 64) : Result Value :=\n"
+  ++ "  cursorDerefFwd l k\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: first/last hits, `OOB` at the end and at negative offsets. -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 64) × Result Value) :=\n"
+  ++ "  [(([10, 20, 30], 0), .ok (.i32 10)), (([10, 20, 30], 2), .ok (.i32 30)), (([10, 20, 30], 3), .error .OOB), (([10, 20, 30], 0xFFFFFFFFFFFFFFFF), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr (cursorDerefFwd t.1.1 t.1.2)).pretty == (repr t.2).pretty\n"
+
 /-- Spec stub for the `bag_ref` shape (Step 3.2 struct-of-array
     leaf). The mirror is the tag-erased `bagRefFwd`; edges carry
     ground truth (hits at both ends, `OOB` off the end). -/

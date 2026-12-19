@@ -231,6 +231,30 @@ def emitVecAtOneSpecText (name : String) : String :=
   ++ s!"  {name}_spec_edges.all fun t =>\n"
   ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
 
+/-- Spec stub for the `iter_next_deref` entry. The mirror is
+    the second-element read; edges carry ground truth
+    (two-element hit, singleton/short abort). -/
+def emitIterNextDerefSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(v)` reads `*++v.begin()`.\n"
+  ++ s!"    Base body reference: the second-element read itself (cf. emitted `{name}_fwd`,\n"
+  ++ s!"    `iterNextDerefFwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (l : List (BitVec 32)) : Result (BitVec 32) :=\n"
+  ++ "  match l[1]? with\n"
+  ++ "  | some x => if 1 < l.length then .ok x else .error .AssertFail\n"
+  ++ "  | none => .error .AssertFail\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: two-element hit, singleton and empty abort. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 32) \u00d7 Result (BitVec 32)) :=\n"
+  ++ "  [([7, 8], .ok 8), ([7], .error .AssertFail), ([], .error .AssertFail)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1)).pretty == (repr t.2).pretty\n"
+  ++ "\n"
+
 /-- Spec stub for the `vec_at_sum` entry. The mirror is the
     inherited checked-add fold; edges carry ground truth (empty
     sum, small sums, `nsw` overflow). -/

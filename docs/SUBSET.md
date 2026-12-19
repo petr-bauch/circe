@@ -1483,6 +1483,19 @@ globals only. Calls: S1 DAG into admitted leaves (recursion rejected).
     by value as in rule 2.11/Acc; by-reference ownership
     stays Phase 4.
 
+49. Interior pointers over const blocks (Step 4.1–4.3):
+    `cursor_deref` (checked `.idxi` at a converted i64
+    offset; loud `OOB` past the block), `cursor_sum`
+    (pointer-cursor loop as the checked index fold; fold
+    errors propagate, length past the block is `OOB`),
+    `arr_pt_at_x/y` (raw `Pt*` struct-element reads as the
+    flattened `vec_pt_at` word reads), and `iter_deref` /
+    `iter_next_deref` (`begin` + `de`, resp. `++it` between,
+    as guarded reads at 0 / 1; short vectors abort loud).
+    Admission is by fused entry frags pinning the exact
+    callee/op shapes; generic pointer arithmetic outside
+    these shapes still rejects (`oobPossible`).
+
 ## Admitted CIR ops (raw CIRGen shape)
 
 `cir.func`, `cir.alloca`/`load`/`store` (functionalizable shape),

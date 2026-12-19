@@ -134,6 +134,8 @@ def main : IO Unit := do
   let guardGetLeaf ← emitOrDie guardGetLeafFunc
   let guardDtorLeaf ← emitOrDie guardDtorLeafFunc
   let guardGet ← emitOrDie guardGetFunc
+  let cursorDeref ← emitOrDie cursorDerefFunc
+  let cursorSum ← emitOrDie cursorSumFunc
   let boxThrough ← emitOrDie boxThroughFunc
   let nested ← emitOrDie nestedFunc
   let skip ← emitOrDie skipFunc
@@ -223,6 +225,10 @@ def main : IO Unit := do
   let vecRangeCheck ← emitOrDie stdVecRangeCheckFunc
   let vecAt ← emitOrDie stdVecAtFunc
   let vecAtOne ← emitOrDie vecAtOneFunc
+  let iterNextDeref ← emitOrDie iterNextDerefFunc
+  let iterDeref ← emitOrDie { vecAtOneFunc with name := iterDerefName }
+  let arrPtAtX ← emitOrDie { vecPtAtXFunc with name := arrPtAtXName }
+  let arrPtAtY ← emitOrDie { vecPtAtYFunc with name := arrPtAtYName }
   let vecAtSum ← emitOrDie vecAtSumFunc
   let vecMarkCount ← emitOrDie vecMarkCountFunc
   let vecMarkCountC ← emitOrDie { vecMarkCountFunc with name := markCountCName }
@@ -358,6 +364,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/GuardGetLeaf.lean" (emitFileText (.ok guardGetLeaf))
   IO.FS.writeFile "out/GuardDtor.lean" (emitFileText (.ok guardDtorLeaf))
   IO.FS.writeFile "out/GuardGet.lean" (emitFileText (.ok guardGet))
+  IO.FS.writeFile "out/CursorDeref.lean" (emitFileText (.ok cursorDeref))
+  IO.FS.writeFile "out/CursorSum.lean" (emitFileText (.ok cursorSum))
   IO.FS.writeFile "out/BoxThrough.lean" (emitFileText (.ok boxThrough))
   IO.FS.writeFile "out/NestedSum.lean" (emitFileText (.ok nested))
   IO.FS.writeFile "out/SkipSum.lean" (emitFileText (.ok skip))
@@ -447,6 +455,10 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecRangeCheck.lean" (emitFileText (.ok vecRangeCheck))
   IO.FS.writeFile "out/VecAt.lean" (emitFileText (.ok vecAt))
   IO.FS.writeFile "out/VecAtOne.lean" (emitFileText (.ok vecAtOne))
+  IO.FS.writeFile "out/IterNextDeref.lean" (emitFileText (.ok iterNextDeref))
+  IO.FS.writeFile "out/IterDeref.lean" (emitFileText (.ok iterDeref))
+  IO.FS.writeFile "out/ArrPtAtX.lean" (emitFileText (.ok arrPtAtX))
+  IO.FS.writeFile "out/ArrPtAtY.lean" (emitFileText (.ok arrPtAtY))
   IO.FS.writeFile "out/VecAtSum.lean" (emitFileText (.ok vecAtSum))
   IO.FS.writeFile "out/VecMarkCount.lean" (emitFileText (.ok vecMarkCount))
   IO.FS.writeFile "out/VecMarkCountC.lean" (emitFileText (.ok vecMarkCountC))
@@ -582,6 +594,8 @@ def main : IO Unit := do
   let guardGetLeafSpec ← specOrDie guardGetLeafFunc
   let guardDtorLeafSpec ← specOrDie guardDtorLeafFunc
   let guardGetSpec ← specOrDie guardGetFunc
+  let cursorDerefSpec ← specOrDie cursorDerefFunc
+  let cursorSumSpec ← specOrDie cursorSumFunc
   let boxThroughSpec ← specOrDie boxThroughFunc
   let nestedSpec ← specOrDie nestedFunc
   let skipSpec ← specOrDie skipFunc
@@ -671,6 +685,10 @@ def main : IO Unit := do
   let vecRangeCheckSpec ← specOrDie stdVecRangeCheckFunc
   let vecAtSpec ← specOrDie stdVecAtFunc
   let vecAtOneSpec ← specOrDie vecAtOneFunc
+  let iterNextDerefSpec ← specOrDie iterNextDerefFunc
+  let iterDerefSpec ← specOrDie { vecAtOneFunc with name := iterDerefName }
+  let arrPtAtXSpec ← specOrDie { vecPtAtXFunc with name := arrPtAtXName }
+  let arrPtAtYSpec ← specOrDie { vecPtAtYFunc with name := arrPtAtYName }
   let vecAtSumSpec ← specOrDie vecAtSumFunc
   let vecMarkCountSpec ← specOrDie vecMarkCountFunc
   let vecMarkCountCSpec ← specOrDie { vecMarkCountFunc with name := markCountCName }
@@ -806,6 +824,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/GuardGetLeaf_Spec.lean" guardGetLeafSpec
   IO.FS.writeFile "out/GuardDtor_Spec.lean" guardDtorLeafSpec
   IO.FS.writeFile "out/GuardGet_Spec.lean" guardGetSpec
+  IO.FS.writeFile "out/CursorDeref_Spec.lean" cursorDerefSpec
+  IO.FS.writeFile "out/CursorSum_Spec.lean" cursorSumSpec
   IO.FS.writeFile "out/BoxThrough_Spec.lean" boxThroughSpec
   IO.FS.writeFile "out/NestedSum_Spec.lean" nestedSpec
   IO.FS.writeFile "out/SkipSum_Spec.lean" skipSpec
@@ -895,6 +915,10 @@ def main : IO Unit := do
   IO.FS.writeFile "out/VecRangeCheck_Spec.lean" vecRangeCheckSpec
   IO.FS.writeFile "out/VecAt_Spec.lean" vecAtSpec
   IO.FS.writeFile "out/VecAtOne_Spec.lean" vecAtOneSpec
+  IO.FS.writeFile "out/IterNextDeref_Spec.lean" iterNextDerefSpec
+  IO.FS.writeFile "out/IterDeref_Spec.lean" iterDerefSpec
+  IO.FS.writeFile "out/ArrPtAtX_Spec.lean" arrPtAtXSpec
+  IO.FS.writeFile "out/ArrPtAtY_Spec.lean" arrPtAtYSpec
   IO.FS.writeFile "out/VecAtSum_Spec.lean" vecAtSumSpec
   IO.FS.writeFile "out/VecMarkCount_Spec.lean" vecMarkCountSpec
   IO.FS.writeFile "out/VecCharSize_Spec.lean" vecCharSizeSpec

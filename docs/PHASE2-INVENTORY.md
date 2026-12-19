@@ -410,3 +410,66 @@ entry stays a named reject and only (1) lands.
   verified natively (`NEUTRALITY-OK`), all ACCEPT vs
   corpus bases; baseline accept 35/41, checks=110
   (measured).
+
+## Step 4.0a outcome — interior-pointer spike (2026-12-18)
+
+Probes (real CIRGen captures; rejection points measured):
+
+- `cursor_sum(p, n)` (pointer loop `q=p; q<p+n; ++q`):
+  REJECT `oobPossible` (Safety `cir.ptr_stride` arm). The
+  loop carries genuine pointer state: cond compares
+  `q < p+n`, step is `ptr_stride(q, 1)`, body loads `*q`.
+- `cursor_deref(p, k)` (`*(p+k)`, `k` i64): REJECT
+  `oobPossible` (one `ptr_stride` + load).
+- `arr_pt_x/y` (raw `Pt*`, `u64`): REJECT `oobPossible`
+  (the Phase 3.7 deferral).
+- `iter_deref` / `iter_next_deref` (`vector` begin/de):
+  REJECT `outOfSubset` call-shape; `de` leaf
+  `escapeReject` (pointer return).
+
+**Exemplar: `cursor_deref`.** Smallest honest model
+change: it forces a block-relative offset pointer value
+plus checked dereference in both `Eval` and `Mem`, with
+no loop-carried state and no pointer comparison.
+`cursor_sum` (compare + step composition) and the
+iterator entries defer to 4.3; `arr_pt_x/y` also 4.3
+(same deref machinery, field offset on top).
+
+**Representation (priced):** a new `Value` constructor
+`ptrOff (addr : Addr) (off : Nat)` — block-relative word
+offset, *not* bounds-checked at formation (one-past-end
+must be formable for the 4.3 loop cond), bounds-checked
+at dereference against the block length (`OOB` loud).
+`Mem`'s shape is untouched: offset resolves inside the
+block at the pinned address. Existing `ptrVal` (list
+node payload) is unchanged. Rejected alternatives:
+extending `ptrVal`'s payload to `(Addr × Nat)` (63
+mention sites and List-family proof churn for no
+semantic gain) and absolute word addresses (changes
+allocator/`memFind` invariants).
+
+**Kill criterion (for 4.0b):** if the new constructor
+forces proof-body edits beyond dismissal arms in
+exhaustive `Value` matches (outside `Eval/Core` and
+`Mem/Model/{Expr,Stmt}`), stop and reprice before 4.1.
+
+## Steps 4.1–4.3 outcome — functionalization verdict
+
+The priced `ptrOff` value (4.0a) never landed: every 4.3
+consumer functionalized at entry lowering instead. The
+generic stride record for `cursor_deref` yields an
+ill-typed `.idx` (i64 offset), so the entry fuses to the
+checked `.idxi` read with `.u64ofI64` (4.1/4.2, kind
+`.cursorDeref`, sig `[arri32, i64own]`). `cursor_sum`'s
+cursor loop fuses to the checked index fold (kind
+`.cursorSum`; forward propagates fold errors before the
+length `OOB`). `arr_pt_at_x/y` reuse the `vec_pt_at_x/y`
+canonicals over the erased raw-pointer shape.
+`iter_deref` fuses to the existing `.vecAtOne` guarded
+read; `iter_next_deref` adds `.iterNextDeref`, the lit-`1`
+twin (real callee set measured: begin+`de` = 2 calls,
+begin+`pp`+`de` = 3 calls; no explicit ctor calltraces).
+No new `Value`/`CExpr` constructor anywhere, so the 4.0b
+kill criterion stayed vacuous and all transfers survive
+unchanged. Corpus-only additions; held-out baseline
+unchanged (accept 35/41).

@@ -37,6 +37,13 @@ def vecAtOneEntryBody : CStmt :=
     (.return_ (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 0)))))
     .fail
 
+/-- Fused advanced-iterator dereference body (mirrors
+    `iterNextDerefFunc`): the guarded element-`1` read. -/
+def iterNextEntryBody : CStmt :=
+  .if_ (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+    (.return_ (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 1)))))
+    .fail
+
 /-- Fused read-loop body (mirrors `stdVecBody`; shared by
     `vec_read_sum` and, guarded, `vec_at_sum`). -/
 def vecReadLoopBody : CStmt :=

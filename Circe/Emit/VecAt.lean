@@ -20,6 +20,8 @@ def stdVecRangeCheckName : String :=
   "_ZNKSt6vectorIiSaIiEE14_M_range_checkEm"
 def stdVecAtName : String := "_ZNKSt6vectorIiSaIiEE2atEm"
 def vecAtOneName : String := "_Z10vec_at_oneRKSt6vectorIiSaIiEE"
+def iterNextDerefName : String := "_Z15iter_next_derefRKSt6vectorIiSaIiEE"
+def iterDerefName : String := "_Z10iter_derefRKSt6vectorIiSaIiEE"
 /-- The noreturn `printf`-style throw called on the OOB arm. -/
 def stdVecRangeCheckThrowName : String :=
   "_ZSt24__throw_out_of_range_fmtPKcz"
@@ -296,6 +298,101 @@ theorem evalFuncFuel_vecAtOne (F : Nat) (l : List (BitVec 32))
         simpa using h
       simp [vecAtOneFwd, hempty]
     have hstmt : evalStmtFuel F vecAtOneFunc.body [("v", .stdVecVal l)] =
+        .error .AssertFail := by
+      rw [hbody]
+      exact (evalStmtFuel_if_false _ _ _ _ _ hc).trans
+        (evalStmtFuel_fail _ _)
+    simp [evalFuncFuel, hbind, hstmt, hfwd]
+
+/-! ## Entry: `iter_next_deref` (const index, fused) -/
+
+/-- Canonical CoreIR for the entry: the guard + read at literal `1`
+    (`*++v.begin()`; call-text is the begin/`pp`/`de` chain, the
+    body is the canonical second-element claim). -/
+def iterNextDerefFunc : Func :=
+  ⟨iterNextDerefName,
+   [{ name := "v", ty := stdVecObjTy, role := .sharedBorrow }],
+   .i 32,
+   .if_ (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+     (.return_ (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 1)))))
+     .fail⟩
+
+/-- Value-level forward for the entry. -/
+def iterNextDerefFwd (l : List (BitVec 32)) : Result Value :=
+  match l[1]? with
+  | some x => .ok (.i32 x)
+  | none => .error .AssertFail
+
+/-- The entry guard at literal `1`. -/
+theorem iterNextDerefCond_eval (l : List (BitVec 32)) (hlen64 : l.length < 2 ^ 64) :
+    evalExpr (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+      [("v", .stdVecVal l)] =
+      .ok (.b (decide (1 < l.length))) := by
+  have hv : envLookup [("v", .stdVecVal l)] "v" = some (.stdVecVal l) := by
+    simp [envLookup]
+  have hsize : evalExpr (.stdVecLen "v") [("v", .stdVecVal l)] =
+      .ok (.u64 (BitVec.ofNat 64 l.length)) :=
+    evalExpr_stdVecLen_some "v" _ l hv
+  have hlit : evalExpr (.lit (.u64 (BitVec.ofNat 64 1)))
+      [("v", .stdVecVal l)] = .ok (.u64 (BitVec.ofNat 64 1)) := by
+    simp [evalExpr, litVal]
+  have hult := evalExpr_ult_u64 _ _ _ _ _ hlit hsize
+  have hbridge : (BitVec.ofNat 64 1).ult (BitVec.ofNat 64 l.length) =
+      decide (1 < l.length) := by
+    rw [BitVec.ult_eq_decide]
+    simp [ofNat64_toNat _ hlen64]
+  rw [hbridge] at hult
+  exact hult
+
+/-- `emit_correct` for the entry (all inputs; loop-free, any fuel). -/
+theorem evalFuncFuel_iterNextDeref (F : Nat) (l : List (BitVec 32))
+    (hlen64 : l.length < 2 ^ 64) :
+    evalFuncFuel F iterNextDerefFunc [.stdVecVal l] = iterNextDerefFwd l := by
+  have hbind : bindArgs iterNextDerefFunc.args [.stdVecVal l] =
+      some [("v", .stdVecVal l)] := rfl
+  have hbody : iterNextDerefFunc.body =
+      .if_ (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+        (.return_ (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 1)))))
+        .fail := rfl
+  have hv : envLookup [("v", .stdVecVal l)] "v" = some (.stdVecVal l) := by
+    simp [envLookup]
+  have hone : (BitVec.ofNat 64 1).toNat = 1 := ofNat64_toNat 1 (by omega)
+  by_cases h : 1 < l.length
+  · have hne : l[(1 : Nat)]? ≠ none := by
+      rw [ne_eq, List.getElem?_eq_none_iff]
+      omega
+    obtain ⟨x, hget'⟩ := Option.ne_none_iff_exists.mp hne
+    have hget : l[1]? = some x := by simpa using hget'.symm
+    have hc : evalExpr
+        (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+        [("v", .stdVecVal l)] = .ok (.b true) := by
+      simpa [h] using iterNextDerefCond_eval l hlen64
+    have hfwd : iterNextDerefFwd l = .ok (.i32 x) := by
+      simp [iterNextDerefFwd, hget]
+    have hget' : l[(BitVec.ofNat 64 1).toNat]? = some x := by
+      rw [hone]; exact hget
+    have hlit : evalExpr (.lit (.u64 (BitVec.ofNat 64 1)))
+        [("v", .stdVecVal l)] = .ok (.u64 (BitVec.ofNat 64 1)) := by
+      simp [evalExpr, litVal]
+    have hread : evalExpr (.stdVecAt "v" (.lit (.u64 (BitVec.ofNat 64 1))))
+        [("v", .stdVecVal l)] = .ok (.i32 x) :=
+      evalExpr_stdVecAt_some "v" _ _ _ _ _ hv hlit hget'
+    have hstmt : evalStmtFuel F iterNextDerefFunc.body [("v", .stdVecVal l)] =
+        .ok ([("v", .stdVecVal l)], .returned (.i32 x)) := by
+      rw [hbody]
+      exact (evalStmtFuel_if_true _ _ _ _ _ hc).trans
+        (evalStmtFuel_return F _ _ _ hread)
+    simp [evalFuncFuel, hbind, hstmt, hfwd]
+  · have hc : evalExpr
+        (.ult (.lit (.u64 (BitVec.ofNat 64 1))) (.stdVecLen "v"))
+        [("v", .stdVecVal l)] = .ok (.b false) := by
+      simpa [h] using iterNextDerefCond_eval l hlen64
+    have hfwd : iterNextDerefFwd l = .error .AssertFail := by
+      have hempty : l[1]? = none := by
+        rw [List.getElem?_eq_none]
+        simpa using h
+      simp [iterNextDerefFwd, hempty]
+    have hstmt : evalStmtFuel F iterNextDerefFunc.body [("v", .stdVecVal l)] =
         .error .AssertFail := by
       rw [hbody]
       exact (evalStmtFuel_if_false _ _ _ _ _ hc).trans

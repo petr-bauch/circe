@@ -1382,6 +1382,8 @@ def matchFragLen01 : Func → Option FragKind
         .fail⟩ =>
     if zero == BitVec.ofNat 64 0 && zero' == BitVec.ofNat 64 0 then
       some .vecAtOne
+    else if zero == BitVec.ofNat 64 1 && zero' == BitVec.ofNat 64 1 then
+      some .iterNextDeref
     else none
   | ⟨_, [⟨"v", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩], _,
@@ -1390,6 +1392,8 @@ def matchFragLen01 : Func → Option FragKind
     -- Step 1.7 inlined spelling: guard-if plus fallthrough return.
     if zero == BitVec.ofNat 64 0 && zero' == BitVec.ofNat 64 0 then
       some .vecAtOne
+    else if zero == BitVec.ofNat 64 1 && zero' == BitVec.ofNat 64 1 then
+      some .iterNextDeref
     else none
   | ⟨nm, [⟨"s", .struct "std::vector<int>" [.u 64, .u 64, .u 64],
          .sharedBorrow⟩], _, body⟩ =>

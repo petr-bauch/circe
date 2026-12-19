@@ -123,6 +123,29 @@ real CIRGen, native neutrality verified before pinning,
 all ACCEPT against their corpus bases. Baseline 35/41,
 checks=110 (measured)._
 
+_Step 4.1–4.2 (2026-12-18): interior-pointer dereference —
+`cursor_deref(p, k)` (`*(p+k)`, `k` i64) admits by
+functionalization, not by the priced `ptrOff` value: the
+generic stride record lowers to an ill-typed `.idx` for an
+i64 offset, so the entry fuses to the checked `.idxi` read
+with a `.u64ofI64` conversion (new `.cursorDeref` canonical;
+out-of-range offsets are loud `OOB`). No new `Value`/`CExpr`
+constructor landed, so existing transfers survive trivially
+and the 4.0a kill criterion never engaged. Corpus-only; no
+held-out entry moves; baseline unchanged at 35/41._
+
+_Step 4.3 (2026-12-18): deferred pointer/iterator consumers —
+`cursor_sum` (`for (q = p; q < p + n; ++q) s += *q;`) fuses
+to the checked index fold over the taken prefix (new
+`.cursorSum` canonical with bounded/`oob` while proofs;
+fold overflow errors propagate before the length `OOB`);
+`arr_pt_at_x/y` (raw `Pt*`, var index) reuse the
+`vec_pt_at_x/y` canonicals wholesale; `iter_deref` /
+`iter_next_deref` fuse the begin/`de`(/`pp`) chains to the
+guarded element reads at 0 / 1 (new `.iterNextDeref`
+canonical at literal 1; short vectors abort loud). Corpus-
+only; baseline unchanged at 35/41._
+
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
 **gate on the new pipeline** (`Lower.lowerModule` + `emitFunc`,

@@ -90,6 +90,8 @@ import Circe.Emit.Move
 import Circe.Emit.Array
 import Circe.Emit.ArrPt0
 import Circe.Emit.BagRef
+import Circe.Emit.CursorDeref
+import Circe.Emit.CursorSum
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -329,6 +331,24 @@ def matchFragLen2 : Func → Option FragKind
          ⟨"n", .u 64, .owned⟩], _,
       .return_ (.idxi "b" (.var "n"))⟩ =>
     some .bagRef
+  | ⟨_, [⟨"p", .array (.i 32) 4096, .sharedBorrow⟩,
+         ⟨"k", .i 64, .owned⟩], .i 32,
+      .return_ (.idxi "p" (.u64ofI64 (.var "k")))⟩ =>
+    some .cursorDeref
+  | ⟨_, [⟨"p", .array (.i 32) 4096, .sharedBorrow⟩,
+         ⟨"n", .u 64, .owned⟩], .i 32,
+      .seq (.let_ "t" (.i 32) (.lit (.i32 t0)))
+      (.seq (.let_ "i" (.u 64) (.lit (.u64 i0)))
+      (.seq (.while_ (.ult (.var "i") (.var "n"))
+              (.seq (.assign "t"
+                      (.add (.var "t") (.idxi "p" (.var "i"))))
+                (.assign "i"
+                  (.uadd (.var "i") (.lit (.u64 one))))))
+            (.return_ (.var "t"))))⟩ =>
+    if t0 == BitVec.ofNat 32 0 && i0 == BitVec.ofNat 64 0 &&
+        one == BitVec.ofNat 64 1 then
+      some .cursorSum
+    else none
   | ⟨_, [⟨"a", .array (.i 32) 4, .sharedBorrow⟩,
          ⟨"n", .u 64, .owned⟩], _,
       .return_ (.idxi "a" (.var "n"))⟩ =>

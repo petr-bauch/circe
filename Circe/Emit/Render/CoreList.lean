@@ -613,6 +613,16 @@ def emitBagRefText (name : String) : String :=
   ++ "  | some x => .ok x\n"
   ++ "  | none => .error .OOB\n"
 
+/-- Render the `cursor_sum` forward definition (Step 4.3):
+    the checked prefix fold (`OOB` past the end, add
+    overflow propagates). -/
+def emitCursorSumText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorSum\n\n"
+  ++ s!"/-- Pure translation of `{name}` (pointer-cursor loop sum). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) (n : BitVec 64) : Result Value :=\n"
+  ++ "  cursorSumFwd l n\n"
+
 /-- Render the `arr_pt0_x` forward definition: word `0` of
     the erased eight-word array (Step 3.7). -/
 def emitArrPt0XText (name : String) : String :=
@@ -623,6 +633,16 @@ def emitArrPt0XText (name : String) : String :=
   ++ "  match t[0]? with\n"
   ++ "  | some x => .ok x\n"
   ++ "  | none => .error .OOB\n"
+
+/-- Render the `cursor_deref` forward definition (Step 4.1):
+    the checked `idxi` read at the sign-preserving offset
+    (`OOB` off the end). -/
+def emitCursorDerefText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.CursorDeref\n\n"
+  ++ s!"/-- Pure translation of `{name}` (interior-pointer dereference; `OOB` off the end). -/\n"
+  ++ s!"def {name}_fwd (l : List (BitVec 32)) (k : BitVec 64) : Result Value :=\n"
+  ++ "  cursorDerefFwd l k\n"
 
 /-- Render the `operator[]` entry forward definition: the same read
     (the call edge is fused, so the rendering is the leaf rendering

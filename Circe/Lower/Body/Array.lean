@@ -9,6 +9,30 @@ import Circe.CoreIR
 namespace Lower
 
 
+/-- Fused cursor loop body (mirrors `cursorBody`). -/
+def cursorLoopBody : CStmt :=
+  .seq (.assign "t" (.add (.var "t") (.idxi "p" (.var "i"))))
+    (.assign "i" (.uadd (.var "i") (.lit (.u64 (BitVec.ofNat 64 1)))))
+
+/-- Fused cursor loop (mirrors `cursorWhile`). -/
+def cursorLoop : CStmt :=
+  .while_ (.ult (.var "i") (.var "n")) cursorLoopBody
+
+/-- Fused `cursor_sum` entry body (mirrors
+    `cursorSumFunc`). -/
+def cursorSumEntryBody : CStmt :=
+  .seq (.let_ "t" (.i 32) (.lit (.i32 (BitVec.ofNat 32 0))))
+  (.seq (.let_ "i" (.u 64) (.lit (.u64 (BitVec.ofNat 64 0))))
+  (.seq cursorLoop
+        (.return_ (.var "t"))))
+
+/-- Fused `cursor_deref` body (mirrors `cursorDerefFunc`):
+    checked read at the sign-preserving offset (Step 4.1;
+    the generic stride record produces an ill-typed `.idx`
+    for `i64` indices, so the entry fuses). -/
+def cursorDerefEntryBody : CStmt :=
+  .return_ (.idxi "p" (.u64ofI64 (.var "k")))
+
 /-- Fused `arr_pt0_x` body (mirrors `arrPt0XFunc`): word
     `0` of the erased eight-word array (Step 3.7). -/
 def arrPt0XEntryBody : CStmt :=
