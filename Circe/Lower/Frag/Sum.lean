@@ -122,6 +122,30 @@ def isFindFirstFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+/-- `sum_do` (Step 3.0b): `isSumFrag`'s reader + accumulator, but
+    the loop is a `cir.do` (body runs once unconditionally). -/
+def hasDoLoopFormAST (f : CirFunc) : Bool :=
+  let loops := f.allOps.filter fun op => op.name == "cir.do"
+  match loops with
+  | [op] => op.regions.map (·.kind) == ["", ""]
+  | _ => false
+
+def isSumDoFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [a, n] =>
+    !(f.allNames.any fun nm =>
+        nm == "cir.break" || nm == "cir.continue" ||
+        nm == "cir.switch" || nm == "cir.case") &&
+    isPtrType a.ctype && isLengthType n.ctype && !isPtrType n.ctype &&
+    isU32 f.sig.ret &&
+    hasDoLoopFormAST f &&
+    f.allNames.contains "cir.ptr_stride" &&
+    !hasNonHeapCallAST f &&
+    !hasNestedReturnAST f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
 /-- `count_eq` (Phase 2.2): length-paired reader + length + needle,
     `u32` return, bounded loop with a `cir.cmp` equality test,
     no non-heap calls. Mirrors `isSumFrag` plus the needle. -/

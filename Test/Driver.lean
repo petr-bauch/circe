@@ -40,6 +40,11 @@ import DiffGcd
 import DiffAddI8
 import DiffSumContinue
 import DiffFindFirst
+import DiffSumDo
+import DiffSwitchFall
+import DiffStructTriple
+import DiffBagRef
+import DiffTwiceSum
 import DiffTadd
 import DiffVec
 import DiffVec2
@@ -129,6 +134,11 @@ import GoldenGcd
 import GoldenAddI8
 import GoldenSumContinue
 import GoldenFindFirst
+import GoldenSumDo
+import GoldenSwitchFall
+import GoldenStructTriple
+import GoldenBagRef
+import GoldenTwiceSum
 import GoldenTadd
 import GoldenVec2
 import GoldenVec64
@@ -507,6 +517,11 @@ def nativeBuilds : List (String × List String × String) :=
    ("cc", ["tests/c/add_i8.c", "tests/diff/driver_add_i8.c"], bin "circe_add_i8_native"),
    ("cc", ["tests/c/sum_continue.c", "tests/diff/driver_sum_continue.c"], bin "circe_sum_continue_native"),
    ("cc", ["tests/c/find_first.c", "tests/diff/driver_find_first.c"], bin "circe_find_first_native"),
+   ("cc", ["tests/c/sum_do.c", "tests/diff/driver_sum_do.c"], bin "circe_sum_do_native"),
+   ("cc", ["tests/c/switch_fall.c", "tests/diff/driver_switch_fall.c"], bin "circe_switch_fall_native"),
+   ("c++", ["tests/cpp/struct_triple.cpp", "tests/diff/driver_struct_triple.cpp"], bin "circe_struct_triple_native"),
+   ("c++", ["tests/cpp/bag_ref.cpp", "tests/diff/driver_bag_ref.cpp"], bin "circe_bag_ref_native"),
+   ("c++", ["tests/cpp/twice_sum.cpp", "tests/diff/driver_twice_sum.cpp"], bin "circe_twice_sum_native"),
    ("cc", ["tests/c/wr_pair.c", "tests/diff/driver_wr_pair.c"], bin "circe_wr_pair_native"),
    ("cc", ["tests/c/cond_pair.c", "tests/diff/driver_cond_pair.c"], bin "circe_cond_pair_native"),
    ("c++", ["tests/cpp/alias_cond.cpp", "tests/diff/driver_alias_cond.cpp"], bin "circe_alias_cond_native"),
@@ -598,6 +613,16 @@ def goldenPairs : List (String × String) :=
    ("tests/golden/SumContinue_Spec.lean", "out/SumContinue_Spec.lean"),
    ("tests/golden/FindFirst.lean", "out/FindFirst.lean"),
    ("tests/golden/FindFirst_Spec.lean", "out/FindFirst_Spec.lean"),
+   ("tests/golden/SumDo.lean", "out/SumDo.lean"),
+   ("tests/golden/SumDo_Spec.lean", "out/SumDo_Spec.lean"),
+   ("tests/golden/SwitchFall.lean", "out/SwitchFall.lean"),
+   ("tests/golden/SwitchFall_Spec.lean", "out/SwitchFall_Spec.lean"),
+   ("tests/golden/StructTriple.lean", "out/StructTriple.lean"),
+   ("tests/golden/StructTriple_Spec.lean", "out/StructTriple_Spec.lean"),
+   ("tests/golden/BagRef.lean", "out/BagRef.lean"),
+   ("tests/golden/BagRef_Spec.lean", "out/BagRef_Spec.lean"),
+   ("tests/golden/TwiceSum.lean", "out/TwiceSum.lean"),
+   ("tests/golden/TwiceSum_Spec.lean", "out/TwiceSum_Spec.lean"),
    ("tests/golden/VecRangeCheck.lean", "out/VecRangeCheck.lean"),
    ("tests/golden/VecRangeCheck_Spec.lean", "out/VecRangeCheck_Spec.lean"),
    ("tests/golden/VecAt.lean", "out/VecAt.lean"),
@@ -898,7 +923,7 @@ def emittedTypechecks : List String :=
   
    "out/BoxThrough.lean",
    "out/SumNorestrict.lean",
-   "out/SumTwo.lean", "out/CountEq.lean", "out/Scale.lean", "out/Max.lean", "out/AbsI32.lean", "out/Clamp.lean", "out/SwitchCalc.lean", "out/SumBreak.lean", "out/Srem.lean", "out/Gcd.lean", "out/AddI8.lean", "out/SumContinue.lean", "out/FindFirst.lean",
+   "out/SumTwo.lean", "out/CountEq.lean", "out/Scale.lean", "out/Max.lean", "out/AbsI32.lean", "out/Clamp.lean", "out/SwitchCalc.lean", "out/SumBreak.lean", "out/Srem.lean", "out/Gcd.lean", "out/AddI8.lean", "out/SumContinue.lean", "out/FindFirst.lean", "out/SumDo.lean", "out/SwitchFall.lean", "out/StructTriple.lean", "out/BagRef.lean", "out/TwiceSum.lean",
    "out/VecRangeCheck.lean",
    "out/VecAt.lean",
    "out/VecAtOne.lean",
@@ -2889,8 +2914,8 @@ def specCheckOf (text : String) : Option String := do
 def specStubJobs : IO (List Job) := do
   let entries ← lsDir "out"
   let stubs := entries.filter (endsWith · "_Spec.lean")
-  if stubs.length != 204 then
-    throw (IO.userError s!"expected 204 spec stubs, found {stubs.length}")
+  if stubs.length != 209 then
+    throw (IO.userError s!"expected 209 spec stubs, found {stubs.length}")
   let pairs ← stubs.mapM fun s => do
     let text ← IO.FS.readFile (("out/" ++ s : String))
     let chk ← match specCheckOf text with
@@ -2945,6 +2970,11 @@ def diffSuites (trials : String) : List Job :=
    ("diff-add-i8", DiffAddI8.main [bin "circe_add_i8_native", trials]),
    ("diff-sum-continue", DiffSumContinue.main [bin "circe_sum_continue_native", trials]),
    ("diff-find-first", DiffFindFirst.main [bin "circe_find_first_native", trials]),
+   ("diff-sum-do", DiffSumDo.main [bin "circe_sum_do_native", trials]),
+   ("diff-switch-fall", DiffSwitchFall.main [bin "circe_switch_fall_native", trials]),
+   ("diff-struct-triple", DiffStructTriple.main [bin "circe_struct_triple_native", trials]),
+   ("diff-bag-ref", DiffBagRef.main [bin "circe_bag_ref_native", trials]),
+   ("diff-twice-sum", DiffTwiceSum.main [bin "circe_twice_sum_native", trials]),
    ("diff-span", DiffSpan.main [bin "circe_span_sum_native", trials]),
    ("diff-view", DiffView.main [bin "circe_view_sum_native", trials]),
    ("diff-inilookup", DiffIniLookup.main [bin "circe_ini_lookup_native", trials]),
@@ -3110,6 +3140,11 @@ def checkSuites : List Job :=
    ("golden-add-i8", GoldenAddI8.main),
    ("golden-sum-continue", GoldenSumContinue.main),
    ("golden-find-first", GoldenFindFirst.main),
+   ("golden-sum-do", GoldenSumDo.main),
+   ("golden-switch-fall", GoldenSwitchFall.main),
+   ("golden-struct-triple", GoldenStructTriple.main),
+   ("golden-bag-ref", GoldenBagRef.main),
+   ("golden-twice-sum", GoldenTwiceSum.main),
    ("golden-rejectcatalog", GoldenRejectCatalog.main),
    ("derived-noalias", DerivedNoalias.main),
    ("scope-report", ScopeReport.main),
@@ -3141,14 +3176,14 @@ def checkSuites : List Job :=
     `tests/lean` runner without registration fails loudly here). -/
 def suiteModules : List String :=
   ["DerivedNoalias", "DiffAcc", "DiffArith", "DiffBox", "DiffCalls", "DiffFlow",
-   "DiffMethod", "DiffMove", "DiffNorestrict", "DiffOptional", "DiffOverload", "DiffPhase3", "DiffPhase4", "DiffSpan", "DiffStruct", "DiffSumTwo", "DiffCountEq", "DiffScale", "DiffMax", "DiffAbs", "DiffClamp", "DiffSwitchCalc", "DiffSumBreak", "DiffSrem", "DiffGcd", "DiffAddI8", "DiffSumContinue", "DiffFindFirst",
+   "DiffMethod", "DiffMove", "DiffNorestrict", "DiffOptional", "DiffOverload", "DiffPhase3", "DiffPhase4", "DiffSpan", "DiffStruct", "DiffSumTwo", "DiffCountEq", "DiffScale", "DiffMax", "DiffAbs", "DiffClamp", "DiffSwitchCalc", "DiffSumBreak", "DiffSrem", "DiffGcd", "DiffAddI8", "DiffSumContinue", "DiffFindFirst", "DiffSumDo", "DiffSwitchFall", "DiffStructTriple", "DiffBagRef", "DiffTwiceSum",
    "DiffTadd",
    "DiffVec", "DiffVec2", "DiffVec64", "DiffVecLeak", "DiffVecRealloc", "DiffVecRead", "DiffVecAt", "DiffVecAtSum", "DiffVecMarkCount", "DiffVecMarkCountC", "DiffVecMatAt", "DiffVecStackPush", "DiffVecDfs", "DiffVecBfs", "DiffVecDijkstra", "DiffVecDfsGrow", "DiffVecKadane", "DiffVecBinarySearch", "DiffVecTwoSum", "DiffVecAtSet", "DiffVecMergeInto", "DiffVecTransformAdd", "DiffVecPartition", "DiffVecSelectionSort", "DiffVecMergeSort", "DiffVecQuicksort", "DiffVecHeapSort", "DiffVecReverse", "DiffVecSegReverse", "DiffVecRotate", "DiffVecListRev",
    "DiffView", "DiffIniLookup", "DiffIniMulti", "DiffIniMain", "DiffReserve", "DiffInsert", "DiffErase", "DiffSort", "DiffWidth", "DiffXorN", "DiffQr", "DiffChacha", "DiffChacha20Encrypt", "DiffSha", "DiffOverload", "DiffArray",
    "GoldenAcc", "GoldenBox", "GoldenCalls", "GoldenCaller", "GoldenFlow",
    "GoldenFreeDiscipline", "GoldenM2Setup", "GoldenMethod", "GoldenMove", "GoldenOptional", "GoldenOverload", "GoldenPhase4",
    "GoldenPhase6", "GoldenPhase7", "GoldenReadOnly", "GoldenRejectCatalog",
-   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenCountEq", "GoldenScale", "GoldenMax", "GoldenAbs", "GoldenClamp", "GoldenSwitchCalc", "GoldenSumBreak", "GoldenSrem", "GoldenGcd", "GoldenAddI8", "GoldenSumContinue", "GoldenFindFirst", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDijkstra", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
+   "GoldenSpan", "GoldenStruct", "GoldenSumTwo", "GoldenCountEq", "GoldenScale", "GoldenMax", "GoldenAbs", "GoldenClamp", "GoldenSwitchCalc", "GoldenSumBreak", "GoldenSrem", "GoldenGcd", "GoldenAddI8", "GoldenSumContinue", "GoldenFindFirst", "GoldenSumDo", "GoldenSwitchFall", "GoldenStructTriple", "GoldenBagRef", "GoldenTwiceSum", "GoldenTadd", "GoldenArray", "GoldenArraySort", "GoldenArraySort8", "GoldenAliasProbe", "GoldenVec2", "GoldenVec64", "GoldenVecRealloc", "GoldenVecRead", "GoldenVecGrow", "GoldenVecAt", "GoldenVecAtSum", "GoldenVecMarkCount", "GoldenVecMarkCountC", "GoldenVecMatAt", "GoldenVecStackPush", "GoldenVecDfs", "GoldenVecBfs", "GoldenVecDijkstra", "GoldenVecDfsGrow", "GoldenVecKadane", "GoldenVecBinarySearch", "GoldenVecTwoSum", "GoldenVecAtSet", "GoldenVecMergeInto", "GoldenVecTransformAdd", "GoldenVecPartition", "GoldenVecRemove", "GoldenVecPartialSum", "GoldenVecIntersect", "GoldenVecCopyIf", "GoldenVecMismatch", "GoldenVecSearch", "GoldenVecFind", "GoldenIniLookup", "GoldenVecUniqueCopy", "GoldenVecReverseCopy", "GoldenVecPartitionCopy", "GoldenVecUnion", "GoldenVecDifference", "GoldenVecSelectionSort", "GoldenVecUnique", "GoldenVecMergeSort", "GoldenVecQuicksort", "GoldenVecHeapSort", "GoldenVecReverse", "GoldenVecSegReverse", "GoldenVecRotate", "GoldenVecListRev", "GoldenLinkedReverse", "GoldenListLength", "GoldenListAppend", "GoldenListRotateLeft", "GoldenPushFront", "GoldenListErase", "GoldenListFilter", "GoldenListFind", "GoldenListMiddle", "GoldenBstSearch", "GoldenBstInsert", "GoldenBstInorder", "GoldenListCopy", "GoldenListMerge", "GoldenListClear", "GoldenListSortedInsert", "GoldenListUnique", "GoldenView",
    "GoldenWidth", "GoldenXorN", "GoldenChacha", "GoldenChacha20Encrypt", "GoldenSha", "GoldenSlice", "RobustBaseline", "CirParity", "LowerParity", "Phase1Mutants", "ScopeReport",
    "ReborrowGate", "GoldenReborrow", "DiffReborrow", "GoldenReborrow34", "DiffReborrow34",
    "WrPairGate", "GoldenWrPair", "DiffWrPair",

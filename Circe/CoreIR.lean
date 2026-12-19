@@ -316,6 +316,7 @@ inductive CStmt : Type
   | fail
   | if_ (cond : CExpr) (then_ else_ : CStmt)
   | while_ (cond : CExpr) (body : CStmt)
+  | doWhile_ (cond : CExpr) (body : CStmt)
   | break_
   | continue_
   | call (func : String) (args : List String)

@@ -1,10 +1,10 @@
 # Robustness baseline (Step 0, 2026-12-07; gated Phase 0, 2026-12-18)
 
-## Gated baseline: accept 25/35, emit-reject 1, reject 9
+## Gated baseline: accept 28/35, emit-reject 1, reject 6
 
 (Phase 0 baseline 2026-12-18 was accept 17/25, emit-reject 1,
 reject 7; widened by measured Phase 2 re-pins below to 20/30,
-then by Steps 2.6–2.8 to 25/35.)
+then by Steps 2.6–2.8 to 25/35, then by Step 3.0b to 26/35, then by Step 3.0c to 27/35, then by Step 3.1 to 28/35.)
 
 _Steps 2.1–2.5 (2026-12-18): `sum` canonicalisation, `count_eq`/
 `scale` fragments, `(a+0)+b` canonicalisation, `max`/`abs`/`clamp`
@@ -16,6 +16,50 @@ fragment, `add_i8` small-width promotion, and the
 `sum_continue`/`find_first` loop fragments. `robust_do_while`
 (no `cir.do` lowering) and `robust_switch_fall` (fallthrough
 deliberately not lowered) pin as documented loud rejects._
+
+_Step 3.0b (2026-12-18): the do-while model (`CStmt.doWhile_`)
+lands `robust_do_while` as `sum_do`; `robust_switch_fall`
+remains the one control-flow reject._
+
+_Step 3.0c (2026-12-18): statement-switch fallthrough —
+case op lists forward-merged until a `cir.break`-terminated
+case (stacked labels merge trivially), admitted only when
+no filled case carries `cir.return` (the return-presence
+guard also kills the old silent mis-model without losing
+`switch_calc`, whose cases store into the return slot);
+`switchFall` fragment. `robust_switch_fall` ACCEPT
+(= `switch_fall`); baseline 27/35._
+
+_Step 3.1 (2026-12-18): direct-use struct params — the slot
+machine now resolves unstored struct params
+(`resolveStoreSlot`/`slotStructTy` param fallbacks,
+canonical renames for unslotted params) and projects fields
+via `fget`; `tripleSum` fragment. A general emitter
+field-fold matcher was priced and deferred: the lowering
+is general, emission stays per-shape. `robust_struct_triple`
+ACCEPT (= `struct_triple`); baseline 28/35._
+
+_Step 3.2 (2026-12-18): struct-of-array composition —
+`bag_ref` (`b.xs[n]`) admits via signature erasure of the
+sole array field to `.array (.i 32) 3` (the `_M_elems`
+identity precedent) plus the `bagRef` leaf; array-of-struct
+(`p[0].x`) priced and deferred to Step 3.4 (needs
+index-scaling word flattening, shared with
+vector-of-struct). No held-out entry moves; baseline
+unchanged at 28/35._
+
+_Step 3.3 (2026-12-18): two-call entry composition —
+`twice_sum` (`p.sum() + p.sum()`) admits over the existing
+M2a leaf (`isTwiceSumFrag`, exactly two leaf calls + one
+`nsw` add; both `callRet`s bind `s` — same-arg pure-call
+overwrite pinned by the matcher). Deferred, priced:
+general RAII cleanup guards (blocked at the CIR parser:
+`trailing tokens in body of '_ZN5GuardD2Ev'`) and
+type-name generalization of the method frags (the
+`Pair2` rename clone was priced as pure surface; the
+generalization itself — matcher/render over the struct
+tag — is recorded for a later step). No held-out entry
+moves; baseline unchanged at 28/35._
 
 The Step 0 harness below was report-only and ran the old
 `validateModule` gate. Per [ROADMAP](ROADMAP.md) Phase 0 it is now a
@@ -31,7 +75,7 @@ CLI, counted as its own gap). Any outcome change in either
 direction fails the `robust-baseline` job; accepted variations must
 also emit byte-identically to their base modulo the function name,
 and double emission must be deterministic. The aggregate accept
-count is pinned in the harness (`pinnedAccepts = 25`).
+count is pinned in the harness (`pinnedAccepts = 26`).
 
 | File | Kind | Outcome (new pipeline) |
 |---|---|---|
@@ -47,7 +91,7 @@ count is pinned in the harness (`pinnedAccepts = 25`).
 | `robust_sum_dead.cir` | variation (dead local) | ACCEPT (= `sum_array`, Step 2.1) |
 | `robust_sum_step2.cir` | unseen negative (stride 2) | EMIT-REJECT |
 | `robust_sum_while_bodyinc.cir` | variation (while + in-body `i++`) | ACCEPT (= `sum_array`, Step 2.2) |
-| `robust_struct_triple.cir` | unseen (3-field struct) | REJECT `outOfSubset` |
+| `robust_struct_triple.cir` | unseen (3-field struct) | ACCEPT (= `struct_triple`, Step 3.1) |
 | `robust_max_ternary.cir` | unseen (ternary max) | ACCEPT (= `max`, Step 2.3) |
 | `robust_max_if.cir` | unseen (if/else max) | ACCEPT (= `max`, Step 2.3) |
 | `robust_abs.cir` | unseen (ternary abs) | ACCEPT (= `abs_i32`, Step 2.4) |
@@ -63,27 +107,23 @@ count is pinned in the harness (`pinnedAccepts = 25`).
 | `robust_rem_i32.cir` | unseen (signed remainder) | ACCEPT (= `srem`, Step 2.6a) |
 | `robust_sum_continue.cir` | unseen (continue-skip sum) | ACCEPT (Step 2.8 fragment) |
 | `robust_find_first.cir` | unseen (first-nonzero index) | ACCEPT (Step 2.8 fragment) |
-| `robust_do_while.cir` | unseen (do-while loop) | REJECT `oobPossible` (residual: no `cir.do` lowering) |
-| `robust_switch_fall.cir` | unseen (fallthrough switch) | REJECT `outOfSubset` (fallthrough not lowered; loud by design) |
+| `robust_do_while.cir` | unseen (do-while loop) | ACCEPT (= `sum_do`, Step 3.0b) |
+| `robust_switch_fall.cir` | unseen (fallthrough switch) | ACCEPT (= `switch_fall`, Step 3.0c) |
 | `robust_caller_unknown.cir` | negative | REJECT `outOfSubset` |
 | `robust_escape.cir` | negative | REJECT `escapeReject` |
 | `robust_float.cir` | negative | REJECT `outOfSubset` |
 | `robust_throw.cir` | negative | REJECT `outOfSubset` |
 | `robust_alias_plain.cir` | negative | REJECT `aliasReject` |
 
-Suite verdict: `ROBUSTBASELINE-OK accept=25/35 checks=84`
+Suite verdict: `ROBUSTBASELINE-OK accept=28/35 checks=90`
 (35 outcome pins + determinism checks on every accept +
 base-identity checks + order-pair). The definition-order pair
 still emits byte-identical per-function text under reorder.
 
 Reading of the number: variations admit 11/11 end-to-end;
-unseen programs admit 14/19 (outright rejects: the two Phase 3
-walls — 3-field struct aggregate and the range-for iterator
-walk — plus `do_while`, whose `cir.do` form has no lowering,
-and `switch_fall`, whose fallthrough switch is deliberately
-not lowered through the if-chain machinery (admitting it
-there would silently mis-model the fallthrough); the
-stride-2 entry emit-rejects by design). Every scalar/control held-out shape now has a
+unseen programs admit 17/19 (outright reject: the
+range-for iterator walk; the stride-2 entry emit-rejects
+by design). Every scalar/control held-out shape now has a
 fragment, canonicalisation, or a loud named reject. The Step 0 numbers below
 (4/12 old-gate) and the R-F1 spike (3/8) are superseded by this
 table and by `Phase1Mutants` (5/5 Dijkstra mutants, checks=19).

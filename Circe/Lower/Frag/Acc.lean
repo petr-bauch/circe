@@ -349,6 +349,36 @@ def isMethodSumFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.ptr_stride"
   | _ => false
 
+/-- `isTripleType` over the AST: the `!rec_Triple` alias or any
+    Triple-named spelling (mirrors the `Point` admission style). -/
+def isTripleTypeName (t : String) : Bool :=
+  t == "!rec_Triple" || containsSubstr t "Triple"
+
+/-- `isTripleSumShape` over the AST (Step 3.1 allowlist): single
+    `Triple*` (single-reference triple), `i32` return, exactly
+    three `get_member` reads and two `nsw` adds, no calls/control/
+    heap. The generic slot machine lowers the field reads to
+    `fget`; the emitter matcher pins the field names. -/
+def isTripleSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [t] =>
+    noBCSwitchAST f &&
+    isPtrType t.ctype && t.singleRef &&
+    (match ptrInner t.ctype with | some inner => isTripleTypeName inner | none => false) &&
+    isI32 f.sig.ret &&
+    f.countOp "cir.get_member" == 3 &&
+    f.countOp "cir.add" == 2 &&
+    (f.allOps.filter isNswAdd).length == 2 &&
+    !hasNonHeapCallAST f &&
+    !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
 /-- `isPointSumRefShape` over the AST (2.2 allowlist, M2a entry):
     single `const&` (same triple-attr ptr to `Point`), `i32` return,
     exactly one call site to the mangled method leaf, no local
@@ -365,6 +395,31 @@ def isPointSumRefFrag (f : CirFunc) : Bool :=
     !callsFuncAST f f.sig.name &&
     !hasMallocFreeText f &&
     !hasNswAdd f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member"
+  | _ => false
+
+/-- `isTwiceSumShape` over the AST (Step 3.3 allowlist):
+    single `const&` to `Point` (same triple-attr ptr), `i32`
+    return, exactly two call sites to the mangled method
+    leaf (the entry composes them with one `nsw` add), no
+    local field access. -/
+def isTwiceSumFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [p] =>
+    noBCSwitchAST f &&
+    isPtrType p.ctype && p.singleRef &&
+    (match ptrInner p.ctype with | some inner => isPointTypeName inner | none => false) &&
+    isI32 f.sig.ret &&
+    callsFuncAST f "_ZNK5Point3sumEv" &&
+    f.countOp "cir.call" == 2 &&
+    !callsFuncAST f f.sig.name &&
+    !hasMallocFreeText f &&
     !f.allNames.contains "cir.ternary" &&
     !f.allNames.contains "cir.for" &&
     !f.allNames.contains "cir.if" &&

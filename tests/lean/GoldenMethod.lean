@@ -9,8 +9,11 @@
 --    `tests/golden/MethodSum.lean`.
 -- 2. Rejection suite: by-value `coerce` lowering (deferral pin), unknown
 --    method callee, call inside the method leaf, method returning
---    `Point`, bare `Point*` without the attr triple, double method call
---    — all loud with exact codes + message substrings.
+--    `Point`, bare `Point*` without the attr triple
+--    — all loud with exact codes + message substrings. (The
+--    double-method-call shape was retired from this suite at
+--    Step 3.3: it is the admitted `twice_sum` fragment, covered
+--    by `GoldenTwiceSum`.)
 --    Mismatch policy: any in-subset divergence is P0; out-of-subset must
 --    reject loudly.
 import Circe.Validator
@@ -80,12 +83,6 @@ def advBarePtr : String :=
   ++ "    %n = cir.get_member %arg0[1] {name = \"y\"} : !cir.ptr<!rec_Point> -> !cir.ptr<!s32i>\n    %w = cir.load %n : !cir.ptr<!s32i>, !s32i\n"
   ++ "    %s = cir.add nsw %v, %w : !s32i\n    cir.return %s : !s32i\n  }\n}"
 
-def advDoubleCall : String :=
-  "module {\n  cir.func @dref(%arg0: !cir.ptr<!rec_Point> " ++ tripleAttrs ++ ") -> !s32i attributes {\"nothrow\"} {\n"
-  ++ "    %a = cir.call @_ZNK5Point3sumEv(%arg0) : (!cir.ptr<!rec_Point>) -> !s32i\n"
-  ++ "    %b = cir.call @_ZNK5Point3sumEv(%arg0) : (!cir.ptr<!rec_Point>) -> !s32i\n"
-  ++ "    %s = cir.add nsw %a, %b : !s32i\n    cir.return %s : !s32i\n  }\n}"
-
 def main : IO Unit := do
   let mut passed := 0
   let c0 ← checkMethodPipeline
@@ -105,9 +102,6 @@ def main : IO Unit := do
   let c5 ← checkRejectMethod "bptr" advBarePtr .unknown
     "outOfSubset" "outside the admitted"
   passed := passed + c5
-  let c6 ← checkRejectMethod "dref" advDoubleCall .unknown
-    "outOfSubset" "outside the admitted call shapes"
-  passed := passed + c6
   IO.println s!"GOLDENMETHOD-OK passed={passed}"
 
 end GoldenMethod

@@ -368,6 +368,32 @@ def emitSwitchCalcText (name : String) : String :=
   ++ s!"def {name}_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
   ++ "  .ok (switchCalcFwd x)\n"
 
+/-- Render the `switch_fall` forward definition (`switch_fall_fwd`). -/
+def emitSwitchFallText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SwitchFall\n\n"
+  ++ s!"/-- Pure translation of `{name}`: signed switch, fallthrough case. -/\n"
+  ++ s!"def {name}_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (switchFallFwd x)\n"
+
+/-- Render the `struct_triple` forward definition (`struct_triple_fwd`). -/
+def emitTripleSumText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.StructTriple\n\n"
+  ++ s!"/-- Pure translation of `{name}`: three-field struct sum (checked field adds). -/\n"
+  ++ s!"def {name}_fwd (x y z : BitVec 32) : Result Value :=\n"
+  ++ "  tripleSumFwd x y z\n"
+
+/-- Render the `twice_sum` forward definition (`twice_sum_fwd`):
+    the double checked field sum via `twiceSumFwd` (cf.
+    `evalProgFunc_twiceSum`). -/
+def emitTwiceSumText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.TwiceSum\n\n"
+  ++ s!"/-- Pure translation of `{name}`: `p.sum() + p.sum()` (double checked field sum). -/\n"
+  ++ s!"def {name}_fwd (x y : BitVec 32) : Result Value :=\n"
+  ++ "  twiceSumFwd x y\n"
+
 /-- Render the `sum_break` forward definition (`sum_break_fwd`):
     the verified `sumBreakList` fold behind the length guard. -/
 def emitSumBreakText (name : String) : String :=
@@ -401,6 +427,19 @@ def emitFindFirstText (name : String) : String :=
   ++ "  let k := findFirstIdx a n.toNat 0\n"
   ++ "  if k < a.length ∨ n.toNat ≤ a.length then\n"
   ++ "    .ok (.u32 (BitVec.ofNat 32 k))\n"
+  ++ "  else .error .OOB\n"
+
+/-- Render the `sum_do` forward definition (`sum_do_fwd`): the
+    unconditional first read makes the empty buffer `OOB` at
+    every bound. -/
+def emitSumDoText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumDo\n\n"
+  ++ s!"/-- Pure translation of `{name}`: sum of the first `max n 1` elements (the do-while body runs once unconditionally). -/\n"
+  ++ s!"def {name}_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result Value :=\n"
+  ++ "  if a.isEmpty then .error .OOB\n"
+  ++ "  else if n.toNat ≤ a.length then\n"
+  ++ "    .ok (.u32 (prefixSumU32 a (max n.toNat 1)))\n"
   ++ "  else .error .OOB\n"
 
 /-- Render the `clamp` forward definition (`clamp_fwd`). -/
@@ -557,6 +596,18 @@ def emitArrayRefText (name : String) : String :=
   emitHeader
   ++ "\nimport Circe.Base\n\n"
   ++ s!"/-- Pure translation of `{name}` (unchecked `u64` index into the 4-word `i32` array). -/\n"
+  ++ s!"def {name}_fwd (t : List (BitVec 32)) (n : BitVec 64) : Result (BitVec 32) :=\n"
+  ++ "  match t[n.toNat]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+
+/-- Render the `bag_ref` forward definition: the word at `u64`
+    index `n` of the erased three-word array, `OOB` off the end
+    (the tag-erased `bagRefFwd`). -/
+def emitBagRefText (name : String) : String :=
+  emitHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- Pure translation of `{name}` (unchecked `u64` index into the 3-word struct array field). -/\n"
   ++ s!"def {name}_fwd (t : List (BitVec 32)) (n : BitVec 64) : Result (BitVec 32) :=\n"
   ++ "  match t[n.toNat]? with\n"
   ++ "  | some x => .ok x\n"

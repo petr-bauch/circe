@@ -195,7 +195,11 @@ def resolveStoreSlot (st : LowerSt) (ctx : LowerCtx)
       else match ctx.argSlots.find?
             (fun p => renameOf ctx (stripDunder p.1) == v) with
       | some (slot, _) => some (stripDunder slot)
-      | none => none
+      | none =>
+        -- Direct param (no alloca store): the param var itself
+        -- is the struct source (Step 3.1 direct-use params).
+        if ctx.args.any (fun p => match p.2 with
+          | .var n => n == v | _ => false) then some v else none
     | _ => none
 
 /-- Struct type carried by a slot: the return slot takes the lowered
@@ -207,7 +211,13 @@ def slotStructTy (ctx : LowerCtx) (slot : String) : Option CType :=
   | some (_, i) => match ctx.params[i]? with
     | some (ty, _) => some ty
     | none => none
-  | none => none
+  | none =>
+    -- Direct param (no alloca store): resolve via the SSA->var
+    -- args table index (Step 3.1 direct-use params).
+    match ctx.args.findIdx? (fun p => match p.2 with
+      | .var n => n == slot | _ => false) with
+    | some i => (ctx.params[i]?).map Prod.fst
+    | none => none
 
 /-- Element type of an erased vector/span/array param var. -/
 def elemTyOf (ctx : LowerCtx) (b : String) : Option CType := do
@@ -602,6 +612,8 @@ def renameStmtVar (src dst : String) : CStmt → CStmt
   | .if_ c t e => .if_ (substChase (.var src) (.var dst) c)
       (renameStmtVar src dst t) (renameStmtVar src dst e)
   | .while_ c b => .while_ (substChase (.var src) (.var dst) c)
+      (renameStmtVar src dst b)
+  | .doWhile_ c b => .doWhile_ (substChase (.var src) (.var dst) c)
       (renameStmtVar src dst b)
   | .return_ e => .return_ (substChase (.var src) (.var dst) e)
   | .boxFree n => .boxFree (if n == src then dst else n)
@@ -1002,6 +1014,7 @@ def varsOfS : CStmt → List String
   | .fail => []
   | .if_ c t e => varsOfEFull c ++ varsOfS t ++ varsOfS e
   | .while_ c b => varsOfEFull c ++ varsOfS b
+  | .doWhile_ c b => varsOfEFull c ++ varsOfS b
   | .break_ => []
   | .continue_ => []
   | .call _ args => args
@@ -1030,6 +1043,7 @@ def pruneDeadSnapshots (used : List String) : CStmt → Option CStmt
   | .if_ c t e => some (.if_ c ((pruneDeadSnapshots used t).getD .skip)
       ((pruneDeadSnapshots used e).getD .skip))
   | .while_ c b => some (.while_ c ((pruneDeadSnapshots used b).getD .skip))
+  | .doWhile_ c b => some (.doWhile_ c ((pruneDeadSnapshots used b).getD .skip))
   | s => some s
 
 /-- Type of a composite bitwise or arithmetic expr (first-operand
@@ -1117,6 +1131,7 @@ def subEInS (tgt : CExpr) : CStmt → Bool
   | .nfree d => subEInE tgt d
   | .if_ c t e => subEInE tgt c || subEInS tgt t || subEInS tgt e
   | .while_ c b => subEInE tgt c || subEInS tgt b
+  | .doWhile_ c b => subEInE tgt c || subEInS tgt b
   | .call _ args => false
   | .callRet _ _ args => false
   | .callProg _ _ args => false
@@ -1156,6 +1171,9 @@ def hazardWalk (fvs : List String) (ev : CExpr) :
       let (h2, s2) := hazardWalk fvs ev seen e
       ((seen && subEInE ev c) || h1 || h2, s1 || s2)
   | seen, .while_ c b =>
+      let (h1, s1) := hazardWalk fvs ev seen b
+      (((seen || s1) && subEInE ev c) || h1 || (s1 && subEInS ev b), s1)
+  | seen, .doWhile_ c b =>
       let (h1, s1) := hazardWalk fvs ev seen b
       (((seen || s1) && subEInE ev c) || h1 || (s1 && subEInS ev b), s1)
   | seen, s =>

@@ -109,6 +109,8 @@ def main : IO Unit := do
   let absE ← emitOrDie absFunc
   let clampE ← emitOrDie clampFunc
   let switchE ← emitOrDie switchCalcFunc
+  let switchFall ← emitOrDie switchFallFunc
+  let tripleSum ← emitOrDie tripleSumFunc
   let sumBreak ← emitOrDie sumBreakFunc
   let vec ← emitOrDie vecFunc
   let vec64 ← emitOrDie vec64Func
@@ -119,6 +121,7 @@ def main : IO Unit := do
   let translate ← emitOrDie translateFunc
   let methodSum ← emitOrDie methodSumFunc
   let pointSumRef ← emitOrDie pointSumRefFunc
+  let twiceSum ← emitOrDie twiceSumFunc
   let accCtor ← emitOrDie accCtorFunc
   let accAdd ← emitOrDie accAddFunc
   let accGet ← emitOrDie accGetFunc
@@ -142,6 +145,7 @@ def main : IO Unit := do
   let addI8 ← emitOrDie addI8Func
   let sumContinue ← emitOrDie sumContinueFunc
   let findFirst ← emitOrDie findFirstFunc
+  let sumDo ← emitOrDie sumDoFunc
   let xorU32 ← emitOrDie xorU32Func
   let andU32 ← emitOrDie andU32Func
   let orU32 ← emitOrDie orU32Func
@@ -166,6 +170,7 @@ def main : IO Unit := do
   let useTadd32 ← emitOrDie useTadd32Func
   let useTadd64 ← emitOrDie useTadd64Func
   let arrayRef ← emitOrDie arrayRefFunc
+  let bagRef ← emitOrDie bagRefFunc
   let arrayAt ← emitOrDie arrayAtFunc
   let arraySum ← emitOrDie arraySumFunc
   let arrayRefU32 ← emitOrDie arrayRefU32Func
@@ -313,6 +318,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AbsI32.lean" (emitFileText (.ok absE))
   IO.FS.writeFile "out/Clamp.lean" (emitFileText (.ok clampE))
   IO.FS.writeFile "out/SwitchCalc.lean" (emitFileText (.ok switchE))
+  IO.FS.writeFile "out/SwitchFall.lean" (emitFileText (.ok switchFall))
+  IO.FS.writeFile "out/StructTriple.lean" (emitFileText (.ok tripleSum))
   IO.FS.writeFile "out/SumBreak.lean" (emitFileText (.ok sumBreak))
   IO.FS.writeFile "out/VecAlloc.lean" (emitFileText (.ok vec))
   IO.FS.writeFile "out/VecAllocU64.lean" (emitFileText (.ok vec64))
@@ -323,6 +330,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/StructByValue.lean" (emitFileText (.ok translate))
   IO.FS.writeFile "out/MethodSum.lean" (emitFileText (.ok methodSum))
   IO.FS.writeFile "out/PointSumRef.lean" (emitFileText (.ok pointSumRef))
+  IO.FS.writeFile "out/TwiceSum.lean" (emitFileText (.ok twiceSum))
   IO.FS.writeFile "out/AccCtor.lean" (emitFileText (.ok accCtor))
   IO.FS.writeFile "out/AccAdd.lean" (emitFileText (.ok accAdd))
   IO.FS.writeFile "out/AccGet.lean" (emitFileText (.ok accGet))
@@ -346,6 +354,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AddI8.lean" (emitFileText (.ok addI8))
   IO.FS.writeFile "out/SumContinue.lean" (emitFileText (.ok sumContinue))
   IO.FS.writeFile "out/FindFirst.lean" (emitFileText (.ok findFirst))
+  IO.FS.writeFile "out/SumDo.lean" (emitFileText (.ok sumDo))
   IO.FS.writeFile "out/XorU32.lean" (emitFileText (.ok xorU32))
   IO.FS.writeFile "out/AndU32.lean" (emitFileText (.ok andU32))
   IO.FS.writeFile "out/OrU32.lean" (emitFileText (.ok orU32))
@@ -370,6 +379,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/UseTadd32.lean" (emitFileText (.ok useTadd32))
   IO.FS.writeFile "out/UseTadd64.lean" (emitFileText (.ok useTadd64))
   IO.FS.writeFile "out/ArrayRef.lean" (emitFileText (.ok arrayRef))
+  IO.FS.writeFile "out/BagRef.lean" (emitFileText (.ok bagRef))
   IO.FS.writeFile "out/ArrayAt.lean" (emitFileText (.ok arrayAt))
   IO.FS.writeFile "out/ArraySum.lean" (emitFileText (.ok arraySum))
   IO.FS.writeFile "out/ArrayRefU32.lean" (emitFileText (.ok arrayRefU32))
@@ -517,6 +527,8 @@ def main : IO Unit := do
   let absSpec ← specOrDie absFunc
   let clampSpec ← specOrDie clampFunc
   let switchSpec ← specOrDie switchCalcFunc
+  let switchFallSpec ← specOrDie switchFallFunc
+  let tripleSumSpec ← specOrDie tripleSumFunc
   let sumBreakSpec ← specOrDie sumBreakFunc
   let vecSpec ← specOrDie vecFunc
   let vec64Spec ← specOrDie vec64Func
@@ -527,6 +539,7 @@ def main : IO Unit := do
   let translateSpec ← specOrDie translateFunc
   let methodSumSpec ← specOrDie methodSumFunc
   let pointSumRefSpec ← specOrDie pointSumRefFunc
+  let twiceSumSpec ← specOrDie twiceSumFunc
   let accCtorSpec ← specOrDie accCtorFunc
   let accAddSpec ← specOrDie accAddFunc
   let accGetSpec ← specOrDie accGetFunc
@@ -550,6 +563,7 @@ def main : IO Unit := do
   let addI8Spec ← specOrDie addI8Func
   let sumContinueSpec ← specOrDie sumContinueFunc
   let findFirstSpec ← specOrDie findFirstFunc
+  let sumDoSpec ← specOrDie sumDoFunc
   let xorU32Spec ← specOrDie xorU32Func
   let andU32Spec ← specOrDie andU32Func
   let orU32Spec ← specOrDie orU32Func
@@ -574,6 +588,7 @@ def main : IO Unit := do
   let useTadd32Spec ← specOrDie useTadd32Func
   let useTadd64Spec ← specOrDie useTadd64Func
   let arrayRefSpec ← specOrDie arrayRefFunc
+  let bagRefSpec ← specOrDie bagRefFunc
   let arrayAtSpec ← specOrDie arrayAtFunc
   let arraySumSpec ← specOrDie arraySumFunc
   let arrayRefU32Spec ← specOrDie arrayRefU32Func
@@ -721,6 +736,8 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AbsI32_Spec.lean" absSpec
   IO.FS.writeFile "out/Clamp_Spec.lean" clampSpec
   IO.FS.writeFile "out/SwitchCalc_Spec.lean" switchSpec
+  IO.FS.writeFile "out/SwitchFall_Spec.lean" switchFallSpec
+  IO.FS.writeFile "out/StructTriple_Spec.lean" tripleSumSpec
   IO.FS.writeFile "out/SumBreak_Spec.lean" sumBreakSpec
   IO.FS.writeFile "out/VecAlloc_Spec.lean" vecSpec
   IO.FS.writeFile "out/VecAllocU64_Spec.lean" vec64Spec
@@ -731,6 +748,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/StructByValue_Spec.lean" translateSpec
   IO.FS.writeFile "out/MethodSum_Spec.lean" methodSumSpec
   IO.FS.writeFile "out/PointSumRef_Spec.lean" pointSumRefSpec
+  IO.FS.writeFile "out/TwiceSum_Spec.lean" twiceSumSpec
   IO.FS.writeFile "out/AccCtor_Spec.lean" accCtorSpec
   IO.FS.writeFile "out/AccAdd_Spec.lean" accAddSpec
   IO.FS.writeFile "out/AccGet_Spec.lean" accGetSpec
@@ -754,6 +772,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/AddI8_Spec.lean" addI8Spec
   IO.FS.writeFile "out/SumContinue_Spec.lean" sumContinueSpec
   IO.FS.writeFile "out/FindFirst_Spec.lean" findFirstSpec
+  IO.FS.writeFile "out/SumDo_Spec.lean" sumDoSpec
   IO.FS.writeFile "out/XorU32_Spec.lean" xorU32Spec
   IO.FS.writeFile "out/AndU32_Spec.lean" andU32Spec
   IO.FS.writeFile "out/OrU32_Spec.lean" orU32Spec
@@ -778,6 +797,7 @@ def main : IO Unit := do
   IO.FS.writeFile "out/UseTadd32_Spec.lean" useTadd32Spec
   IO.FS.writeFile "out/UseTadd64_Spec.lean" useTadd64Spec
   IO.FS.writeFile "out/ArrayRef_Spec.lean" arrayRefSpec
+  IO.FS.writeFile "out/BagRef_Spec.lean" bagRefSpec
   IO.FS.writeFile "out/ArrayAt_Spec.lean" arrayAtSpec
   IO.FS.writeFile "out/ArraySum_Spec.lean" arraySumSpec
   IO.FS.writeFile "out/ArrayRefU32_Spec.lean" arrayRefU32Spec
@@ -932,6 +952,8 @@ def main : IO Unit := do
     throw (IO.userError "methodSum must not have a backward definition")
   if pointSumRef.backward.isSome then
     throw (IO.userError "pointSumRef must not have a backward definition")
+  if twiceSum.backward.isSome then
+    throw (IO.userError "twiceSum must not have a backward definition")
   if accCtor.backward.isSome then
     throw (IO.userError "accCtor must not have a backward definition")
   if accAdd.backward.isSome then
@@ -978,6 +1000,8 @@ def main : IO Unit := do
     throw (IO.userError "sumContinue must not have a backward definition")
   if findFirst.backward.isSome then
     throw (IO.userError "findFirst must not have a backward definition")
+  if sumDo.backward.isSome then
+    throw (IO.userError "sumDo must not have a backward definition")
   if xorU32.backward.isSome then
     throw (IO.userError "xorU32 must not have a backward definition")
   if andU32.backward.isSome then
@@ -1002,6 +1026,10 @@ def main : IO Unit := do
     throw (IO.userError "absI32 must not have a backward definition")
   if clampE.backward.isSome then
     throw (IO.userError "clamp must not have a backward definition")
+  if switchFall.backward.isSome then
+    throw (IO.userError "switchFall must not have a backward definition")
+  if tripleSum.backward.isSome then
+    throw (IO.userError "tripleSum must not have a backward definition")
   if switchE.backward.isSome then
     throw (IO.userError "switchCalc must not have a backward definition")
   if sumBreak.backward.isSome then
@@ -1012,6 +1040,8 @@ def main : IO Unit := do
     throw (IO.userError "chacha20_encrypt must not have a backward definition")
   if sha256.backward.isSome then
     throw (IO.userError "sha256_compress must not have a backward definition")
+  if bagRef.backward.isSome then
+    throw (IO.userError "bagRef must not have a backward definition")
   if arrayRef.backward.isSome then
     throw (IO.userError "arrayRef must not have a backward definition")
   if arrayAt.backward.isSome then

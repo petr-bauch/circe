@@ -16,6 +16,7 @@ import Circe.Emit.Sum
 import Circe.Emit.SumBreak
 import Circe.Emit.SumContinue
 import Circe.Emit.FindFirst
+import Circe.Emit.SumDo
 import Circe.Emit.Gcd
 import Circe.Emit.AddI8
 import Circe.Emit.SumTwo
@@ -87,6 +88,7 @@ import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
 import Circe.Emit.Move
 import Circe.Emit.Array
+import Circe.Emit.BagRef
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -217,6 +219,15 @@ def matchFragLen2 : Func → Option FragKind
                     (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
             (.return_ (.var "n")))⟩ =>
     if i0 == 0 && one == 1 && z0 == 0 then some .findFirst else none
+  | ⟨_, [⟨"a", .array (.u 32) _, .sharedBorrow⟩,
+         ⟨"n", .u 32, .owned⟩], _,
+      .seq (.let_ "s" _ (.lit (.u32 s0)))
+      (.seq (.let_ "i" _ (.lit (.u32 i0)))
+      (.seq (.doWhile_ (.ult (.var "i") (.var "n"))
+              (.seq (.assign "s" (.uadd (.var "s") (.idx "a" (.var "i"))))
+                    (.assign "i" (.uadd (.var "i") (.lit (.u32 one))))))
+            (.return_ (.var "s"))))⟩ =>
+    if s0 == 0 && i0 == 0 && one == 1 then some .sumDo else none
   | ⟨_, [⟨"x", .i 32, .owned⟩, ⟨"y", .i 32, .owned⟩], _, body⟩ =>
     -- Mangled callees: body matched separately (cf. `addCall` note).
     match body with
@@ -313,6 +324,10 @@ def matchFragLen2 : Func → Option FragKind
          ⟨"n", .u 64, .owned⟩], _,
       .return_ (.idxi "t" (.var "n"))⟩ =>
     some .arrayRef
+  | ⟨_, [⟨"b", .array (.i 32) 3, .sharedBorrow⟩,
+         ⟨"n", .u 64, .owned⟩], _,
+      .return_ (.idxi "b" (.var "n"))⟩ =>
+    some .bagRef
   | ⟨_, [⟨"a", .array (.i 32) 4, .sharedBorrow⟩,
          ⟨"n", .u 64, .owned⟩], _,
       .return_ (.idxi "a" (.var "n"))⟩ =>

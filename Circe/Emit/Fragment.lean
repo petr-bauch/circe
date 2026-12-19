@@ -89,9 +89,11 @@ inductive FragKind : Type
   | absI32
   | clamp
   | switchCalc
+  | switchFall
   | sumBreak
   | sumContinue
   | findFirst
+  | sumDo
   | vec
   | vec64
   | vec2
@@ -100,7 +102,9 @@ inductive FragKind : Type
   | sumCall
   | translate
   | methodSum
+  | tripleSum
   | pointSumRef
+  | twiceSum
   | accCtor
   | accAdd
   | accGet
@@ -119,6 +123,7 @@ inductive FragKind : Type
   | clsBreak
   | clsAdd
   | arrayRef
+  | bagRef
   | arrayAt
   | arraySum
   | arrayRefU32

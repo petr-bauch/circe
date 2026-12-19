@@ -17,7 +17,7 @@ import Circe.Mem.Model.Expr
 /-- Loop-free statement skeleton threaded over `(Env, Mem, Layout)`,
     parameterized by the `while_` handler (mirrors `evalStmtWith`). -/
 def memEvalStmtWith
-    (wh : CExpr → CStmt → Env → Mem → Layout →
+    (wh : CExpr → CStmt → Bool → Env → Mem → Layout →
       Result ((Env × Mem × Layout) × Outcome)) :
     CStmt → Env → Mem → Layout → Result ((Env × Mem × Layout) × Outcome)
   | .skip, ρ, m, π => .ok ((ρ, m, π), .fellThrough)
@@ -280,7 +280,8 @@ def memEvalStmtWith
     | .ok (.b true) => memEvalStmtWith wh t ρ m π
     | .ok (.b false) => memEvalStmtWith wh e ρ m π
     | .ok _ => .error .AssertFail
-  | .while_ c b, ρ, m, π => wh c b ρ m π
+  | .while_ c b, ρ, m, π => wh c b false ρ m π
+  | .doWhile_ c b, ρ, m, π => wh c b true ρ m π
   | .break_, ρ, m, π => .ok ((ρ, m, π), .broke)
   | .continue_, ρ, m, π => .ok ((ρ, m, π), .continued)
   | .call _ _, ρ, m, π => .ok ((ρ, m, π), .fellThrough)
@@ -292,10 +293,71 @@ def memEvalStmtWith
     | .error err => .error err
     | .ok v => .ok ((ρ, m, π), .returned v)
 
+/-- Zero-fuel statement evaluation for do-while bodies (mirrors
+    `evalStmtZeroAux`): structural recursion over the control
+    arms, delegating loop-free leaves to `memEvalStmtWith` with a
+    plain condition-check handler. -/
+def memEvalStmtZeroAux : CStmt → Env → Mem → Layout →
+    Result ((Env × Mem × Layout) × Outcome)
+  | .while_ c _, ρ, m, π =>
+    match memEvalExpr c ρ m π with
+    | .ok (.b false) => .ok ((ρ, m, π), .fellThrough)
+    | .ok _ => .error .AssertFail
+    | .error err => .error err
+  | .doWhile_ c b, ρ, m, π =>
+    match memEvalStmtZeroAux b ρ m π with
+    | .error e => .error e
+    | .ok ((ρ', m', π'), .returned v) => .ok ((ρ', m', π'), .returned v)
+    | .ok ((ρ', m', π'), .broke) => .ok ((ρ', m', π'), .fellThrough)
+    | .ok ((ρ', m', π'), .continued) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok _ => .error .AssertFail
+    | .ok ((ρ', m', π'), .fellThrough) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok _ => .error .AssertFail
+  | .seq a b, ρ, m, π =>
+    match memEvalStmtZeroAux a ρ m π with
+    | .error e => .error e
+    | .ok ((ρ', m', π'), .returned v) => .ok ((ρ', m', π'), .returned v)
+    | .ok ((ρ', m', π'), .broke) => .ok ((ρ', m', π'), .broke)
+    | .ok ((ρ', m', π'), .continued) => .ok ((ρ', m', π'), .continued)
+    | .ok ((ρ', m', π'), .fellThrough) => memEvalStmtZeroAux b ρ' m' π'
+  | .cleanup body, ρ, m, π => memEvalStmtZeroAux body ρ m π
+  | .if_ c t e, ρ, m, π =>
+    match memEvalExpr c ρ m π with
+    | .error err => .error err
+    | .ok (.b true) => memEvalStmtZeroAux t ρ m π
+    | .ok (.b false) => memEvalStmtZeroAux e ρ m π
+    | .ok _ => .error .AssertFail
+  | s, ρ, m, π => memEvalStmtWith (fun c _ _ ρ m π =>
+      match memEvalExpr c ρ m π with
+      | .ok (.b false) => .ok ((ρ, m, π), .fellThrough)
+      | .ok _ => .error .AssertFail
+      | .error err => .error err) s ρ m π
+
 /-- Zero-fuel `while_` handler (mirrors `evalStmtZeroHandler`). -/
-def memEvalStmtZeroHandler : CExpr → CStmt → Env → Mem → Layout →
-    Result ((Env × Mem × Layout) × Outcome) :=
-  fun c _ ρ m π =>
+def memEvalStmtZeroHandler : CExpr → CStmt → Bool → Env → Mem → Layout →
+    Result ((Env × Mem × Layout) × Outcome)
+  | c, b, true, ρ, m, π =>
+    match memEvalStmtZeroAux b ρ m π with
+    | .error e => .error e
+    | .ok ((ρ', m', π'), .returned v) => .ok ((ρ', m', π'), .returned v)
+    | .ok ((ρ', m', π'), .broke) => .ok ((ρ', m', π'), .fellThrough)
+    | .ok ((ρ', m', π'), .continued) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok _ => .error .AssertFail
+    | .ok ((ρ', m', π'), .fellThrough) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok _ => .error .AssertFail
+  | c, _, false, ρ, m, π =>
     match memEvalExpr c ρ m π with
     | .ok (.b false) => .ok ((ρ, m, π), .fellThrough)
     | .ok _ => .error .AssertFail
@@ -310,9 +372,26 @@ def memEvalStmtZero : CStmt → Env → Mem → Layout →
 def memEvalSuccHandler
     (rec : CStmt → Env → Mem → Layout →
       Result ((Env × Mem × Layout) × Outcome)) :
-    CExpr → CStmt → Env → Mem → Layout →
-      Result ((Env × Mem × Layout) × Outcome) :=
-  fun c b ρ m π =>
+    CExpr → CStmt → Bool → Env → Mem → Layout →
+      Result ((Env × Mem × Layout) × Outcome)
+  | c, b, true, ρ, m, π =>
+    match rec b ρ m π with
+    | .error e => .error e
+    | .ok ((ρ', m', π'), .returned v) => .ok ((ρ', m', π'), .returned v)
+    | .ok ((ρ', m', π'), .broke) => .ok ((ρ', m', π'), .fellThrough)
+    | .ok ((ρ', m', π'), .continued) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok (.b true) => rec (.doWhile_ c b) ρ' m' π'
+      | .ok _ => .error .AssertFail
+    | .ok ((ρ', m', π'), .fellThrough) =>
+      match memEvalExpr c ρ' m' π' with
+      | .error err => .error err
+      | .ok (.b false) => .ok ((ρ', m', π'), .fellThrough)
+      | .ok (.b true) => rec (.doWhile_ c b) ρ' m' π'
+      | .ok _ => .error .AssertFail
+  | c, b, false, ρ, m, π =>
     match memEvalExpr c ρ m π with
     | .error err => .error err
     | .ok (.b false) => .ok ((ρ, m, π), .fellThrough)
@@ -325,7 +404,8 @@ def memEvalSuccHandler
       | .ok ((ρ', m', π'), .fellThrough) => rec (.while_ c b) ρ' m' π'
     | .ok _ => .error .AssertFail
 
-/-- Fuel-bounded memory statement evaluator (mirrors `evalStmtFuel`). -/
+/-- Fuel-bounded memory statement evaluator (mirrors `evalStmtFuel`;
+    `doWhile_` rides the same skeleton via the handler flag). -/
 def memEvalStmtFuel : Nat → CStmt → Env → Mem → Layout →
     Result ((Env × Mem × Layout) × Outcome)
   | 0, s, ρ, m, π => memEvalStmtZero s ρ m π
@@ -682,7 +762,7 @@ theorem memEvalStmtFuel_while_notbool (f : Nat)
     (ht : v ≠ .b true) (hf : v ≠ .b false) :
     memEvalStmtFuel (f + 1) (.while_ c b) ρ m π =
       .error .AssertFail := by
-  simp only [memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith, h]
+  simp [memEvalStmtFuel, memEvalSuccHandler, memEvalStmtWith, h, ht, hf]
 
 /-- `while_` with a non-boolean guard value aborts at program level
     on the memory layer. -/

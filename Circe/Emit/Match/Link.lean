@@ -12,6 +12,7 @@ import Circe.Emit.CountEq
 import Circe.Emit.SumBreak
 import Circe.Emit.SumContinue
 import Circe.Emit.FindFirst
+import Circe.Emit.SumDo
 import Circe.Emit.Gcd
 import Circe.Emit.AddI8
 import Circe.Emit.Scale
@@ -19,6 +20,8 @@ import Circe.Emit.Max
 import Circe.Emit.Abs
 import Circe.Emit.Clamp
 import Circe.Emit.SwitchCalc
+import Circe.Emit.SwitchFall
+import Circe.Emit.StructTriple
 import Circe.Emit.VecAt
 import Circe.Emit.VecAtSum
 import Circe.Emit.VecMarkCount
@@ -81,6 +84,7 @@ import Circe.Emit.VecRealloc
 import Circe.Emit.Calls
 import Circe.Emit.Struct
 import Circe.Emit.Method
+import Circe.Emit.TwiceSum
 import Circe.Emit.Acc
 import Circe.Emit.Bitwise
 import Circe.Emit.XorBuf
@@ -89,6 +93,7 @@ import Circe.Crypto.ShaBlock
 import Circe.Crypto.Stream
 import Circe.Emit.Move
 import Circe.Emit.Array
+import Circe.Emit.BagRef
 import Circe.Emit.ArraySort
 import Circe.Emit.ArraySort8
 import Circe.Emit.Optional
@@ -153,9 +158,11 @@ theorem matchFrag_maxI32 : matchFrag maxFunc = some .maxI32 := rfl
 theorem matchFrag_absI32 : matchFrag absFunc = some .absI32 := rfl
 theorem matchFrag_clamp : matchFrag clampFunc = some .clamp := rfl
 theorem matchFrag_switchCalc : matchFrag switchCalcFunc = some .switchCalc := rfl
+theorem matchFrag_switchFall : matchFrag switchFallFunc = some .switchFall := rfl
 theorem matchFrag_sumBreak : matchFrag sumBreakFunc = some .sumBreak := rfl
 theorem matchFrag_sumContinue : matchFrag sumContinueFunc = some .sumContinue := rfl
 theorem matchFrag_findFirst : matchFrag findFirstFunc = some .findFirst := rfl
+theorem matchFrag_sumDo : matchFrag sumDoFunc = some .sumDo := rfl
 theorem matchFrag_vec : matchFrag vecFunc = some .vec := rfl
 theorem matchFrag_vec64 : matchFrag vec64Func = some .vec64 := rfl
 theorem matchFrag_vec2 : matchFrag vec2Func = some .vec2 := rfl
@@ -164,7 +171,11 @@ theorem matchFrag_addCaller : matchFrag addCallerFunc = some .addCall := rfl
 theorem matchFrag_sumCaller : matchFrag sumCallerFunc = some .sumCall := rfl
 theorem matchFrag_translate : matchFrag translateFunc = some .translate := rfl
 theorem matchFrag_methodSum : matchFrag methodSumFunc = some .methodSum := rfl
+
+theorem matchFrag_tripleSum : matchFrag tripleSumFunc = some .tripleSum := rfl
 theorem matchFrag_pointSumRef : matchFrag pointSumRefFunc = some .pointSumRef := rfl
+
+theorem matchFrag_twiceSum : matchFrag twiceSumFunc = some .twiceSum := rfl
 theorem matchFrag_accCtor : matchFrag accCtorFunc = some .accCtor := rfl
 theorem matchFrag_accAdd : matchFrag accAddFunc = some .accAdd := rfl
 theorem matchFrag_accGet : matchFrag accGetFunc = some .accGet := rfl
@@ -183,6 +194,8 @@ theorem matchFrag_clsDense : matchFrag clsDenseFunc = some .clsDense := rfl
 theorem matchFrag_clsBreak : matchFrag clsBreakFunc = some .clsBreak := rfl
 theorem matchFrag_clsAdd : matchFrag clsAddFunc = some .clsAdd := rfl
 theorem matchFrag_arrayRef : matchFrag arrayRefFunc = some .arrayRef := rfl
+
+theorem matchFrag_bagRef : matchFrag bagRefFunc = some .bagRef := rfl
 theorem matchFrag_arrayAt : matchFrag arrayAtFunc = some .arrayAt := rfl
 theorem matchFrag_arraySum : matchFrag arraySumFunc = some .arraySum := rfl
 theorem matchFrag_arrayRefU32 : matchFrag arrayRefU32Func = some .arrayRefU32 := rfl

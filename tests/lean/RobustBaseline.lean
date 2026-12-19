@@ -69,7 +69,7 @@ structure Entry where
     per-entry pins imply this; the aggregate is the ROADMAP floor
     made explicit so a future corpus edit cannot silently lower
     it. -/
-def pinnedAccepts : Nat := 25
+def pinnedAccepts : Nat := 28
 
 def corpus : List Entry :=
   [ -- Variations of admitted bases.
@@ -86,7 +86,7 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_sum_step2.cir", "robust_sum_step2", .noalias, .emitReject, .unseen, "", "", .unknown⟩
   , ⟨"tests/robust/robust_sum_while_bodyinc.cir", "robust_sum_while_bodyinc", .noalias, .accept, .variation, "tests/cir/sum_array.cir", "sum_array", .noalias⟩
     -- Unseen reasonable programs (no admitted base).
-  , ⟨"tests/robust/robust_struct_triple.cir", "robust_struct_triple", .unknown, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_struct_triple.cir", "robust_struct_triple", .unknown, .accept, .unseen, "tests/cir/struct_triple.cir", "_Z13struct_tripleRK6Triple", .unknown⟩
   , ⟨"tests/robust/robust_max_ternary.cir", "robust_max", .unknown, .accept, .unseen, "tests/cir/max.cir", "max", .unknown⟩
   , ⟨"tests/robust/robust_max_if.cir", "robust_max_if", .unknown, .accept, .unseen, "tests/cir/max.cir", "max", .unknown⟩
   , ⟨"tests/robust/robust_abs.cir", "robust_abs", .unknown, .accept, .unseen, "tests/cir/abs_i32.cir", "abs_i32", .unknown⟩
@@ -102,8 +102,8 @@ def corpus : List Entry :=
   , ⟨"tests/robust/robust_rem_i32.cir", "robust_rem_i32", .unknown, .accept, .unseen, "tests/cir/srem.cir", "srem", .unknown⟩
   , ⟨"tests/robust/robust_sum_continue.cir", "robust_sum_continue", .noalias, .accept, .unseen, "tests/cir/sum_continue.cir", "sum_continue", .noalias⟩
   , ⟨"tests/robust/robust_find_first.cir", "robust_find_first", .noalias, .accept, .unseen, "tests/cir/find_first.cir", "find_first", .noalias⟩
-  , ⟨"tests/robust/robust_do_while.cir", "robust_do_while", .noalias, .reject, .unseen, "", "", .unknown⟩
-  , ⟨"tests/robust/robust_switch_fall.cir", "robust_switch_fall", .unknown, .reject, .unseen, "", "", .unknown⟩
+  , ⟨"tests/robust/robust_do_while.cir", "robust_do_while", .noalias, .accept, .unseen, "tests/cir/sum_do.cir", "sum_do", .noalias⟩
+  , ⟨"tests/robust/robust_switch_fall.cir", "robust_switch_fall", .unknown, .accept, .unseen, "tests/cir/switch_fall.cir", "switch_fall", .unknown⟩
     -- Negatives: defined pipeline behavior is rejection.
   , ⟨"tests/robust/robust_caller_unknown.cir", "robust_caller", .unknown, .reject, .negative, "", "", .unknown⟩
   , ⟨"tests/robust/robust_escape.cir", "robust_escape", .unknown, .reject, .negative, "", "", .unknown⟩

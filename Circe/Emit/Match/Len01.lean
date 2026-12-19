@@ -76,6 +76,7 @@ import Circe.Emit.VecRealloc
 import Circe.Emit.Calls
 import Circe.Emit.Struct
 import Circe.Emit.Method
+import Circe.Emit.TwiceSum
 import Circe.Emit.Acc
 import Circe.Emit.Bitwise
 import Circe.Emit.XorBuf
@@ -100,6 +101,8 @@ import Circe.Emit.VecGrow
 import Circe.Emit.VecCompose
 import Circe.Emit.IniLookup
 import Circe.Emit.Box
+import Circe.Emit.SwitchFall
+import Circe.Emit.StructTriple
 import Circe.Emit.Flow
 import Circe.Emit.Match.Eq
 
@@ -125,6 +128,19 @@ def matchFragLen01 : Func → Option FragKind
           (.return_ (.umul (.var "x") (.lit (.i32 v3)))))⟩ =>
     if z0 == 0 && z1 == 1 && v0 == 10 && v1 == 1 && v3 == 3 then
       some .switchCalc else none
+  | ⟨_, [⟨"x", .i 32, .owned⟩], _,
+      .if_ (.ueq (.var "x") (.lit (.i32 z0)))
+        (.return_ (.add (.var "x") (.lit (.i32 v1))))
+        (.return_ (.tif (.ueq (.var "x") (.lit (.i32 z1)))
+          (.add (.var "x") (.lit (.i32 v1')))
+          (.tif (.ueq (.var "x") (.lit (.i32 z2)))
+            (.add (.add (.var "x") (.lit (.i32 v10))) (.lit (.i32 v100)))
+            (.tif (.ueq (.var "x") (.lit (.i32 z3)))
+              (.add (.var "x") (.lit (.i32 v100')))
+              (.umul (.var "x") (.lit (.i32 v3)))))))⟩ =>
+    if z0 == 0 && z1 == 1 && z2 == 2 && z3 == 3 && v1 == 1 && v1' == 1 &&
+        v10 == 10 && v100 == 100 && v100' == 100 && v3 == 3 then
+      some .switchFall else none
   | ⟨_, [⟨"p", .i 32, .mutBorrow _⟩], _,
       .return_ (.add (.var "p") (.lit (.i32 one)))⟩ =>
     if one == 1 then some .incr else none
@@ -479,13 +495,21 @@ def matchFragLen01 : Func → Option FragKind
           beqStmt aw shaAddWhileGen then some .sha256Compress
       else none
     | _ => none
+  | ⟨_, [⟨"t", .struct "Triple" _, .owned⟩], _,
+      .return_ (.add (.add (.fget "t" "x") (.fget "t" "y")) (.fget "t" "z"))⟩ =>
+    some .tripleSum
   | ⟨_, [⟨"this", .struct "Point" _, .owned⟩], _,
       .return_ (.add (.fget "this" "x") (.fget "this" "y"))⟩ =>
     some .methodSum
   | ⟨_, [⟨"p", .struct "Point" _, .owned⟩], _, body⟩ =>
     -- Mangled callee + list literal: body matched separately (cf.
-    -- `addCall` note).
+    -- `addCall` note). Step 3.3 adds the two-call entry: both
+    -- `callRet`s bind `s` (same-arg pure calls; the overwrite
+    -- is pinned exactly).
     match body with
+    | .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
+        (.seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
+          (.return_ (.add (.var "s") (.var "s")))) => some .twiceSum
     | .seq (.callRet "s" "_ZNK5Point3sumEv" ["p"])
         (.return_ (.var "s")) => some .pointSumRef
     | _ => none
@@ -510,7 +534,7 @@ def matchFragLen01 : Func → Option FragKind
       (.seq (.boxFree "p")
             (.return_ (.var "r")))) => some .boxThrough
     -- Step 1.7 leak twin: allocation token var, direct return.
-    | .seq (.let_ "b" _ (.boxNew (.var "arg0")))
+    | .seq (.let_ "b" _ (.boxNew (.var "x")))
         (.return_ (.boxGet "b")) => some .boxThrough
     | _ => none
   | ⟨_, [⟨"n", .u 32, .owned⟩], _, body⟩ =>

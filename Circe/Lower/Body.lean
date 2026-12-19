@@ -38,6 +38,7 @@ import Circe.Lower.Body.List
 import Circe.Lower.Body.VecGrow
 import Circe.Lower.Body.VecEntry
 import Circe.Lower.Body.Inline
+import Circe.Lower.Body.Acc
 
 namespace Lower
 
@@ -119,6 +120,7 @@ def assignedNames : CStmt → List String
   | .seq a b => assignedNames a ++ assignedNames b
   | .if_ _ a b => assignedNames a ++ assignedNames b
   | .while_ _ b => assignedNames b
+  | .doWhile_ _ b => assignedNames b
   | .cleanup b => assignedNames b
   | _ => []
 
@@ -239,12 +241,20 @@ def lowerLoopOp : Nat → LowerSt → LowerCtx → CirOp →
     Option (LowerSt × Option CExpr)
   | 0, _, _, _ => none
   | f + 1, st, ctx, op =>
-    let stepOpt : Option CirRegion := match op.regions with
+    -- `cir.do` regions are [body, cond] (guard last); normalize to
+    -- the [cond, body] reading and record the form for the emitted
+    -- statement (`stripImplied` is unsound under first-iteration
+    -- entry, so do-while skips it at the construction sites).
+    let isDo := op.name == "cir.do"
+    let regions' := if isDo then op.regions.reverse else op.regions
+    let mkLoop : CExpr → CStmt → CStmt :=
+      fun g b => if isDo then .doWhile_ g b else .while_ g b
+    let stepOpt : Option CirRegion := match regions' with
       | [_, _, s] => some s
       | _ => none
-    match op.regions with
+    match regions' with
     | [condR, bodyR] | [condR, bodyR, _] =>
-      if !(op.regions.all fun r => r.labels.isEmpty) then none
+      if !(regions'.all fun r => r.labels.isEmpty) then none
       else
         let litTy : CLit → Option CType
           | .i32 _ => some (.i 32) | .u32 _ => some (.u 32)
@@ -423,11 +433,12 @@ def lowerLoopOp : Nat → LowerSt → LowerCtx → CirOp →
               else
                 let usedVars := (pushedB.flatMap varsOfS) ++ varsOfEFull rv
                 let pushedB := pushedB.filterMap (pruneDeadSnapshots usedVars)
-                let loopBody := stripImplied guard
+                let loopBody := if isDo then wrapGuardFail (pushedB ++ [.return_ rv])
+                      else stripImplied guard
                       (letSubstOf st1)
                       (guardImplied guard) (wrapGuardFail (pushedB ++ [.return_ rv]))
                 some ({ st1 with
-                  stmts := st1.stmts ++ preStmts ++ [.while_ guard loopBody],
+                  stmts := st1.stmts ++ preStmts ++ [mkLoop guard loopBody],
                   slots := reseatChanged (changedSlots st1 stB),
                   ncalls := stB.ncalls, ntmps := stB.ntmps,
                   loopDepth := st.loopDepth }, none)
@@ -458,9 +469,10 @@ def lowerLoopOp : Nat → LowerSt → LowerCtx → CirOp →
                       pushedB (assigns ++ tailAssigns)
                     let usedVars := (snapLets ++ pushedB ++ frozen).flatMap varsOfS
                     let pushedB := (dropDupAssigns frozen (snapLets ++ pushedB)).filterMap (pruneDeadSnapshots usedVars)
-                    let loopBody := stripImplied guard (letSubstOf st1) (guardImplied guard) (wrapGuardFail (pushedB ++ frozen))
+                    let loopBody := if isDo then wrapGuardFail (pushedB ++ frozen)
+                      else stripImplied guard (letSubstOf st1) (guardImplied guard) (wrapGuardFail (pushedB ++ frozen))
                     some ({ st1 with
-                      stmts := st1.stmts ++ preStmts ++ [.while_ guard loopBody],
+                      stmts := st1.stmts ++ preStmts ++ [mkLoop guard loopBody],
                       slots := reseatChanged changed, ncalls := stB.ncalls,
                       ntmps := stB.ntmps, loopDepth := st.loopDepth }, none)
               | some stepR =>
@@ -496,11 +508,12 @@ def lowerLoopOp : Nat → LowerSt → LowerCtx → CirOp →
                         tailAssigns ++ stepAssigns).flatMap varsOfS
                       let pushedB := (dropDupAssigns (assigns ++ tailAssigns) (pushedB.map (inlineContinue stepAssigns))).filterMap
                         (pruneDeadSnapshots usedVars)
-                      let loopBody := stripImplied guard
+                      let loopBody := if isDo then wrapGuardFail (pushedB ++ pushedStep ++ assigns ++ tailAssigns)
+                        else stripImplied guard
                         (letSubstOf st1)
                         (guardImplied guard) (wrapGuardFail (pushedB ++ pushedStep ++ assigns ++ tailAssigns))
                       some ({ st1 with
-                        stmts := st1.stmts ++ preStmts ++ [.while_ guard loopBody],
+                        stmts := st1.stmts ++ preStmts ++ [mkLoop guard loopBody],
                         slots := reseatChanged changed,
                         ncalls := stS.ncalls, ntmps := stS.ntmps,
                         loopDepth := st.loopDepth }, none)
@@ -1772,7 +1785,7 @@ def lowerTopOp : Nat → LowerSt → LowerCtx → CirOp →
         else match lowerTopOps f st ctx condR.ops with
         | some (_, some (.lit (.b false))) =>
           lowerTopOps f st ctx bodyR.ops
-        | _ => none
+        | _ => lowerLoopOp f st ctx op
       | _ => none
     | "cir.condition" =>
       -- Loop guard terminator (cond regions only): yields the
@@ -1970,7 +1983,14 @@ def lowerSwitchCases : Nat → LowerSt → LowerCtx →
       match filled.mapM (fun cv =>
         match cv with
         | (c, ops) =>
-          match lowerTopOps f st ctx ops with
+          -- A value switch's cases return their values
+          -- (`cir.return` in every filled case); statement
+          -- switches break/yield instead and belong to
+          -- `lowerSwitchStmtCases` (store-then-yield through
+          -- this path silently mis-models — Step 3.0c
+          -- fallthrough regression).
+          if !(ops.any (fun o => o.name == "cir.return")) then none
+          else match lowerTopOps f st ctx ops with
           | some (st1, some e) =>
             if st1.stmts.length != st.stmts.length then none
             else some (c, e)
@@ -2013,10 +2033,22 @@ def lowerSwitchStmtCases : Nat → LowerSt → LowerCtx →
         | some (none, _) => true
         | _ => nDefaults.isEmpty
       if nDefaults.length > 1 || !defaultLast then none
-      else match parsed.mapM (fun cv =>
+      else match (parsed.reverse.foldl (fun acc p =>
+        match acc with
+        | [] => [(p.1, p.2.filter (fun o => !isBareYield o), false)]
+        | (_, opsNext, _) :: rest =>
+          -- Fallthrough (Step 3.0c): a case not ending in
+          -- `cir.break` executes the next case's body too, so
+          -- its entry-point lowering composes the suffix.
+          -- Composed cases lower ANF-free (`noAnf`): a load of a
+          -- slot just stored in the composed prefix must inline
+          -- its composite contents, never a discarded temp let.
+          if p.2.getLast?.map (·.name) == some "cir.break"
+          then (p.1, p.2.filter (fun o => !isBareYield o), false) :: acc
+          else (p.1, (p.2 ++ opsNext).filter (fun o => !isBareYield o), true) :: acc) []).mapM (fun cv =>
         match cv with
-        | (c, ops) =>
-          match lowerTopOps f st ctx ops with
+        | (c, ops, composed) =>
+          match lowerTopOps f (if composed then { st with noAnf := true } else st) ctx ops with
           | some (st1, none) =>
             let pushed := st1.stmts.drop st.stmts.length
             if pushed.all (fun s => match s with
@@ -2055,69 +2087,6 @@ def lowerSwitchStmtCases : Nat → LowerSt → LowerCtx →
           some ({ stW with ncalls := nc, ntmps := nt, bodyLets := blMerge })
 termination_by f _ _ _ _ _ => f
 end
-
-/-- Index of a name in a list, if present. -/
-def indexOfName : List String → String → Option Nat
-  | [], _ => none
-  | n :: rest, s =>
-    if n == s then some 0
-    else match indexOfName rest s with
-    | none => none
-    | some i => some (i + 1)
-
-/-- Pre-scan: slot name → arg index for stores of `%argK` (first wins).
-    Order-independent naming for `%arg` uses anywhere. -/
-def collectArgSlots (f : CirFunc) : List (String × Nat) :=
-  let allocs := f.allOps.filterMap fun op =>
-    match op.name, op.result, headFirstStr op.head with
-    | "cir.alloca", some res, some name => some (res, name)
-    | _, _, _ => none
-  let rec go : List CirOp → List (String × Nat) → List (String × Nat)
-    | [], acc => acc.reverse
-    | op :: rest, acc =>
-      if op.name != "cir.store" then go rest acc
-      else match headPctToks op.head with
-        | [v, s] =>
-          match allocs.find? (fun p => p.1 == s),
-                indexOfName (f.sig.params.map (·.name)) v with
-          | some (_, slot), some i =>
-            if acc.any (fun p => p.2 == i) then go rest acc
-            else go rest ((slot, i) :: acc)
-          | _, _ => go rest acc
-        | _ => go rest acc
-  go f.allOps []
-
-/-- Fused M2b leaf emission (complete `Func`). The `this` pointer
-    erases to an owned `i32` word: the ctor drops it (field-init
-    `0`), `add` names the delta from its spill, `get` reads the
-    field word, the trivial dtor threads an opaque word through.
-    Names mirror the canonicals exactly, as the old gate does. -/
-def lowerAccLeafFull (f : CirFunc) : Option Func :=
-  let aname (i : Nat) : Option String :=
-    (collectArgSlots f).find? (fun q => q.2 == i) |>.map (·.1)
-  if isAccCtorFrag f then
-    some ⟨f.sig.name, [], .i 32, .return_ (.lit (.i32 0))⟩
-  else if isAccAddFrag f then
-    match aname 1 with
-    | some v =>
-      some ⟨f.sig.name,
-        [{ name := "s", ty := .i 32, role := .owned },
-         { name := v, ty := .i 32, role := .owned }],
-        .i 32, .return_ (.add (.var "s") (.var v))⟩
-    | none => none
-  else if isAccGetFrag f then
-    some ⟨f.sig.name, [{ name := "s", ty := .i 32, role := .owned }],
-      .i 32, .return_ (.var "s")⟩
-  else if isAccDtorFrag f then
-    some ⟨f.sig.name, [{ name := "t", ty := .i 32, role := .owned }],
-      .i 32, .return_ (.var "t")⟩
-  else if isAccMoveCtorFrag f then
-    some ⟨f.sig.name,
-      [{ name := "d", ty := .i 32, role := .owned },
-       { name := "s", ty := .i 32, role := .owned }],
-      .i 32, .return_ (.var "s")⟩
-  else none
-
 
 /-- Fused-entry table: one closed arm per fused family, first match
     wins (same order as the old nested chain; frags are disjoint so
@@ -2331,7 +2300,9 @@ def lowerBody (f : CirFunc) (ps : List (CType × BorrowRole))
           match renames.find? (fun q => q.1 == stripDunder slot) with
           | some (_, rn) => rn
           | none => stripDunder slot
-        | none => p.name
+        | none => match renames.find? (fun q => q.1 == p.name) with
+          | some (_, rn) => rn
+          | none => p.name
       -- Erased `this` beyond the lowered signature (empty-ctor
       -- family: `[]` params, `vecBlock` return): the default-
       -- constructed block is the zero block.

@@ -93,6 +93,64 @@ def emitSwitchCalcSpecText (name : String) : String :=
   ++ s!"def {name}_spec_check : Bool :=\n"
   ++ s!"  {name}_spec_edges.all fun \u27e8x, want\u27e9 => switchCalcFwd x == want\n"
 
+/-- Spec stub for the `switch_fall` shape (forward + edges). -/
+def emitSwitchFallSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SwitchFall\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(int32_t x)` (signed switch with fallthrough: 0/1 \u2192 x+1, 2 \u2192 x+110, 3 \u2192 x+100, default x\u00d73).\n"
+  ++ s!"    Body reference: `switchFallFwd` (cf. emitted `{name}_fwd`, `emit_correct_switchFall`). -/\n"
+  ++ s!"def {name}_spec_fwd (x : BitVec 32) : Result (BitVec 32) :=\n"
+  ++ "  .ok (switchFallFwd x)\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: each case (stacked + fallthrough), default, extremes. -/\n"
+  ++ s!"def {name}_spec_edges : List (BitVec 32 \u00d7 BitVec 32) :=\n"
+  ++ "  [(0, 1), (1, 2), (2, 112), (3, 103), (4, 12), (0xFFFFFFFF, 0xFFFFFFFD), (0x80000000, 0x80000000)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with the dispatch on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8x, want\u27e9 => switchFallFwd x == want\n"
+
+/-- Spec stub for the `struct_triple` shape (forward + edges). -/
+def emitTripleSumSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.StructTriple\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(const Triple *t)` (three-field struct sum: checked x+y+z).\n"
+  ++ s!"    Body reference: `tripleSumFwd` (cf. emitted `{name}_fwd`, `emit_correct_tripleSum`). -/\n"
+  ++ s!"def {name}_spec_fwd (x y z : BitVec 32) : Result Value :=\n"
+  ++ "  tripleSumFwd x y z\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: zeros, small sum, boundary sums, overflow errors (both adds). -/\n"
+  ++ s!"def {name}_spec_edges : List ((BitVec 32 \u00d7 BitVec 32 \u00d7 BitVec 32) \u00d7 Result Value) :=\n"
+  ++ "  [((0, 0, 0), .ok (.i32 0)), ((1, 2, 3), .ok (.i32 6)),\n"
+  ++ "   ((0x7FFFFFFF, 0, 0), .ok (.i32 0x7FFFFFFF)),\n"
+  ++ "   ((0x7FFFFFFF, 1, 0), .error .Overflow),\n"
+  ++ "   ((0, 0x7FFFFFFF, 1), .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8\u27e8x, y, z\u27e9, want\u27e9 =>\n"
+  ++ s!"    (repr (tripleSumFwd x y z)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `twice_sum` shape (forward + edges). -/
+def emitTwiceSumSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.TwiceSum\n\n"
+  ++ s!"/-- C signature: `int32_t {name}(const Point &p)` (two method calls composed with one checked add).\n"
+  ++ s!"    Body reference: `twiceSumFwd` (cf. emitted `{name}_fwd`, `evalProgFunc_twiceSum`). -/\n"
+  ++ s!"def {name}_spec_fwd (x y : BitVec 32) : Result Value :=\n"
+  ++ "  twiceSumFwd x y\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: small sums, first-add overflow, second-add overflow. -/\n"
+  ++ s!"def {name}_spec_edges : List ((BitVec 32 \u00d7 BitVec 32) \u00d7 Result Value) :=\n"
+  ++ "  [((1, 2), .ok (.i32 6)), ((0, 0), .ok (.i32 0)),\n"
+  ++ "   ((0x7FFFFFFF, 1), .error .Overflow),\n"
+  ++ "   ((0x20000000, 0x20000000), .error .Overflow)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the forward agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun \u27e8\u27e8x, y\u27e9, want\u27e9 =>\n"
+  ++ s!"    (repr (twiceSumFwd x y)).pretty == (repr want).pretty\n"
+
 /-- Spec stub for the `sum_break` shape (forward + edges). -/
 def emitSumBreakSpecText (name : String) : String :=
   emitSpecHeader
@@ -152,6 +210,29 @@ def emitFindFirstSpecText (name : String) : String :=
   ++ "  [(([], 0), .ok (.u32 0)), (([0], 1), .ok (.u32 1)), (([0, 5], 2), .ok (.u32 1)),\n"
   ++ "   (([5, 7], 2), .ok (.u32 0)), (([5, 7], 0), .ok (.u32 0)), (([5, 7], 3), .ok (.u32 0)),\n"
   ++ "   (([0, 0], 3), .error .OOB), (([0], 2), .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun ⟨⟨a, n⟩, want⟩ =>\n"
+  ++ s!"    (repr ({name}_spec_fwd a n)).pretty == (repr want).pretty\n"
+
+/-- Spec stub for the `sum_do` shape (forward + edges). -/
+def emitSumDoSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\nimport Circe.Emit.SumDo\n\n"
+  ++ s!"/-- C signature: `uint32_t {name}(uint32_t *a, size_t n)` (prefix sum over a do-while; the body runs once unconditionally).\n"
+  ++ s!"    Body reference: the `prefixSumU32` fold at `max n 1`, empty-buffer `OOB` (cf. emitted `{name}_fwd`, `emit_correct_sumDo`). -/\n"
+  ++ s!"def {name}_spec_fwd (a : List (BitVec 32)) (n : BitVec 32) : Result Value :=\n"
+  ++ "  if a.isEmpty then .error .OOB\n"
+  ++ "  else if n.toNat ≤ a.length then\n"
+  ++ "    .ok (.u32 (prefixSumU32 a (max n.toNat 1)))\n"
+  ++ "  else .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: empty at bounds 0 and 1 (`OOB`: the first read is unconditional), head-only at bound 0, bound 1, full prefix, over-long bound (`OOB`). -/\n"
+  ++ s!"def {name}_spec_edges : List ((List (BitVec 32) × BitVec 32) × Result Value) :=\n"
+  ++ "  [(([], 0), .error .OOB), (([], 1), .error .OOB), (([5], 0), .ok (.u32 5)),\n"
+  ++ "   (([5, 7], 1), .ok (.u32 5)), (([5, 7], 2), .ok (.u32 12)), (([5, 7], 3), .error .OOB),\n"
+  ++ "   (([0, 5], 2), .ok (.u32 5))]\n"
   ++ "\n"
   ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
   ++ s!"def {name}_spec_check : Bool :=\n"
@@ -464,6 +545,30 @@ def emitArrayRefSpecText (name : String) : String :=
   ++ s!"def {name}_spec_edges : List (List (BitVec 32) × BitVec 64 × Result (BitVec 32)) :=\n"
   ++ "  [([10, 20, 30, 40], 0, .ok 10), ([10, 20, 30, 40], 3, .ok 40),\n"
   ++ "   ([10, 20, 30, 40], 4, .error .OOB)]\n"
+  ++ "\n"
+  ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
+  ++ s!"def {name}_spec_check : Bool :=\n"
+  ++ s!"  {name}_spec_edges.all fun t =>\n"
+  ++ s!"    (repr ({name}_spec_fwd t.1 t.2.1)).pretty == (repr t.2.2).pretty\n"
+
+/-- Spec stub for the `bag_ref` shape (Step 3.2 struct-of-array
+    leaf). The mirror is the tag-erased `bagRefFwd`; edges carry
+    ground truth (hits at both ends, `OOB` off the end). -/
+def emitBagRefSpecText (name : String) : String :=
+  emitSpecHeader
+  ++ "\nimport Circe.Base\n\n"
+  ++ s!"/-- C++ signature: `{name}(b, n)` reads word `n` of the struct array field.\n"
+  ++ s!"    Base body reference: the index read itself (cf. emitted `{name}_fwd`,\n"
+  ++ s!"    `bagRefFwd`). -/\n"
+  ++ s!"def {name}_spec_fwd (t : List (BitVec 32)) (n : BitVec 64) : Result (BitVec 32) :=\n"
+  ++ "  match t[n.toNat]? with\n"
+  ++ "  | some x => .ok x\n"
+  ++ "  | none => .error .OOB\n"
+  ++ "\n"
+  ++ s!"/-- Edge cases: hits at both ends, `OOB` off the end. -/\n"
+  ++ s!"def {name}_spec_edges : List (List (BitVec 32) × BitVec 64 × Result (BitVec 32)) :=\n"
+  ++ "  [([10, 20, 30], 0, .ok 10), ([10, 20, 30], 2, .ok 30),\n"
+  ++ "   ([10, 20, 30], 3, .error .OOB)]\n"
   ++ "\n"
   ++ s!"/-- Prop-test entry: the mirror agrees with ground truth on every edge. -/\n"
   ++ s!"def {name}_spec_check : Bool :=\n"

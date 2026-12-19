@@ -43,6 +43,39 @@ def isArrayRefFrag (f : CirFunc) : Bool :=
     !f.allNames.contains "cir.get_member"
   | _ => false
 
+/-- `isBagType` over the AST: the `!rec_Bag` alias or any
+    Bag-named spelling (mirrors the `Point` admission style). -/
+def isBagTypeName (t : String) : Bool :=
+  t == "!rec_Bag" || containsSubstr t "Bag"
+
+/-- Struct-of-array read leaf (Step 3.2): single `const Bag&`
+    (single-reference triple) + `u64` index, `i32` return, the
+    `xs` `get_member` projection + one `cir.get_element`, no
+    calls/control/heap. The signature erases `Bag` to its sole
+    array field (`.array (.i 32) 3`, the `_M_elems` identity
+    precedent); the generic machine then lowers the read to
+    `idxi`. -/
+def isBagRefFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [b, n] =>
+    noBCSwitchAST f &&
+    isPtrType b.ctype && b.singleRef &&
+    (match ptrInner b.ctype with | some inner => isBagTypeName inner | none => false) &&
+    isU64 n.ctype && !isPtrType n.ctype &&
+    isI32 f.sig.ret &&
+    f.allNames.contains "cir.get_member" &&
+    f.countOp "cir.get_element" == 1 &&
+    !hasNonHeapCallAST f &&
+    !callsFuncAST f "malloc" &&
+    !callsFuncAST f "free" &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride"
+  | _ => false
+
 /-- `operator[]` single-delegation entry: single `const&` to the
     `std::array<int, 4>` object with the single-reference triple,
     `u64` index, pointer-to-`i32` return, exactly one call site to

@@ -76,10 +76,12 @@ elab "cir_step " ev:ident " [" hs:ident,* "]" : tactic => do
     | throwError "cir_step: could not parse {code}"
   Lean.Elab.Tactic.evalTactic stx
 
-/-- Loop-free statement skeleton parameterized by the `while_` handler.
+/-- Loop-free statement skeleton parameterized by the loop handler
+    (shared by `while_` and `doWhile_`; the `Bool` is `true` for
+    do-while — body runs once before the first condition check).
     Structural on `s`, so all equation lemmas and kernel reduction work;
     fuel lives only in `evalStmtFuel` below. -/
-def evalStmtWith (wh : CExpr → CStmt → Env → Result (Env × Outcome)) :
+def evalStmtWith (wh : CExpr → CStmt → Bool → Env → Result (Env × Outcome)) :
     CStmt → Env → Result (Env × Outcome)
   | .skip, ρ => .ok (ρ, .fellThrough)
   | .seq a b, ρ =>
@@ -269,7 +271,8 @@ def evalStmtWith (wh : CExpr → CStmt → Env → Result (Env × Outcome)) :
     | .ok (.b true) => evalStmtWith wh t ρ
     | .ok (.b false) => evalStmtWith wh e ρ
     | .ok _ => .error .AssertFail
-  | .while_ c b, ρ => wh c b ρ
+  | .while_ c b, ρ => wh c b false ρ
+  | .doWhile_ c b, ρ => wh c b true ρ
   | .break_, ρ => .ok (ρ, .broke)
   | .continue_, ρ => .ok (ρ, .continued)
   | .call _ _, ρ => .ok (ρ, .fellThrough)
@@ -289,12 +292,78 @@ def evalStmtWith (wh : CExpr → CStmt → Env → Result (Env × Outcome)) :
     | .error err => .error err
     | .ok v => .ok (ρ, .returned v)
 
+/-- Zero-fuel statement evaluation for do-while bodies: structural
+    recursion mirroring the skeleton's control arms, delegating
+    loop-free leaves to `evalStmtWith` with a plain condition-check
+    handler. Exists because the zero handler cannot recurse through
+    the skeleton (no fuel to spend, and the skeleton's handler is
+    the very function being defined). Agrees with `evalStmtZero`
+    (its `doWhile_` arm replicates the handler branch below). -/
+def evalStmtZeroAux : CStmt → Env → Result (Env × Outcome)
+  | .while_ c _, ρ =>
+    match evalExpr c ρ with
+    | .ok (.b false) => .ok (ρ, .fellThrough)
+    | .ok _ => .error .AssertFail
+    | .error err => .error err
+  | .doWhile_ c b, ρ =>
+    match evalStmtZeroAux b ρ with
+    | .error e => .error e
+    | .ok (ρ', .returned v) => .ok (ρ', .returned v)
+    | .ok (ρ', .broke) => .ok (ρ', .fellThrough)
+    | .ok (ρ', .continued) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok _ => .error .AssertFail
+    | .ok (ρ', .fellThrough) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok _ => .error .AssertFail
+  | .seq a b, ρ =>
+    match evalStmtZeroAux a ρ with
+    | .error e => .error e
+    | .ok (ρ', .returned v) => .ok (ρ', .returned v)
+    | .ok (ρ', .broke) => .ok (ρ', .broke)
+    | .ok (ρ', .continued) => .ok (ρ', .continued)
+    | .ok (ρ', .fellThrough) => evalStmtZeroAux b ρ'
+  | .cleanup body, ρ => evalStmtZeroAux body ρ
+  | .if_ c t e, ρ =>
+    match evalExpr c ρ with
+    | .error err => .error err
+    | .ok (.b true) => evalStmtZeroAux t ρ
+    | .ok (.b false) => evalStmtZeroAux e ρ
+    | .ok _ => .error .AssertFail
+  | s, ρ => evalStmtWith (fun c _ _ ρ =>
+      match evalExpr c ρ with
+      | .ok (.b false) => .ok (ρ, .fellThrough)
+      | .ok _ => .error .AssertFail
+      | .error err => .error err) s ρ
+
 /-- Zero-fuel `while_` handler, named (not inline) so that proofs can
     state rewrite rules about the unfolded loop form: every `match` gets a
     per-definition auxiliary (`*.match_1`), so copies of a handler never
     match syntactically — only the shared named head does. -/
-def evalStmtZeroHandler : CExpr → CStmt → Env → Result (Env × Outcome) :=
-  fun c _ ρ =>
+def evalStmtZeroHandler : CExpr → CStmt → Bool → Env → Result (Env × Outcome)
+  | c, b, true, ρ =>
+    -- Do-while at zero fuel: the unconditional first iteration
+    -- still runs (at zero fuel); a true condition afterwards
+    -- is loud, mirroring the zero-fuel `while_` handler.
+    match evalStmtZeroAux b ρ with
+    | .error e => .error e
+    | .ok (ρ', .returned v) => .ok (ρ', .returned v)
+    | .ok (ρ', .broke) => .ok (ρ', .fellThrough)
+    | .ok (ρ', .continued) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok _ => .error .AssertFail
+    | .ok (ρ', .fellThrough) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok _ => .error .AssertFail
+  | c, _, false, ρ =>
     match evalExpr c ρ with
     | .ok (.b false) => .ok (ρ, .fellThrough)
     | .ok _ => .error .AssertFail
@@ -310,8 +379,27 @@ def evalStmtZero : CStmt → Env → Result (Env × Outcome) :=
     predecessor-fuel evaluator as a parameter (no mutual recursion, so
     `evalStmtFuel` stays structural on fuel). -/
 def evalStmtSuccHandler (rec : CStmt → Env → Result (Env × Outcome)) :
-    CExpr → CStmt → Env → Result (Env × Outcome) :=
-  fun c b ρ =>
+    CExpr → CStmt → Bool → Env → Result (Env × Outcome)
+  | c, b, true, ρ =>
+    -- Do-while: body first (unconditional), then the condition
+    -- decides; true recurses into the whole do-while.
+    match rec b ρ with
+    | .error e => .error e
+    | .ok (ρ', .returned v) => .ok (ρ', .returned v)
+    | .ok (ρ', .broke) => .ok (ρ', .fellThrough)
+    | .ok (ρ', .continued) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok (.b true) => rec (.doWhile_ c b) ρ'
+      | .ok _ => .error .AssertFail
+    | .ok (ρ', .fellThrough) =>
+      match evalExpr c ρ' with
+      | .error err => .error err
+      | .ok (.b false) => .ok (ρ', .fellThrough)
+      | .ok (.b true) => rec (.doWhile_ c b) ρ'
+      | .ok _ => .error .AssertFail
+  | c, b, false, ρ =>
     match evalExpr c ρ with
     | .error err => .error err
     | .ok (.b false) => .ok (ρ, .fellThrough)
@@ -327,7 +415,9 @@ def evalStmtSuccHandler (rec : CStmt → Env → Result (Env × Outcome)) :
 /-- Fuel-bounded statement evaluator. Only `while_` consumes fuel
     (one per iteration); all other statements thread it through.
     Structural on `fuel`, so `cases fuel` + `simp` reasoning works and
-    `lake build` equation lemmas fire on concrete `EVAL_FUEL`. -/
+    `lake build` equation lemmas fire on concrete `EVAL_FUEL`.
+    `doWhile_` rides the same skeleton via the handler flag (body
+    once unconditionally, then the condition decides). -/
 def evalStmtFuel : Nat → CStmt → Env → Result (Env × Outcome)
   | 0, s, ρ => evalStmtZero s ρ
   | f + 1, s, ρ => evalStmtWith (evalStmtSuccHandler (evalStmtFuel f)) s ρ
@@ -1213,7 +1303,7 @@ theorem evalStmtFuel_while_notbool (f : Nat)
     (c : CExpr) (b : CStmt) (ρ : Env) (v : Value)
     (h : evalExpr c ρ = .ok v) (ht : v ≠ .b true) (hf : v ≠ .b false) :
     evalStmtFuel (f + 1) (.while_ c b) ρ = .error .AssertFail := by
-  simp only [evalStmtFuel, evalStmtSuccHandler, evalStmtWith, h]
+  simp [evalStmtFuel, evalStmtSuccHandler, evalStmtWith, h, ht, hf]
 
 /-- `while_` with a non-boolean guard value aborts at program level. -/
 theorem evalProgStmt_while_notbool (prog : Prog) (f : Nat)

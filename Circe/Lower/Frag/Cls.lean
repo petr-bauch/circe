@@ -217,6 +217,50 @@ def isClsFallFrag (f : CirFunc) : Bool :=
     | _ => false
   | _ => false
 
+/-- `switch_fall` (Step 3.0c): statement-position `i32` switch
+    with a stacked empty case and one fallthrough case
+    (`case 2` carries no `cir.break` — pinned by its absence);
+    computed bodies store into a local. -/
+def isSwitchFallFrag (f : CirFunc) : Bool :=
+  match f.sig.params with
+  | [x] =>
+    isI32 x.ctype && isI32 f.sig.ret &&
+    !hasNonHeapCallAST f && !hasMallocFreeText f &&
+    !f.allNames.contains "cir.ternary" &&
+    !f.allNames.contains "cir.for" &&
+    !f.allNames.contains "cir.if" &&
+    !f.allNames.contains "cir.while" &&
+    !f.allNames.contains "cir.cond_br" &&
+    !f.allNames.contains "cir.ptr_stride" &&
+    !f.allNames.contains "cir.get_member" &&
+    f.allNames.contains "cir.switch" &&
+    match switchCases f with
+    | some [c0, c1, c2, c3, cd] =>
+      (match parseCaseHead c0.head, caseBody c0 with
+       | some ("equal", some "0"), some r0 => regionIsEmpty r0
+       | _, _ => false) &&
+      (match parseCaseHead c1.head, caseBody c1 with
+       | some ("equal", some "1"), some r1 =>
+         regionHasConst r1 "1" && regionHasOp r1 "cir.add" &&
+         regionHasOp r1 "cir.break"
+       | _, _ => false) &&
+      (match parseCaseHead c2.head, caseBody c2 with
+       | some ("equal", some "2"), some r2 =>
+         regionHasConst r2 "10" && regionHasOp r2 "cir.add" &&
+         !regionHasOp r2 "cir.break"
+       | _, _ => false) &&
+      (match parseCaseHead c3.head, caseBody c3 with
+       | some ("equal", some "3"), some r3 =>
+         regionHasConst r3 "100" && regionHasOp r3 "cir.add" &&
+         regionHasOp r3 "cir.break"
+       | _, _ => false) &&
+      (match parseCaseHead cd.head, caseBody cd with
+       | some ("default", none), some r =>
+         regionHasOp r "cir.mul" && regionHasOp r "cir.break"
+       | _, _ => false)
+    | _ => false
+  | _ => false
+
 /-- `cls_dense`: one `u32` scrutinee, `u32` return, equality cases on
     `0`..`7` + `default`, const returns `0`/`10`/…/`70`/`80`. -/
 def isClsDenseFrag (f : CirFunc) : Bool :=
